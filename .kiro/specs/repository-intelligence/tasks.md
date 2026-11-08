@@ -1,20 +1,24 @@
-# Repository Intelligence Tasks
+# Implementation Plan
 
-## Current Foundation
-
-- [x] Define the user-relational Prisma schema for `User`, `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` with cascade ownership cleanup.
-- [x] Protect the dashboard cockpit with verified user sessions and user-scoped repository queries.
-- [x] Define repository, scan-job, and health-score metadata boundaries.
-- [x] Define the repository-ingestion Inngest event and scan lifecycle states.
-
-## Implementation Roadmap
-
-- [ ] Implement repository registration with GitHub ownership and authorization checks.
-- [ ] Implement the webhook listener for authorized repository changes.
-- [ ] Implement revision-pinned cloning in an isolated workspace.
-- [ ] Implement file hierarchy indexing and secret/generated-file exclusion.
-- [ ] Implement deterministic AST fingerprint generation.
-- [ ] Persist scan metadata and fingerprints with idempotent user-scoped keys.
-- [ ] Implement health score calculation from dependency and deprecation metrics.
-- [ ] Add retry-safe failure diagnostics and workspace cleanup.
-- [ ] Add scan progress and history to the dashboard cockpit.
+- [x] 1. Define the user-relational persistence boundary.
+  - [x] 1.1 Relate `User`, `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` through user ownership.
+  - [x] 1.2 Define cascade cleanup and repository health metadata.
+- [x] 2. Define the protected dashboard integration.
+  - [x] 2.1 Require verified sessions for dashboard access.
+  - [x] 2.2 Scope repository queries to the verified user.
+- [x] 3. Define the repository-ingestion workflow.
+  - [x] 3.1 Define the Inngest ingestion event.
+  - [x] 3.2 Define ScanJob lifecycle states and health-score boundaries.
+- [ ] 4. Implement repository registration and authorization.
+  - [ ] 4.1 Validate GitHub ownership or delegated access.
+  - [ ] 4.2 Persist only authorized user-owned repositories.
+- [ ] 5. Implement the repository webhook listener.
+  - [ ] 5.1 Verify webhook signatures.
+  - [ ] 5.2 Dispatch user-scoped ingestion jobs.
+- [ ] 6. Implement isolated revision-pinned ingestion.
+  - [ ] 6.1 Clone and clean up the restricted workspace.
+  - [ ] 6.2 Filter files and index the hierarchy.
+  - [ ] 6.3 Generate deterministic AST fingerprints.
+- [ ] 7. Implement health scoring and scan reconciliation.
+  - [ ] 7.1 Calculate and persist deterministic health scores.
+  - [ ] 7.2 Add retry-safe diagnostics and dashboard progress.

@@ -1,22 +1,27 @@
-# Code Migration Tasks
+# Implementation Plan
 
-## Current Foundation
-
-- [x] Define approved finding inputs and user-scoped migration boundaries.
-- [x] Register the Inngest nightly cron at `0 0 * * *`.
-- [x] Register the pull-request verification workflow and its validation result shape.
-- [x] Define the `QUEUED -> RUNNING -> COMPLETED` ScanJob state machine with failure and retry paths.
-- [x] Define deterministic patch metadata, unified diff, sandbox, and typecheck gates.
-- [x] Define the authorized branch and pull-request reconciliation boundary.
-
-## Implementation Roadmap
-
-- [ ] Implement the AST codemod recipe registry and approved-finding dispatch.
-- [ ] Implement deterministic patch and unified diff generation.
-- [ ] Implement isolated syntax, unit, regression, and `npx tsc --noEmit` validation.
-- [ ] Implement user-scoped migration persistence and idempotent retries.
-- [ ] Implement automated authorized branch push.
-- [ ] Implement GitHub pull-request creation and reconciliation.
-- [ ] Add rollback metadata and branch cleanup policy.
-- [ ] Add end-to-end fixtures for successful, rejected, and ambiguous migrations.
-- [ ] Add redacted diagnostics and validation artifact retention.
+- [x] 1. Define approved finding inputs and user-scoped migration boundaries.
+  - [x] 1.1 Link migration context to the verified user and repository.
+  - [x] 1.2 Define patch, validation, branch, and pull-request metadata.
+- [x] 2. Register the Inngest orchestration boundaries.
+  - [x] 2.1 Register the nightly cron at `0 0 * * *`.
+  - [x] 2.2 Register the pull-request verification workflow and result shape.
+- [x] 3. Define migration state and validation gates.
+  - [x] 3.1 Define `QUEUED -> RUNNING -> COMPLETED` with failure and retry paths.
+  - [x] 3.2 Require sandbox validation and `npx tsc --noEmit` before PR creation.
+- [ ] 4. Implement the AST codemod recipe registry.
+  - [ ] 4.1 Dispatch approved finding rules to syntax-aware recipes.
+  - [ ] 4.2 Refuse unsupported or ambiguous syntax safely.
+- [ ] 5. Implement deterministic patch generation.
+  - [ ] 5.1 Generate scoped reversible unified diffs.
+  - [ ] 5.2 Persist source fingerprints, rule IDs, and tool versions.
+- [ ] 6. Implement isolated verification.
+  - [ ] 6.1 Run syntax, unit, regression, and typecheck gates.
+  - [ ] 6.2 Redact diagnostics and clean up sandbox workspaces.
+- [ ] 7. Implement authorized GitHub integration.
+  - [ ] 7.1 Push an idempotent authorized branch.
+  - [ ] 7.2 Create or reconcile the pull request.
+  - [ ] 7.3 Add rollback metadata and branch cleanup.
+- [ ] 8. Add end-to-end migration fixtures.
+  - [ ] 8.1 Cover successful, rejected, ambiguous, and failed-validation paths.
+  - [ ] 8.2 Verify retry and pull-request reconciliation.

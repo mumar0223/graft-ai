@@ -1,20 +1,23 @@
-# Dependency Modernization Tasks
+# Implementation Plan
 
-## Current Foundation
-
-- [x] Define the user-owned `DeprecationFinding` schema and required `originalCode` and `proposedCode` fields.
-- [x] Define AST scanner boundaries for Pages Router, React 19, Next.js 16, and Prisma 7 rules.
-- [x] Define severity, stable rule identity, source evidence, and finding reconciliation fields.
-- [x] Register the modernization scan step in the Inngest workflow.
-
-## Implementation Roadmap
-
-- [ ] Implement the custom Babel visitor for Pages Router and React 19 patterns.
-- [ ] Implement TypeScript Compiler API visitors for Next.js 16 navigation and Server Component rules.
-- [ ] Implement Prisma 7 schema and client-syntax visitors.
-- [ ] Implement manifest and lockfile version normalization.
-- [ ] Implement deterministic evidence hashing and finding upserts.
-- [ ] Add Critical, High, and Medium severity assignments.
-- [ ] Add unchanged, unsupported, and ambiguous syntax fixtures.
-- [ ] Add React 19 hooks and Prisma 7 regression coverage.
-- [ ] Add lockfile conflict reporting and scan summaries.
+- [x] 1. Define the user-owned finding model.
+  - [x] 1.1 Require `userId`, `repositoryId`, and optional `scanJobId` relations.
+  - [x] 1.2 Require `originalCode` and `proposedCode` review fields.
+- [x] 2. Define the AST scanner boundary.
+  - [x] 2.1 Cover Pages Router, React 19, Next.js 16, and Prisma 7 rule families.
+  - [x] 2.2 Define severity, stable rule identity, evidence, and reconciliation fields.
+- [x] 3. Register the modernization scan step in Inngest.
+  - [x] 3.1 Define the user-scoped scan context.
+  - [x] 3.2 Define the finding persistence boundary.
+- [ ] 4. Implement the custom Babel visitor.
+  - [ ] 4.1 Detect Pages Router and React 19 patterns.
+  - [ ] 4.2 Preserve source evidence and source locations.
+- [ ] 5. Implement TypeScript Compiler API visitors.
+  - [ ] 5.1 Detect Next.js 16 navigation and Server Component patterns.
+  - [ ] 5.2 Detect Prisma 7 schema and client syntax.
+- [ ] 6. Implement dependency resolution.
+  - [ ] 6.1 Normalize manifest and lockfile versions.
+  - [ ] 6.2 Report conflicts without speculative resolution.
+- [ ] 7. Add regression and reconciliation coverage.
+  - [ ] 7.1 Test unchanged, unsupported, ambiguous, and valid syntax.
+  - [ ] 7.2 Test deterministic evidence hashes and finding upserts.
