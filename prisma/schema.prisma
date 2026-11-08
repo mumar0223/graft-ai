@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -------------------------------------------------------------
+// Better Auth Schema (Neon PostgreSQL)
+// -------------------------------------------------------------
+
+model User {
+  id            String       @id @default(cuid())
+  name          String
+  email         String       @unique
+  emailVerified Boolean      @default(false)
+  image         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  repositories  Repository[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// -------------------------------------------------------------
+// Graft Modernization Engine Models
+// -------------------------------------------------------------
+
+enum ScanStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum IssueSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskStatus {
+  QUEUED
+  ANALYZING
+  GENERATING_PATCH
+  PR_OPENED
+  VERIFIED
+  MERGED
+  FAILED
+}
+
+model Repository {
+  id            String              @id @default(cuid())
+  name          String
+  owner         String
+  url           String
+  defaultBranch String              @default("main")
+  isMonitored   Boolean             @default(true)
+  lastScannedAt DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  userId        String?
+  user          User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  scans         ScanRun[]
+  tasks         ModernizationTask[]
+
+  @@unique([owner, name])
+  @@index([userId])
+  @@map("repository")
+}
+
+model ScanRun {
+  id                 String             @id @default(cuid())
+  repositoryId       String
+  repository         Repository         @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  status             ScanStatus         @default(QUEUED)
+  astTreeHash        String?
+  deprecationsFound  Int                @default(0)
+  autoMigratable     Int                @default(0)
+  scanDurationMs     Int?
+  startedAt          DateTime           @default(now())
+  completedAt        DateTime?
+  issues             DeprecationIssue[]
+
+  @@index([repositoryId])
+  @@map("scan_run")
+}
+
+model DeprecationIssue {
+  id             String        @id @default(cuid())
+  scanRunId      String
+  scanRun        ScanRun       @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
+  filePath       String
+  line           Int
+  column         Int
+  ruleId         String
+  severity       IssueSeverity @default(MEDIUM)
+  message        String
+  deprecatedApi  String?
+  replacementApi String?
+  suggestedPatch String?       @db.Text
+  autoMigratable Boolean       @default(true)
+  isResolved     Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+
+  @@index([scanRunId])
+  @@index([filePath])
+  @@map("deprecation_issue")
+}
+
+model ModernizationTask {
+  id            String     @id @default(cuid())
+  repositoryId  String
+  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  status        TaskStatus @default(QUEUED)
+  branchName    String?
+  prNumber      Int?
+  prUrl         String?
+  diffPatch     String?    @db.Text
+  testsPassing  Boolean    @default(false)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([repositoryId])
+  @@map("modernization_task")
+}
