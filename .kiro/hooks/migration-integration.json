@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Verify Migration Recipes",
+      "trigger": "PostFileSave",
+      "matcher": "prisma/schema\\.prisma$",
+      "action": {
+        "type": "command",
+        "command": "npx prisma generate"
+      }
+    }
+  ]
+}

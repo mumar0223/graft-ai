@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Verify AST Analyzers",
+      "trigger": "PostFileSave",
+      "matcher": "lib/inngest/functions/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npx tsc --noEmit"
+      }
+    }
+  ]
+}
