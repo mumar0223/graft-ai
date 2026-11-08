@@ -1,24 +1,26 @@
 # Repository Intelligence Requirements
 
-## Feature Summary
+## Feature Introduction
 
-Repository Intelligence registers authorized GitHub repositories, ingests their file trees, parses source-file hierarchies, and creates stable AST fingerprints for downstream modernization scans. The workflow uses the existing Inngest orchestration layer and Prisma-backed repository and scan metadata.
+Repository Intelligence registers authorized GitHub repositories, ingests revision-pinned repository trees, indexes file hierarchies, and calculates a health score for each user-owned repository. The workflow must preserve tenant isolation and provide stable input for dependency detection and code migration.
 
 ## User Stories
 
-- As an authenticated user, I want to register an authorized GitHub repository so Graft can inspect it without exposing credentials.
-- As a modernization worker, I want to clone a repository at a known revision so every scan has reproducible input.
-- As a developer, I want the file hierarchy and source metadata indexed so rules can target the right files efficiently.
-- As a scan worker, I want AST fingerprints so unchanged files can be skipped and scan results can be compared safely.
-- As an operator, I want ingestion failures recorded with safe diagnostics so failed scans can be retried without leaking secrets.
+- As an authenticated user, I want to register an authorized GitHub repository so Graft can monitor only my repositories.
+- As a maintainer, I want a revision-pinned repository tree so scan results are reproducible.
+- As a modernization worker, I want file metadata and source fingerprints so unchanged files can be skipped safely.
+- As a dashboard user, I want a health score that reflects current dependency and deprecation findings.
+- As an operator, I want ingestion failures recorded without leaking credentials so scans can be retried safely.
 
 ## Acceptance Criteria
 
-- WHEN an authenticated user submits an authorized GitHub repository THE SYSTEM SHALL validate the repository identity and persist a repository record without storing an OAuth token in application data.
-- WHEN a repository ingestion event is dispatched THE SYSTEM SHALL clone the requested revision in an isolated workspace and record the resolved commit SHA.
-- WHEN the clone completes THE SYSTEM SHALL enumerate the repository tree while excluding configured secrets, generated artifacts, dependency caches, and files outside the scan policy.
-- WHEN a supported source file is encountered THE SYSTEM SHALL parse its syntax tree and persist file metadata and a deterministic AST fingerprint.
-- WHEN a source file cannot be parsed THE SYSTEM SHALL record a non-secret diagnostic for that file and continue processing other eligible files.
-- WHEN the same repository revision is ingested again THE SYSTEM SHALL reuse or reconcile equivalent metadata without creating duplicate scan state.
-- WHEN ingestion finishes THE SYSTEM SHALL persist a ScanRun outcome with counts, commit identity, timestamps, and a retry-safe status.
-- WHEN an unauthorized repository is requested THE SYSTEM SHALL reject the request before cloning or accessing repository contents.
+- WHEN an authenticated user registers an authorized GitHub repository THE SYSTEM SHALL persist the repository with the authenticated user's `userId` and reject access outside that user's authorization scope.
+- WHEN a repository ingestion event is dispatched THE SYSTEM SHALL clone the requested revision in an isolated workspace and persist the resolved commit identity.
+- WHEN a repository tree is ingested THE SYSTEM SHALL index eligible file paths and exclude secrets, dependency caches, generated output, and files outside the configured scan policy.
+- WHEN a supported source file is encountered THE SYSTEM SHALL parse its syntax tree and persist a deterministic source fingerprint associated with the owning user and scan job.
+- WHEN a repository scan completes THE SYSTEM SHALL calculate a health score from the configured dependency and deprecation metrics and persist the score on the user-owned repository.
+- WHEN a scan encounters an unreadable or unsupported file THE SYSTEM SHALL record a bounded non-secret diagnostic and continue processing other eligible files.
+- WHEN a user requests repository data THE SYSTEM SHALL return only records whose `userId` matches the verified session user.
+- WHEN an unauthorized repository is requested THE SYSTEM SHALL reject the request before cloning, scanning, or persisting repository contents.
+- WHEN the same repository revision is ingested more than once THE SYSTEM SHALL reconcile equivalent scan state without creating duplicate user-scoped records.
+- WHEN ingestion finishes THE SYSTEM SHALL persist a ScanJob status, counts, timestamps, and retry-safe failure information.

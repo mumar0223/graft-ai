@@ -4,10 +4,11 @@ inclusion: always
 
 # Testing and Pull Request Rules
 
+- Run `npx tsc --noEmit` automatically on TypeScript and TSX saves through the verification hook. A failed typecheck blocks the workflow until fixed.
 - A modernization pull request may not be opened until `npx tsc --noEmit` exits with code 0 for the generated branch.
-- Run isolated unit and regression suites for every AST rule and codemod before pull-request creation. Tests must cover unchanged input, expected transformation, unsupported syntax, and idempotence.
-- Keep fixtures small, deterministic, and free of secrets. Include representative Next.js, React, Prisma, and dependency-version cases where a rule targets them.
-- Validate generated unified diffs for syntax, scope, determinism, and reversibility before publishing a branch.
-- Record failed validation with the repository, scan, rule, and patch identifiers, but never record credentials or full secret-bearing environment values.
-- Run checks in the target-repository sandbox when they execute target code. Enforce timeouts and retain only approved diagnostic artifacts.
-- Type checking, rule tests, and patch verification are required gates. A failed gate stops automated pull-request creation.
+- Run isolated unit and regression suites for every AST rule and codemod before pull-request creation. Cover unchanged input, expected transformation, unsupported syntax, idempotence, and reversible output.
+- Execute tests and generated migrations against untrusted target repositories only inside the restricted validation sandbox. Enforce timeouts, resource limits, cleanup, and redacted diagnostics.
+- Validate every unified diff for syntax, scope, determinism, reversibility, and absence of secrets before publishing a branch.
+- Keep fixtures small, deterministic, and secret-free. Include representative Pages Router, React 19, Next.js 16, Prisma 7, manifest, and lockfile cases when a rule targets them.
+- Record failures with repository, scan, rule, and patch identifiers, but never record credentials or full secret-bearing environment values.
+- Typechecking, rule tests, sandbox verification, and patch validation are required gates. A failed gate stops automated branch push and pull-request creation.

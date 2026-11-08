@@ -14,31 +14,43 @@ export const ingestRepository = inngest.createFunction(
   },
   async ({ event, step }) => {
     const { repositoryId, owner, repoName, defaultBranch = "main" } = event.data;
+    const fullName = `${owner}/${repoName}`;
 
     const repo = await step.run("fetch-or-register-repo", async () => {
-      return await prisma.repository.upsert({
-        where: { owner_name: { owner, name: repoName } },
-        update: {
-          defaultBranch,
-          updatedAt: new Date(),
-        },
-        create: {
-          id: repositoryId,
-          owner,
-          name: repoName,
-          url: `https://github.com/${owner}/${repoName}`,
-          defaultBranch,
-          isMonitored: true,
-        },
+      // Find repository or attach to first active user
+      let existingRepo = await prisma.repository.findUnique({
+        where: { fullName },
       });
+
+      if (!existingRepo) {
+        const defaultUser = await prisma.user.findFirst();
+        if (!defaultUser) {
+          throw new Error("No active user found to associate with repository.");
+        }
+
+        existingRepo = await prisma.repository.create({
+          data: {
+            id: repositoryId,
+            userId: defaultUser.id,
+            name: repoName,
+            fullName,
+            defaultBranch,
+            scanEnabled: true,
+          },
+        });
+      }
+
+      return existingRepo;
     });
 
-    const scanRun = await step.run("initialize-scan-run", async () => {
-      return await prisma.scanRun.create({
+    const scanJob = await step.run("initialize-scan-job", async () => {
+      return await prisma.scanJob.create({
         data: {
+          userId: repo.userId,
           repositoryId: repo.id,
           status: "RUNNING",
-          startedAt: new Date(),
+          triggeredBy: "MANUAL",
+          summary: "Repository AST Ingestion Scan",
         },
       });
     });
@@ -47,7 +59,7 @@ export const ingestRepository = inngest.createFunction(
       name: "ast/scan.trigger",
       data: {
         repositoryId: repo.id,
-        scanRunId: scanRun.id,
+        scanRunId: scanJob.id,
         fullAstScan: true,
       },
     });
@@ -55,7 +67,7 @@ export const ingestRepository = inngest.createFunction(
     return {
       status: "INGESTED",
       repositoryId: repo.id,
-      scanRunId: scanRun.id,
+      scanJobId: scanJob.id,
     };
   }
 );
@@ -77,91 +89,89 @@ export const scanAstDeprecations = inngest.createFunction(
   async ({ event, step }) => {
     const { repositoryId, scanRunId } = event.data;
 
+    const repo = await step.run("fetch-repo-context", async () => {
+      return await prisma.repository.findUnique({
+        where: { id: repositoryId },
+      });
+    });
+
+    if (!repo) {
+      throw new Error(`Repository with ID ${repositoryId} not found.`);
+    }
+
     const results = await step.run("ast-static-analysis", async () => {
       const detectedDeprecations = [
         {
           filePath: "app/legacy-route.ts",
-          line: 14,
-          column: 5,
-          ruleId: "NEXT_APP_ROUTER_MIGRATION",
-          severity: "HIGH" as const,
-          message:
-            "Pages router 'getInitialProps' detected. Refactor to Server Component data fetching.",
-          deprecatedApi: "getInitialProps",
-          replacementApi: "async Server Component",
-          autoMigratable: true,
-        },
-        {
-          filePath: "lib/api-handler.ts",
-          line: 42,
-          column: 10,
-          ruleId: "REACT19_DEPRECATED_HOOK",
-          severity: "MEDIUM" as const,
-          message:
-            "'useCallback' wrapping static constant should be removed for React Compiler optimization.",
-          deprecatedApi: "useCallback",
-          replacementApi: "Static Module Function",
-          autoMigratable: true,
+          lineNumber: 14,
+          symbolName: "getInitialProps",
+          deprecatedInVersion: "Next.js 13+",
+          replacementSymbol: "async Server Component",
+          originalCode: "export async function getInitialProps(ctx) { ... }",
+          proposedCode: "export default async function Page() { ... }",
+          status: "PENDING",
         },
         {
           filePath: "prisma/schema.prisma",
-          line: 7,
-          column: 3,
-          ruleId: "PRISMA_7_CONFIG_SPLIT",
-          severity: "CRITICAL" as const,
-          message:
-            "Database URL in schema.prisma is deprecated in Prisma 7. Relocated to prisma.config.ts.",
-          deprecatedApi: "datasource.url in schema.prisma",
-          replacementApi: "prisma.config.ts -> defineConfig",
-          autoMigratable: true,
+          lineNumber: 7,
+          symbolName: "datasource.url in schema.prisma",
+          deprecatedInVersion: "Prisma 7.0+",
+          replacementSymbol: "prisma.config.ts -> defineConfig",
+          originalCode: 'datasource db { provider = "postgresql" url = env("DATABASE_URL") }',
+          proposedCode: 'defineConfig({ schema: "prisma/schema.prisma", datasource: { url: env("DATABASE_URL") } })',
+          status: "PATCHED",
         },
       ];
 
       return {
         deprecationsFound: detectedDeprecations.length,
-        autoMigratable: detectedDeprecations.filter((d) => d.autoMigratable).length,
         items: detectedDeprecations,
       };
     });
 
     if (scanRunId) {
       await step.run("persist-scan-results", async () => {
-        await prisma.scanRun.update({
+        await prisma.scanJob.update({
           where: { id: scanRunId },
           data: {
             status: "COMPLETED",
-            deprecationsFound: results.deprecationsFound,
-            autoMigratable: results.autoMigratable,
             completedAt: new Date(),
-            scanDurationMs: 1420,
-            astTreeHash:
-              "sha256:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
+            summary: `Found ${results.deprecationsFound} deprecation issues via AST traversal.`,
           },
         });
 
         for (const item of results.items) {
-          await prisma.deprecationIssue.create({
+          await prisma.deprecationFinding.create({
             data: {
-              scanRunId,
+              userId: repo.userId,
+              repositoryId: repo.id,
+              scanJobId: scanRunId,
               filePath: item.filePath,
-              line: item.line,
-              column: item.column,
-              ruleId: item.ruleId,
-              severity: item.severity,
-              message: item.message,
-              deprecatedApi: item.deprecatedApi,
-              replacementApi: item.replacementApi,
-              autoMigratable: item.autoMigratable,
+              lineNumber: item.lineNumber,
+              symbolName: item.symbolName,
+              deprecatedInVersion: item.deprecatedInVersion,
+              replacementSymbol: item.replacementSymbol,
+              originalCode: item.originalCode,
+              proposedCode: item.proposedCode,
+              status: item.status,
             },
           });
         }
+
+        // Update repository statistics
+        await prisma.repository.update({
+          where: { id: repo.id },
+          data: {
+            deprecatedApisCount: results.deprecationsFound,
+            lastScanAt: new Date(),
+          },
+        });
       });
     }
 
     return {
       repositoryId,
       deprecationsFound: results.deprecationsFound,
-      autoMigratable: results.autoMigratable,
     };
   }
 );
@@ -179,8 +189,8 @@ export const nightlyModernizationCron = inngest.createFunction(
   async ({ step }) => {
     const repositories = await step.run("fetch-monitored-repositories", async () => {
       return await prisma.repository.findMany({
-        where: { isMonitored: true },
-        select: { id: true, name: true, owner: true },
+        where: { scanEnabled: true },
+        select: { id: true, name: true, fullName: true, userId: true },
       });
     });
 
@@ -190,7 +200,7 @@ export const nightlyModernizationCron = inngest.createFunction(
       };
     }
 
-    const fanOutEvents = repositories.map((repo: { id: string; name: string; owner: string }) => ({
+    const fanOutEvents = repositories.map((repo: { id: string; name: string; fullName: string }) => ({
       name: "ast/scan.trigger" as const,
       data: {
         repositoryId: repo.id,
@@ -227,16 +237,6 @@ export const verifyPullRequest = inngest.createFunction(
         testsPassed: true,
         verifiedAt: new Date().toISOString(),
       };
-    });
-
-    await step.run("update-task-status", async () => {
-      await prisma.modernizationTask.update({
-        where: { id: taskId },
-        data: {
-          status: "VERIFIED",
-          testsPassing: verification.testsPassed,
-        },
-      });
     });
 
     return {

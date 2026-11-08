@@ -2,43 +2,65 @@
 
 ## Architecture
 
-A scan worker reads package manifests and lockfiles from the repository snapshot produced by Repository Intelligence. A dependency resolver normalizes package names, requested ranges, and resolved versions. Rule definitions map package/version conditions to severity and migration guidance.
+A user-authorized Inngest scan loads manifests, lockfiles, and indexed source files for a repository and scan job. A dependency resolver normalizes package names, requested ranges, resolved versions, and target baselines. Source analysis then dispatches AST visitors for Pages Router, React 19, Next.js 16, and Prisma 7 rules.
 
-Source rules parse TypeScript, TSX, JavaScript, and JSX with an AST parser. Visitors detect legacy imports, calls, declarations, and configuration shapes. Examples include `next/router` imports, `getInitialProps` members, and Prisma client patterns that require Prisma 7 changes. Visitors emit findings containing a rule ID, file path, source span, evidence hash, severity, and recommended action. They do not edit files.
+Visitors match semantic nodes rather than formatted text. Each visitor emits a deterministic finding containing `userId`, `repositoryId`, optional `scanJobId`, rule ID, severity, file path, line number, symbol name, bounded source evidence, `originalCode`, `proposedCode`, and an evidence hash. Visitors never rewrite files; Code Migration consumes approved findings.
 
-Prisma stores findings against a repository and scan revision. A finding identity should include repository, scan target, rule ID, file or package key, and evidence hash so reruns reconcile rather than duplicate results. Inngest fans out independent dependency and source-analysis steps, then a final aggregation step updates the scan summary.
+The Prisma `DeprecationFinding` relation is user-first and repository-scoped:
 
-## AST Visitor Pattern
+```text
+User 1--* DeprecationFinding
+Repository 1--* DeprecationFinding
+ScanJob 1--* DeprecationFinding (optional scan association)
 
-1. Parse a file using the configured TypeScript/Babel parser.
-2. Visit only node types relevant to the rule.
-3. Match semantic structure, not source text formatting.
+DeprecationFinding {
+  userId
+  repositoryId
+  scanJobId?
+  filePath
+  lineNumber
+  symbolName
+  deprecatedInVersion?
+  replacementSymbol?
+  originalCode?
+  proposedCode?
+  status
+}
+```
+
+Finding identity combines the user, repository, scan revision, rule ID, file path, and normalized evidence hash. This allows rescans to update the same logical result while preserving tenant isolation.
+
+## Visitor Pattern
+
+1. Parse TypeScript, TSX, JavaScript, JSX, or Prisma input with the configured parser.
+2. Visit only semantic node types relevant to the rule.
+3. Match imports, calls, declarations, hooks, schema blocks, and configuration structures.
 4. Capture a bounded source span and normalized evidence hash.
-5. Emit a finding with severity and migration reference.
-6. Leave transformation to the Code Migration module.
+5. Generate `originalCode` and a proposed migration representation without editing the file.
+6. Persist the finding and route approved work to an AST codemod.
 
-## Data Flow
+## Sequence
 
 ```mermaid
 sequenceDiagram
     participant Inngest
-    participant Scan as Modernization Scan
-    participant Files as Indexed Files
+    participant Scan as User-scoped ScanJob
     participant Resolver as Dependency Resolver
-    participant Visitor as AST Visitors
+    participant Files as Indexed Files
+    participant Visitors as AST Visitors
     participant Prisma
     participant Dashboard
 
-    Inngest->>Scan: Dispatch dependency scan
-    Scan->>Files: Load manifest, lockfile, and source metadata
-    Scan->>Resolver: Normalize dependency graph
-    Resolver-->>Scan: Versions, conflicts, and package findings
-    Scan->>Visitor: Parse eligible source files
-    Visitor-->>Scan: AST findings with spans and evidence hashes
-    Scan->>Prisma: Upsert deterministic findings
-    Prisma-->>Dashboard: Severity summary and finding details
+    Inngest->>Scan: Dispatch modernization scan
+    Scan->>Resolver: Normalize manifests and lockfiles
+    Resolver-->>Scan: Dependency findings and conflicts
+    Scan->>Files: Load Pages, React, Next, and Prisma sources
+    Scan->>Visitors: Parse and visit AST nodes
+    Visitors-->>Scan: Findings with originalCode and proposedCode
+    Scan->>Prisma: Upsert user-owned DeprecationFinding rows
+    Prisma-->>Dashboard: Severity and health summary
 ```
 
-## Severity and Safety
+## Rule Coverage
 
-Critical findings block automated migration when they indicate security, data-loss, or unrecoverable compatibility risk. High findings represent likely breaking changes. Medium findings represent deprecated or risky usage with a known migration path. Unknown parser or resolver states remain reviewable findings and never become automatic edits without a rule-specific transformation.
+Initial visitor families cover Pages Router APIs, React 19 hook compatibility, Next.js 16 navigation and Server Component migration, and Prisma 7 schema/client changes. Unknown parser states remain reviewable and cannot be converted into automatic patches.

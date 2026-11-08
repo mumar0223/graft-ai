@@ -6,175 +6,105 @@ datasource db {
   provider = "postgresql"
 }
 
-// -------------------------------------------------------------
-// Better Auth Schema (Neon PostgreSQL)
-// -------------------------------------------------------------
-
 model User {
-  id            String       @id @default(cuid())
-  name          String
-  email         String       @unique
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  repositories  Repository[]
+  id             String               @id @default(cuid())
+  name           String?
+  email          String               @unique
+  passwordHash   String?
+  avatarUrl      String?
+  githubUsername String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  sessions       Session[]
+  repositories   Repository[]
+  scanJobs       ScanJob[]
+  findings       DeprecationFinding[]
 
   @@map("user")
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  expiresAt DateTime
-  token     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt    DateTime
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
 
   @@index([userId])
+  @@index([sessionToken])
   @@map("session")
 }
 
-model Account {
-  id                    String    @id @default(cuid())
-  accountId             String
-  providerId            String
-  userId                String
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String?
-  refreshToken          String?
-  idToken               String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
-  scope                 String?
-  password              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
-
-  @@unique([providerId, accountId])
-  @@index([userId])
-  @@map("account")
-}
-
-model Verification {
-  id         String   @id @default(cuid())
-  identifier String
-  value      String
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@index([identifier])
-  @@map("verification")
-}
-
-// -------------------------------------------------------------
-// Graft Modernization Engine Models
-// -------------------------------------------------------------
-
-enum ScanStatus {
-  QUEUED
-  RUNNING
-  COMPLETED
-  FAILED
-}
-
-enum IssueSeverity {
-  LOW
-  MEDIUM
-  HIGH
-  CRITICAL
-}
-
-enum TaskStatus {
-  QUEUED
-  ANALYZING
-  GENERATING_PATCH
-  PR_OPENED
-  VERIFIED
-  MERGED
-  FAILED
-}
-
 model Repository {
-  id            String              @id @default(cuid())
-  name          String
-  owner         String
-  url           String
-  defaultBranch String              @default("main")
-  isMonitored   Boolean             @default(true)
-  lastScannedAt DateTime?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
-  userId        String?
-  user          User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
-  scans         ScanRun[]
-  tasks         ModernizationTask[]
+  id                  String               @id @default(cuid())
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  githubRepoId        String?
+  name                String
+  fullName            String               @unique
+  defaultBranch       String               @default("main")
+  language            String?              @default("TypeScript")
+  scanEnabled         Boolean              @default(true)
+  scanFrequency       String               @default("nightly") // "nightly" | "weekly" | "webhook"
+  scanHour            Int                  @default(2)
+  healthScore         Int                  @default(95)
+  outdatedDepsCount   Int                  @default(0)
+  deprecatedApisCount Int                  @default(0)
+  lastScanAt          DateTime?
+  nextScanAt          DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
-  @@unique([owner, name])
+  scanJobs            ScanJob[]
+  findings            DeprecationFinding[]
+
   @@index([userId])
   @@map("repository")
 }
 
-model ScanRun {
-  id                 String             @id @default(cuid())
-  repositoryId       String
-  repository         Repository         @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  status             ScanStatus         @default(QUEUED)
-  astTreeHash        String?
-  deprecationsFound  Int                @default(0)
-  autoMigratable     Int                @default(0)
-  scanDurationMs     Int?
-  startedAt          DateTime           @default(now())
-  completedAt        DateTime?
-  issues             DeprecationIssue[]
+model ScanJob {
+  id           String               @id @default(cuid())
+  userId       String
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repositoryId String
+  repository   Repository           @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  status       String               @default("QUEUED") // "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED"
+  triggeredBy  String               @default("MANUAL") // "CRON" | "WEBHOOK" | "MANUAL"
+  summary      String?
+  startedAt    DateTime             @default(now())
+  completedAt  DateTime?
 
+  findings     DeprecationFinding[]
+
+  @@index([userId])
   @@index([repositoryId])
-  @@map("scan_run")
+  @@map("scan_job")
 }
 
-model DeprecationIssue {
-  id             String        @id @default(cuid())
-  scanRunId      String
-  scanRun        ScanRun       @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
-  filePath       String
-  line           Int
-  column         Int
-  ruleId         String
-  severity       IssueSeverity @default(MEDIUM)
-  message        String
-  deprecatedApi  String?
-  replacementApi String?
-  suggestedPatch String?       @db.Text
-  autoMigratable Boolean       @default(true)
-  isResolved     Boolean       @default(false)
-  createdAt      DateTime      @default(now())
+model DeprecationFinding {
+  id                  String      @id @default(cuid())
+  userId              String
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repositoryId        String
+  repository          Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  scanJobId           String?
+  scanJob             ScanJob?    @relation(fields: [scanJobId], references: [id], onDelete: SetNull)
+  filePath            String
+  lineNumber          Int
+  symbolName          String
+  deprecatedInVersion String?
+  replacementSymbol   String?
+  originalCode        String?     @db.Text
+  proposedCode        String?     @db.Text
+  status              String      @default("PENDING") // "PENDING" | "PATCHED" | "PR_OPENED"
+  createdAt           DateTime    @default(now())
 
-  @@index([scanRunId])
+  @@index([userId])
+  @@index([repositoryId])
   @@index([filePath])
-  @@map("deprecation_issue")
-}
-
-model ModernizationTask {
-  id            String     @id @default(cuid())
-  repositoryId  String
-  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  title         String
-  description   String?
-  status        TaskStatus @default(QUEUED)
-  branchName    String?
-  prNumber      Int?
-  prUrl         String?
-  diffPatch     String?    @db.Text
-  testsPassing  Boolean    @default(false)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-
-  @@index([repositoryId])
-  @@map("modernization_task")
+  @@map("deprecation_finding")
 }

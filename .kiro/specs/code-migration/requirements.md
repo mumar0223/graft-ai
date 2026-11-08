@@ -1,26 +1,25 @@
 # Code Migration Requirements
 
-## Feature Summary
+## Feature Introduction
 
-Code Migration turns approved dependency findings into safe AST transformations, generates reviewable unified diffs, validates the result, and opens a GitHub pull request from an isolated branch. Nightly Inngest orchestration fans work out across repositories and findings while preserving deterministic and reversible patches.
+Code Migration turns approved user-owned deprecation findings into deterministic AST patches, validates them in an isolated sandbox, and coordinates authorized pull-request verification through Inngest. The nightly workflow fans out across active repositories without crossing tenant boundaries.
 
 ## User Stories
 
-- As a repository owner, I want approved modernization findings converted into minimal source patches.
-- As a maintainer, I want each patch reviewed as a unified diff before it changes a branch.
-- As an operator, I want nightly migrations to process repositories in parallel without cross-repository state leakage.
-- As a reviewer, I want a pull request to explain the rule, affected files, validation results, and rollback branch.
-- As a security owner, I want automated GitHub writes restricted to repositories explicitly authorized by the user.
+- As a repository owner, I want an approved finding transformed into a minimal reviewable patch.
+- As a maintainer, I want the generated branch checked before a pull request is opened.
+- As an operator, I want nightly scans and migration verification to fan out with bounded concurrency and retry safety.
+- As a reviewer, I want a pull request to explain the rule, original code, proposed code, patch scope, and validation outcome.
+- As a security owner, I want branch writes limited to repositories authorized by the verified user.
 
 ## Acceptance Criteria
 
-- WHEN an approved finding has a supported codemod THE SYSTEM SHALL parse the target file and apply the transformation through an AST API.
-- WHEN a codemod runs THE SYSTEM SHALL generate a deterministic unified diff limited to the approved files and rule scope.
-- WHEN a transformation would produce ambiguous or unsupported syntax THE SYSTEM SHALL leave the file unchanged and record a review-required result.
-- WHEN a patch is generated THE SYSTEM SHALL validate syntax, run the configured isolated tests, and run `npx tsc --noEmit` before pull-request creation.
-- WHEN any required validation fails THE SYSTEM SHALL NOT push a branch or open a pull request and SHALL persist the failure reason without secrets.
-- WHEN all required validation passes THE SYSTEM SHALL create an authorized Git branch with the patch and push only to the approved repository.
-- WHEN a validated branch is available THE SYSTEM SHALL open a pull request containing the migration summary, findings, diff scope, and validation results.
-- WHEN the nightly cron fires at `0 0 * * *` THE SYSTEM SHALL fan out eligible repository migration jobs with bounded concurrency and idempotency keys.
-- WHEN a migration job is retried THE SYSTEM SHALL reconcile existing branches and pull requests instead of creating duplicate work.
-- WHEN a user requests rollback THE SYSTEM SHALL provide the generated patch identity and branch history needed to reverse the migration.
+- WHEN an approved user-owned finding has a supported codemod THE SYSTEM SHALL parse the target file and apply the migration through an AST visitor.
+- WHEN a codemod completes THE SYSTEM SHALL generate a deterministic unified diff limited to the approved finding and repository revision.
+- WHEN a generated patch contains unsupported or ambiguous syntax THE SYSTEM SHALL leave the target unchanged and mark the migration for review.
+- WHEN the nightly cron fires at `0 0 * * *` THE SYSTEM SHALL fan out eligible active repository jobs through Inngest with bounded concurrency and idempotency keys.
+- WHEN a migration branch is prepared THE SYSTEM SHALL run syntax checks, isolated regression tests, and `npx tsc --noEmit` before pull-request creation.
+- WHEN any required validation fails THE SYSTEM SHALL stop branch publication and persist safe failure diagnostics.
+- WHEN all required verification gates pass THE SYSTEM SHALL push only to an authorized repository branch and create or reconcile the corresponding pull request.
+- WHEN a migration job is retried THE SYSTEM SHALL reconcile existing state rather than create duplicate branches, commits, or pull requests.
+- WHEN a user requests migration status THE SYSTEM SHALL return only jobs, patches, and pull requests belonging to the verified session user.

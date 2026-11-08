@@ -1,20 +1,20 @@
 # Repository Intelligence Tasks
 
-## Foundation
+## Current Foundation
 
-- [x] Define the repository registration boundary and authorized GitHub identity fields.
-- [x] Define the Inngest ingestion event and ScanRun lifecycle states.
-- [x] Define the repository tree filtering and secret-exclusion policy.
-- [x] Define deterministic AST fingerprint requirements.
+- [x] Define the user-relational Prisma schema for `User`, `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` with cascade ownership cleanup.
+- [x] Protect the dashboard cockpit with verified user sessions and user-scoped repository queries.
+- [x] Define repository, scan-job, and health-score metadata boundaries.
+- [x] Define the repository-ingestion Inngest event and scan lifecycle states.
 
 ## Implementation Roadmap
 
-- [ ] Implement repository registration and authorization checks.
+- [ ] Implement repository registration with GitHub ownership and authorization checks.
+- [ ] Implement the webhook listener for authorized repository changes.
 - [ ] Implement revision-pinned cloning in an isolated workspace.
-- [ ] Implement file hierarchy parsing and metadata indexing.
-- [ ] Implement normalized AST fingerprint generation for supported languages.
-- [ ] Persist ingestion batches with idempotent scan and path keys.
-- [ ] Add webhook listening for repository changes.
-- [ ] Add retry-safe failure diagnostics and cleanup.
-- [ ] Add scan progress reporting to the dashboard.
-- [ ] Add retention and re-scan reconciliation for stale metadata.
+- [ ] Implement file hierarchy indexing and secret/generated-file exclusion.
+- [ ] Implement deterministic AST fingerprint generation.
+- [ ] Persist scan metadata and fingerprints with idempotent user-scoped keys.
+- [ ] Implement health score calculation from dependency and deprecation metrics.
+- [ ] Add retry-safe failure diagnostics and workspace cleanup.
+- [ ] Add scan progress and history to the dashboard cockpit.
