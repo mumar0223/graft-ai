@@ -2,33 +2,47 @@
 
 ## Overview
 
-Code Migration consumes approved user-owned `DeprecationFinding` records, applies registered AST recipes, generates deterministic patches, validates them in a restricted sandbox, and coordinates authorized branch and pull-request operations. Inngest runs the nightly fan-out at `0 0 * * *` and uses bounded concurrency and idempotency keys.
+Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification in Inngest. It also provides the Hyper Crimson four-section landing page, session-aware navigation, the protected dashboard cockpit, dual-layer sessions, and Prisma 7 user relations. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
 
 ## Components and Interfaces
 
 ### Nightly Dispatcher
 
-The Inngest cron loads active monitored repositories visible to the verified tenant boundary and sends one idempotent event per repository or migration batch. It must not include credentials in event data.
+The registered `nightlyModernizationCron` function runs at `0 0 * * *`, loads scan-enabled repositories, and sends AST scan events. Idempotency and full authorization checks remain required for production branch operations.
+
+### Registered Workflow Functions
+
+- `ingestRepository` creates or finds a repository, initializes a user-owned `ScanJob`, and dispatches the AST scan event.
+- `scanAstDeprecations` persists deprecation findings with `originalCode` and `proposedCode`, completes the scan job, and updates repository counters.
+- `nightlyModernizationCron` fans out scan events for active repositories.
+- `verifyPullRequest` is registered for `pr/verify` events and returns the verification result shape used by the current workflow boundary.
 
 ### AST Recipe Registry
 
-The registry maps finding rule IDs to Babel or TypeScript Compiler API recipes. A recipe receives a revision-pinned source file and approved finding context, then returns transformed syntax or a safe refusal. Regex replacement is prohibited.
-
-### Patch Generator
-
-The patch generator compares the source revision with transformed output and emits a deterministic unified diff containing source fingerprints, rule IDs, tool versions, and changed paths.
+The planned registry maps finding rule IDs to Babel or TypeScript Compiler API recipes. A recipe receives a revision-pinned source file and approved finding context, then returns transformed syntax or a safe refusal. Regex replacement is prohibited.
 
 ### Verification Sandbox
 
-The sandbox parses changed files, runs isolated unit and regression suites, and runs `npx tsc --noEmit`. It applies timeouts, resource limits, cleanup, and diagnostic redaction.
+The planned sandbox parses changed files, runs isolated unit and regression suites, and runs `npx tsc --noEmit`. It applies timeouts, resource limits, cleanup, and diagnostic redaction.
 
 ### GitHub Branch and Pull Request Adapter
 
-The adapter verifies repository authorization, creates or reconciles an idempotent branch and commit, and creates or updates a pull request only after every validation gate passes.
+The planned adapter verifies repository authorization, creates or reconciles an idempotent branch and commit, and creates or updates a pull request only after every validation gate passes.
+
+### Product and Session Interfaces
+
+The public landing page passes `getVerifiedSession()` into `LandingNavbar`, which exposes authenticated dashboard navigation or guest sign-in/get-started actions. The auth pages and API endpoints establish the `graft_session_token` session used by the protected dashboard.
 
 ### Interfaces
 
 ```text
+ModernizationEvents {
+  repository/ingest
+  ast/scan.trigger
+  modernization/patch.generate
+  pr/verify
+}
+
 MigrationJob {
   userId: string
   repositoryId: string
@@ -44,32 +58,26 @@ ValidationResult {
   typecheckPassed: boolean
   diagnostics: string[]
 }
-
-PullRequestRequest {
-  repositoryId: string
-  branchName: string
-  patchId: string
-  validation: ValidationResult
-}
 ```
 
 ## Data Models
 
 - `User` owns the repository, scan, finding, and migration access boundary.
-- `Repository` identifies the authorized GitHub target and belongs to one user.
+- `Repository` identifies the monitored target and belongs to one user.
 - `ScanJob` transitions through `QUEUED`, `RUNNING`, `COMPLETED`, or `FAILED` and belongs to one user and repository.
 - `DeprecationFinding` belongs to one user and repository, optionally references a scan job, and stores `originalCode` and `proposedCode`.
-- Patch metadata stores source revision, finding IDs, rule IDs, fingerprints, tool versions, unified diff, and reversibility information.
-- Validation metadata stores syntax, test, typecheck, sandbox, and redacted diagnostic outcomes.
+- Future patch metadata stores source revision, finding IDs, rule IDs, fingerprints, tool versions, unified diff, and reversibility information.
+- Future validation metadata stores syntax, test, typecheck, sandbox, and redacted diagnostic outcomes.
 
 ## Correctness Properties
 
+- A product CTA routes authenticated users to `/dashboard` and guests to `/signup`.
+- Landing navigation scrolls programmatically without adding a hash fragment to the browser URL.
 - A patch changes only files and findings approved for the migration job.
 - Applying a migration to the same revision with the same rule and tool version produces the same patch identity and unified diff.
 - A failed validation gate cannot create or update a branch or pull request.
 - Every branch and pull-request write is authorized for the verified user and target repository.
 - Retrying a migration reconciles the same job, branch, commit, and pull request instead of duplicating them.
-- A completed patch can be reversed using its recorded source revision and patch metadata.
 
 ## Error Handling
 
@@ -77,7 +85,7 @@ Unsupported syntax yields a review-required refusal and leaves the source unchan
 
 ## Testing Strategy
 
-Test AST recipes with unchanged, expected, unsupported, ambiguous, idempotent, and reversible fixtures. Test patch determinism and scope from fixed source revisions. Test the state machine and retry reconciliation with an isolated database. Test sandbox timeouts, resource limits, secret redaction, and failed validation gates. Test GitHub adapters with authorized and unauthorized repository doubles. Run `npx tsc --noEmit` before any pull-request operation.
+Test the four landing sections, navbar thresholds, exact 1% scroll-state dimensions, clean sans-serif typography, session-aware links, and no-hash URL behavior. Test the auth endpoints and dual-layer session lifecycle. Test the Prisma adapter and cascade relations. Test AST recipes with unchanged, expected, unsupported, ambiguous, idempotent, and reversible fixtures. Test patch determinism, sandbox limits, secret redaction, failed validation gates, and authorized GitHub adapters as those future components are implemented.
 
 ## State Machine
 
@@ -106,7 +114,6 @@ sequenceDiagram
 
     Cron->>Dispatcher: Trigger 0 0 * * *
     Dispatcher->>Prisma: Load active user-owned repositories
-    Dispatcher->>Dispatcher: Build bounded idempotent fan-out
     Dispatcher->>Worker: Dispatch repository migration jobs
     Worker->>Prisma: Claim ScanJob as RUNNING
     Worker->>AST: Apply approved AST recipes

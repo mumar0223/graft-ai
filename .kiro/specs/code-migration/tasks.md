@@ -1,27 +1,29 @@
 # Implementation Plan
 
-- [x] 1. Define approved finding inputs and user-scoped migration boundaries.
-  - [x] 1.1 Link migration context to the verified user and repository.
-  - [x] 1.2 Define patch, validation, branch, and pull-request metadata.
-- [x] 2. Register the Inngest orchestration boundaries.
-  - [x] 2.1 Register the nightly cron at `0 0 * * *`.
-  - [x] 2.2 Register the pull-request verification workflow and result shape.
-- [x] 3. Define migration state and validation gates.
-  - [x] 3.1 Define `QUEUED -> RUNNING -> COMPLETED` with failure and retry paths.
-  - [x] 3.2 Require sandbox validation and `npx tsc --noEmit` before PR creation.
-- [ ] 4. Implement the AST codemod recipe registry.
-  - [ ] 4.1 Dispatch approved finding rules to syntax-aware recipes.
-  - [ ] 4.2 Refuse unsupported or ambiguous syntax safely.
-- [ ] 5. Implement deterministic patch generation.
-  - [ ] 5.1 Generate scoped reversible unified diffs.
-  - [ ] 5.2 Persist source fingerprints, rule IDs, and tool versions.
-- [ ] 6. Implement isolated verification.
-  - [ ] 6.1 Run syntax, unit, regression, and typecheck gates.
-  - [ ] 6.2 Redact diagnostics and clean up sandbox workspaces.
-- [ ] 7. Implement authorized GitHub integration.
-  - [ ] 7.1 Push an idempotent authorized branch.
-  - [ ] 7.2 Create or reconcile the pull request.
-  - [ ] 7.3 Add rollback metadata and branch cleanup.
-- [ ] 8. Add end-to-end migration fixtures.
-  - [ ] 8.1 Cover successful, rejected, ambiguous, and failed-validation paths.
-  - [ ] 8.2 Verify retry and pull-request reconciliation.
+- [x] 1. Implement the user-scoped migration workflow boundary.
+  - [x] 1.1 Link modernization events and findings to the user and repository models.
+  - [x] 1.2 Keep migration review metadata available through `originalCode` and `proposedCode`.
+- [x] 2. Register the Inngest orchestration workflows.
+  - [x] 2.1 Register `ingestRepository` for repository ingestion.
+  - [x] 2.2 Register `scanAstDeprecations` for deprecation findings.
+  - [x] 2.3 Register `nightlyModernizationCron` at `0 0 * * *`.
+  - [x] 2.4 Register `verifyPullRequest` for PR verification events.
+- [x] 3. Implement the user-facing modernization experience.
+  - [x] 3.1 Ship the Hyper Crimson four-section landing page.
+  - [x] 3.2 Ship the live before/after modernization slider and PR showcase.
+  - [x] 3.3 Ship the dashboard cockpit route and session-aware CTAs.
+- [x] 4. Implement session and database foundations used by migration workflows.
+  - [x] 4.1 Provide dual-layer session verification with a five-minute cache and PostgreSQL validation.
+  - [x] 4.2 Provide Prisma 7 adapter configuration and cascade user relations.
+  - [x] 4.3 Provide signup, login, logout, and session API boundaries.
+- [ ] 5. Implement the AST codemod recipe registry.
+  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes.
+  - [ ] 5.2 Refuse unsupported or ambiguous syntax safely.
+- [ ] 6. Implement deterministic patch generation.
+  - [ ] 6.1 Generate scoped reversible unified diffs.
+  - [ ] 6.2 Persist source fingerprints, rule IDs, and tool versions.
+- [ ] 7. Implement isolated verification and authorized GitHub integration.
+  - [ ] 7.1 Run syntax, unit, regression, and typecheck gates in a sandbox.
+  - [ ] 7.2 Redact diagnostics and clean up sandbox workspaces.
+  - [ ] 7.3 Push an idempotent authorized branch and create or reconcile the pull request.
+  - [ ] 7.4 Add rollback metadata and branch cleanup.

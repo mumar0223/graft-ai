@@ -5,17 +5,19 @@ import "./globals.css";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Graft | Autonomous Codebase Modernization Engine",
+  title: "GRAFT // Revive — Autonomous Nightly Codebase Resurrection",
   description:
-    "AST-driven code migration, Inngest nightly cron fan-out, and continuous modernization for high-velocity engineering teams.",
+    "AST deprecation detection, deterministic codemods, and nightly Inngest cron fan-outs—bringing dead tech back to life without regressions.",
 };
 
 export default function RootLayout({
@@ -28,7 +30,7 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#09060C] text-[#F8FAFC]">
+      <body className="min-h-full flex flex-col bg-[#09060C] text-[#F8FAFC] font-sans antialiased">
         {children}
       </body>
     </html>

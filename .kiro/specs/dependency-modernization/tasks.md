@@ -1,23 +1,26 @@
 # Implementation Plan
 
-- [x] 1. Define the user-owned finding model.
-  - [x] 1.1 Require `userId`, `repositoryId`, and optional `scanJobId` relations.
-  - [x] 1.2 Require `originalCode` and `proposedCode` review fields.
-- [x] 2. Define the AST scanner boundary.
+- [x] 1. Implement the user-owned finding model.
+  - [x] 1.1 Relate `DeprecationFinding` to `User`, `Repository`, and optional `ScanJob`.
+  - [x] 1.2 Persist `originalCode`, `proposedCode`, source location, replacement, and status fields.
+- [x] 2. Define the modernization scanner boundary.
   - [x] 2.1 Cover Pages Router, React 19, Next.js 16, and Prisma 7 rule families.
-  - [x] 2.2 Define severity, stable rule identity, evidence, and reconciliation fields.
-- [x] 3. Register the modernization scan step in Inngest.
-  - [x] 3.1 Define the user-scoped scan context.
-  - [x] 3.2 Define the finding persistence boundary.
-- [ ] 4. Implement the custom Babel visitor.
-  - [ ] 4.1 Detect Pages Router and React 19 patterns.
-  - [ ] 4.2 Preserve source evidence and source locations.
-- [ ] 5. Implement TypeScript Compiler API visitors.
-  - [ ] 5.1 Detect Next.js 16 navigation and Server Component patterns.
-  - [ ] 5.2 Detect Prisma 7 schema and client syntax.
-- [ ] 6. Implement dependency resolution.
-  - [ ] 6.1 Normalize manifest and lockfile versions.
-  - [ ] 6.2 Report conflicts without speculative resolution.
-- [ ] 7. Add regression and reconciliation coverage.
-  - [ ] 7.1 Test unchanged, unsupported, ambiguous, and valid syntax.
-  - [ ] 7.2 Test deterministic evidence hashes and finding upserts.
+  - [x] 2.2 Define severity, source evidence, and finding reconciliation fields.
+- [x] 3. Register the Inngest deprecation-scan workflow.
+  - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency.
+  - [x] 3.2 Persist user-related findings and update repository scan counters.
+  - [x] 3.3 Keep `originalCode` and `proposedCode` available for migration review.
+- [x] 4. Implement the modernization-facing product UI baseline.
+  - [x] 4.1 Ship the AST Deprecation Hunter capability card.
+  - [x] 4.2 Ship the before/after modernization slider for reviewable transformations.
+- [ ] 5. Implement the custom Babel visitor.
+  - [ ] 5.1 Detect Pages Router and React 19 patterns through AST traversal.
+  - [ ] 5.2 Preserve source evidence and source locations.
+- [ ] 6. Implement TypeScript Compiler API visitors.
+  - [ ] 6.1 Detect Next.js 16 navigation and Server Component patterns.
+  - [ ] 6.2 Detect Prisma 7 schema and client syntax.
+- [ ] 7. Implement dependency resolution and regression coverage.
+  - [ ] 7.1 Normalize manifest and lockfile versions.
+  - [ ] 7.2 Report conflicts without speculative resolution.
+  - [ ] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax.
+  - [ ] 7.4 Test deterministic evidence hashes and finding reconciliation.

@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Repository Intelligence registers authorized GitHub repositories, ingests revision-pinned repository trees, indexes file hierarchies, and calculates a health score for each user-owned repository. The workflow preserves tenant isolation and provides stable input for dependency detection and code migration.
+Repository Intelligence is the user-scoped foundation for Graft's modernization engine. The current product includes the protected dashboard, user-relational Prisma models, Inngest ingestion and deprecation workflow registrations, repository scan counters, and health-score fields. Repository authorization, remote tree ingestion, and durable source indexing remain governed implementation requirements.
 
 ## Requirements
 
@@ -37,3 +37,11 @@ Repository Intelligence registers authorized GitHub repositories, ingests revisi
 1. WHEN a repository scan completes THE SYSTEM SHALL calculate a health score from the configured dependency and deprecation metrics.
 2. WHEN a health score is calculated THE SYSTEM SHALL persist it on the user-owned repository with the scan timestamp.
 3. WHEN the same scan input is evaluated again THE SYSTEM SHALL produce the same health score.
+
+### Requirement 5
+**User Story:** As a product user, I want a polished session-aware entry point, so that I can move from the public landing page into my cockpit.
+
+#### Acceptance Criteria
+1. WHEN the public landing page renders THE SYSTEM SHALL present the four implemented sections: hero showcase, capability cards, modernization slider, and CTA footer.
+2. WHEN the visitor scrolls beyond 20 pixels THE SYSTEM SHALL render the smaller frosted landing navbar without changing the browser URL.
+3. WHEN an authenticated visitor selects the primary CTA THE SYSTEM SHALL route to `/dashboard`, and WHEN a guest selects it THE SYSTEM SHALL route to `/signup`.

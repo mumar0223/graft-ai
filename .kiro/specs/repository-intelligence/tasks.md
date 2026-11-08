@@ -1,24 +1,29 @@
 # Implementation Plan
 
-- [x] 1. Define the user-relational persistence boundary.
-  - [x] 1.1 Relate `User`, `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` through user ownership.
-  - [x] 1.2 Define cascade cleanup and repository health metadata.
-- [x] 2. Define the protected dashboard integration.
+- [x] 1. Implement the user-relational persistence boundary.
+  - [x] 1.1 Relate `User`, `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` through required `userId` ownership.
+  - [x] 1.2 Configure cascade cleanup and repository health metadata.
+- [x] 2. Implement the protected dashboard integration.
   - [x] 2.1 Require verified sessions for dashboard access.
   - [x] 2.2 Scope repository queries to the verified user.
-- [x] 3. Define the repository-ingestion workflow.
-  - [x] 3.1 Define the Inngest ingestion event.
-  - [x] 3.2 Define ScanJob lifecycle states and health-score boundaries.
-- [ ] 4. Implement repository registration and authorization.
-  - [ ] 4.1 Validate GitHub ownership or delegated access.
-  - [ ] 4.2 Persist only authorized user-owned repositories.
-- [ ] 5. Implement the repository webhook listener.
-  - [ ] 5.1 Verify webhook signatures.
-  - [ ] 5.2 Dispatch user-scoped ingestion jobs.
-- [ ] 6. Implement isolated revision-pinned ingestion.
-  - [ ] 6.1 Clone and clean up the restricted workspace.
-  - [ ] 6.2 Filter files and index the hierarchy.
-  - [ ] 6.3 Generate deterministic AST fingerprints.
-- [ ] 7. Implement health scoring and scan reconciliation.
-  - [ ] 7.1 Calculate and persist deterministic health scores.
-  - [ ] 7.2 Add retry-safe diagnostics and dashboard progress.
+- [x] 3. Implement the repository ingestion workflow boundary.
+  - [x] 3.1 Register `ingestRepository` and initialize user-owned `ScanJob` records.
+  - [x] 3.2 Register `scanAstDeprecations` and persist `DeprecationFinding` review fields.
+  - [x] 3.3 Register `nightlyModernizationCron` at `0 0 * * *`.
+- [x] 4. Implement the public product shell and session-aware navigation.
+  - [x] 4.1 Keep the four-section landing page at `/` with the dual-window showcase, capability cards, modernization slider, and CTA footer.
+  - [x] 4.2 Implement the scroll-reactive landing navbar with the exact 74px-to-72px and 1280px-to-1265px states.
+  - [x] 4.3 Use programmatic smooth scrolling without URL hash mutation.
+  - [x] 4.4 Enforce Geist sans-serif typography and the Hyper Crimson Deep Obsidian token system.
+- [x] 5. Implement authentication and session foundations.
+  - [x] 5.1 Provide signup, login, logout, and session endpoints with `/login` and `/signup` pages.
+  - [x] 5.2 Provide the five-minute Layer 1 cache, PostgreSQL Layer 2 verification, secure cookie, and PBKDF2 password hashing.
+- [ ] 6. Implement repository registration and delegated GitHub authorization.
+  - [ ] 6.1 Validate GitHub ownership or delegated access.
+  - [ ] 6.2 Persist only authorized user-owned repositories.
+- [ ] 7. Implement repository webhooks and revision-pinned ingestion.
+  - [ ] 7.1 Verify webhook signatures and dispatch user-scoped ingestion jobs.
+  - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace.
+- [ ] 8. Implement health-score calculation and durable scan reconciliation.
+  - [ ] 8.1 Calculate and persist deterministic health scores.
+  - [ ] 8.2 Add retry-safe diagnostics and dashboard progress history.

@@ -5,6 +5,8 @@ inclusion: always
 # Testing and Pull Request Rules
 
 - Run `npx tsc --noEmit` automatically on TypeScript and TSX saves through the verification hook. A failed typecheck blocks the workflow until fixed.
+- Validate the implemented public landing page at its four sections, including scroll-reactive navbar states, session-aware actions, smooth programmatic navigation, and the absence of hash mutation in navigation controls.
+- Validate clean sans-serif typography across headings, inputs, cards, and navigation. Regression checks must reject newly introduced serif font declarations.
 - A modernization pull request may not be opened until `npx tsc --noEmit` exits with code 0 for the generated branch.
 - Run isolated unit and regression suites for every AST rule and codemod before pull-request creation. Cover unchanged input, expected transformation, unsupported syntax, idempotence, and reversible output.
 - Execute tests and generated migrations against untrusted target repositories only inside the restricted validation sandbox. Enforce timeouts, resource limits, cleanup, and redacted diagnostics.

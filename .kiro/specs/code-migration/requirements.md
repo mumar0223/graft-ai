@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Code Migration turns approved user-owned deprecation findings into deterministic AST patches, validates them in an isolated sandbox, and coordinates authorized pull-request verification through Inngest. The nightly workflow fans out across active repositories without crossing tenant boundaries.
+Code Migration coordinates Graft's implemented user-facing modernization shell and Inngest workflow boundaries, including repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification. The current product also includes dual-layer sessions, Prisma 7 user relations, the protected cockpit, and the Hyper Crimson landing experience. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
 
 ## Requirements
 
@@ -37,3 +37,11 @@ Code Migration turns approved user-owned deprecation findings into deterministic
 1. WHEN a pull request is created THE SYSTEM SHALL include the rule, original code, proposed code, patch scope, and validation outcome.
 2. WHEN a migration is completed THE SYSTEM SHALL retain the source revision, patch identity, branch reference, and verification result.
 3. WHEN a rollback is requested THE SYSTEM SHALL expose the patch and branch metadata required to reverse the migration.
+
+### Requirement 5
+**User Story:** As an authenticated product user, I want the modernization workflow and cockpit to be accessible through a coherent session-aware interface, so that I can move from landing to dashboard safely.
+
+#### Acceptance Criteria
+1. WHEN the public landing page renders THE SYSTEM SHALL provide session-aware dashboard or sign-in/get-started navigation.
+2. WHEN the nightly modernization cron is registered THE SYSTEM SHALL expose the `nightlyModernizationCron` workflow at `0 0 * * *`.
+3. WHEN a pull-request verification event is received THE SYSTEM SHALL route it to the registered `verifyPullRequest` workflow.

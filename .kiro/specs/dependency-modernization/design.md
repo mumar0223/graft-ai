@@ -2,21 +2,29 @@
 
 ## Overview
 
-Dependency Modernization analyzes user-owned repository manifests, lockfiles, and indexed source files. It normalizes dependency versions and dispatches AST visitors for Pages Router, React 19, Next.js 16, and Prisma 7 rules. Detection writes reviewable `DeprecationFinding` records; approved Code Migration recipes perform changes later.
+Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, registered `scanAstDeprecations` workflow, repository counters, and the landing-page capability and diff-preview surfaces. Full parser visitors and dependency resolution remain future implementation layers.
 
 ## Components and Interfaces
 
 ### Dependency Resolver
 
-The resolver reads package manifests and lockfiles, normalizes requested and resolved versions, compares them with target baselines, and emits package findings or explicit reconciliation conflicts.
+The planned resolver reads package manifests and lockfiles, normalizes requested and resolved versions, compares them with target baselines, and emits package findings or explicit reconciliation conflicts.
 
 ### AST Visitor Registry
 
-The registry maps a stable rule ID to a parser mode, visitor, severity policy, and migration reference. Visitors use Babel or the TypeScript Compiler API and match semantic nodes instead of formatted source text.
+The planned registry maps a stable rule ID to a parser mode, visitor, severity policy, and migration reference. Visitors use Babel or the TypeScript Compiler API and match semantic nodes instead of formatted source text.
+
+### Registered Scan Workflow
+
+The current `scanAstDeprecations` Inngest function receives a repository scan event with bounded concurrency, loads the repository context, persists reviewable findings, completes the scan job, and updates repository deprecation counters. Replacing the sample analysis with real visitors remains a roadmap task.
 
 ### Finding Writer
 
 The finding writer receives a user-scoped scan context and a visitor result, then upserts a deterministic `DeprecationFinding`. It does not edit files. It records source evidence, `originalCode`, `proposedCode`, rule identity, severity, and scan provenance.
+
+### Product Review Surfaces
+
+The landing page exposes an AST Deprecation Hunter capability card and a before/after modernization slider. These surfaces explain the finding and transformation flow without replacing server-side scan and migration authorization.
 
 ### Interfaces
 
@@ -79,6 +87,7 @@ Finding identity combines user, repository, source revision, rule ID, file path,
 - Repeating a scan over the same revision produces stable finding identities.
 - Detection never changes source files; only an approved migration recipe may transform them.
 - Unsupported or ambiguous syntax cannot produce an automatic patch.
+- The landing-page modernization preview keeps original and proposed code visually distinct.
 
 ## Error Handling
 
@@ -86,12 +95,13 @@ Parser errors are isolated to the affected file and recorded as bounded review-r
 
 ## Testing Strategy
 
-Use fixtures for Pages Router imports and APIs, React 19 hooks, Next.js navigation patterns, Prisma 7 schemas and clients, manifest ranges, lockfile conflicts, unsupported syntax, and ambiguous syntax. Test visitor location and evidence stability, finding upsert idempotence, user isolation, severity mapping, and the invariant that detection does not edit files. Run target-repository parsing inside the sandbox.
+Use fixtures for Pages Router imports and APIs, React 19 hooks, Next.js navigation patterns, Prisma 7 schemas and clients, manifest ranges, lockfile conflicts, unsupported syntax, and ambiguous syntax. Test visitor location and evidence stability, finding upsert idempotence, user isolation, severity mapping, and the invariant that detection does not edit files. Test the landing capability cards and modernization slider for expected labels and before/after states. Run target-repository parsing inside the sandbox.
 
 ## Sequence
 
 ```mermaid
 sequenceDiagram
+    participant Landing as Landing Review Surfaces
     participant Inngest
     participant Scan as User-scoped ScanJob
     participant Resolver as Dependency Resolver
@@ -100,6 +110,7 @@ sequenceDiagram
     participant Prisma
     participant Dashboard
 
+    Landing-->>Dashboard: Present capability and before/after context
     Inngest->>Scan: Dispatch modernization scan
     Scan->>Resolver: Normalize manifests and lockfiles
     Resolver-->>Scan: Dependency findings and conflicts
