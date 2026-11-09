@@ -18,9 +18,11 @@
 - [x] 5. Implement authentication and session foundations.
   - [x] 5.1 Provide signup, login, logout, and session endpoints with `/login` and `/signup` pages.
   - [x] 5.2 Provide the five-minute Layer 1 cache, PostgreSQL Layer 2 verification, secure cookie, and PBKDF2 password hashing.
-- [ ] 6. Implement repository registration and delegated GitHub authorization.
-  - [ ] 6.1 Validate GitHub ownership or delegated access.
-  - [ ] 6.2 Persist only authorized user-owned repositories.
+- [x] 6. Implement repository registration and delegated GitHub authorization.
+  - [x] 6.1 Validate GitHub ownership and initiate OAuth with `repo`, `read:user`, and `user:email` scopes.
+  - [x] 6.2 Exchange the authorization code in the callback and persist the access token securely to `User.githubAccessToken`.
+  - [x] 6.3 Implement `/api/github/repos` live proxy and `/api/repositories` user-scoped CRUD endpoints.
+  - [x] 6.4 Implement dedicated `/dashboard/connect` and `/dashboard/connect/import` sub-pages with zero mock repository data.
 - [ ] 7. Implement repository webhooks and revision-pinned ingestion.
   - [ ] 7.1 Verify webhook signatures and dispatch user-scoped ingestion jobs.
   - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace.
@@ -41,3 +43,10 @@
   - [x] 10.3 Implement the 64px command navbar with connected repository telemetry and Run AST Sweep action.
   - [x] 10.4 Implement global health, repository metrics, analytics charts, and repository/deprecation tables.
   - [x] 10.5 Remove the right sidebar, AI chat controls, model badges, and Neon/Inngest header badges.
+
+- [x] 11. Implement the dashboard repository-management sub-pages.
+  - [x] 11.1 Keep the parent dashboard layout as the persistent sidebar and navbar shell.
+  - [x] 11.2 Add the cardless disconnected GitHub state and full-width connected repository list.
+  - [x] 11.3 Add live search and optimistic monitoring switches backed by the repository API.
+  - [x] 11.4 Add the full-width import sub-page with inline back navigation and live repository cards.
+  - [x] 11.5 Center dashboard page content with `w-full max-w-6xl mx-auto`.

@@ -196,21 +196,7 @@ export function DashboardSidebar({ user }: DashboardSidebarProps) {
       </div>
 
       {/* Bottom Section */}
-      <div className="p-3 border-t border-[#261829] bg-[#09060C]/60 space-y-3">
-        {/* Live Engine Status Pill */}
-        <div className="flex items-center justify-between px-3 py-2 rounded-lg border border-[#261829] bg-[#130D16]/80 text-[11px]">
-          <div className="flex items-center gap-2 text-zinc-300">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span className="font-mono text-[11px] text-zinc-400">Worker Engine</span>
-          </div>
-          <span className="font-mono text-[10px] font-semibold text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/30">
-            Ready
-          </span>
-        </div>
-
+      <div className="p-3 border-t border-[#261829] bg-[#09060C]/60">
         {/* User Profile Card */}
         <div className="flex items-center justify-between p-2 rounded-lg border border-[#261829] bg-[#130D16]/50">
           <div className="flex items-center gap-2.5 min-w-0">

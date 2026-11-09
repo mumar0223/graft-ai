@@ -7,12 +7,15 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 ## Requirements
 
 ### Requirement 1
-**User Story:** As an authenticated user, I want to register an authorized GitHub repository, so that Graft monitors only repositories I am allowed to access.
+**User Story:** As an authenticated user, I want to connect my GitHub account and import authorized repositories via dedicated sub-pages, so that Graft monitors only repositories I own.
 
 #### Acceptance Criteria
-1. WHEN an authenticated user registers an authorized GitHub repository THE SYSTEM SHALL persist the repository with the authenticated user's `userId`.
-2. WHEN an authenticated user registers a repository outside that user's authorization scope THE SYSTEM SHALL reject the request before cloning or persisting repository contents.
-3. WHEN a user requests repository data THE SYSTEM SHALL return only records whose `userId` matches the verified session user.
+1. WHEN an authenticated Graft user without a connected GitHub account visits `/dashboard/connect` THE SYSTEM SHALL display a cardless connection CTA linking to `/api/auth/github`.
+2. WHEN GitHub authorization completes THE SYSTEM SHALL exchange the authorization code, resolve the GitHub profile, and persist the access token and username on the verified user's PostgreSQL record.
+3. WHEN a connected user visits `/dashboard/connect/import` THE SYSTEM SHALL fetch live authorized repositories from the GitHub API.
+4. WHEN a user selects `Import & Monitor` THE SYSTEM SHALL persist the repository with `userId === session.user.id` and default active scan status.
+5. WHEN a user toggles repository monitoring THE SYSTEM SHALL update `scanEnabled` through optimistic UI and persist the change to PostgreSQL.
+6. WHEN a user requests repository data or mutation THE SYSTEM SHALL restrict the operation to records whose `userId` matches the verified session user.
 
 ### Requirement 2
 **User Story:** As a maintainer, I want a revision-pinned repository tree, so that scan results are reproducible.

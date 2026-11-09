@@ -112,3 +112,51 @@ The current protected shell is a two-panel operations cockpit:
 - `DashboardSidebar` is fixed at 250px with the `#0B070E` surface, `#261829` border, Workspace and Manage navigation groups, Worker Engine Ready state, user profile card, and sign-out action.
 - `DashboardNavbar` is 64px high with a frosted obsidian surface, command search, connected-repository badge, Run AST Sweep action, and avatar chip. It intentionally has no Neon or Inngest status badges.
 - `DashboardCockpit` renders global health, four telemetry cards, seven-day analytics, stack distribution, connected repositories, and discovered deprecations audit data across the full remaining width.
+
+## GitHub OAuth and Repository Management
+
+### OAuth and Persistence
+
+The custom GitHub connection flow begins at `GET /api/auth/github`, requires a verified Graft session, and requests the implemented `repo`, `read:user`, and `user:email` scopes. `GET /api/auth/callback/github` exchanges the code at GitHub, reads the authenticated profile and primary email, then updates or creates the Graft user with `githubUsername` and `githubAccessToken`. The access token is a server-side credential used only for GitHub API calls.
+
+`lib/auth/session.ts` includes `githubAccessToken` in the user shape cached by Layer 1 and selected by Layer 2. Client-facing session responses and component props must sanitize this field before hydration.
+
+### Repository APIs
+
+- `GET /api/github/repos` reads the verified user's stored token, proxies live GitHub repositories, maps them to a clean repository shape, and clears a revoked token for that same user.
+- `GET /api/repositories` returns only repositories where `userId` equals the verified session user.
+- `POST /api/repositories` creates an imported repository with `userId` from the verified session and active nightly scan defaults.
+- `PATCH /api/repositories/[id]` updates monitoring fields only after finding the repository with both route ID and verified user ID.
+- `DELETE /api/repositories/[id]` deletes only a repository owned by the verified session user.
+
+### Dashboard Sub-Pages
+
+`app/(app)/dashboard/layout.tsx` is the persistent protected shell and mounts the 250px `DashboardSidebar` and 64px `DashboardNavbar` once for all nested views. `/dashboard/connect` renders the direct cardless GitHub connection state or the connected repository list with live search and optimistic `scanEnabled` switches. `/dashboard/connect/import` discovers live GitHub repositories, provides an inline back control, displays full-width search and repository cards, and imports selected repositories through the user-scoped API. Dashboard content uses `w-full max-w-6xl mx-auto` for centered alignment.
+
+## Repository Management Sequence
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Connect as /dashboard/connect
+    participant OAuth as GitHub OAuth
+    participant Callback as /api/auth/callback/github
+    participant Prisma
+    participant Proxy as /api/github/repos
+    participant Import as /dashboard/connect/import
+    participant Repos as /api/repositories
+
+    User->>Connect: Open protected connection page
+    Connect->>OAuth: Redirect with repo, read:user, user:email scopes
+    OAuth-->>Callback: Authorization code
+    Callback->>OAuth: Exchange code and fetch profile
+    Callback->>Prisma: Persist githubUsername and githubAccessToken
+    Callback-->>Connect: Redirect connected=true
+    User->>Import: Open import sub-page
+    Import->>Proxy: Request live authorized repositories
+    Proxy->>OAuth: Fetch /user/repos with stored token
+    OAuth-->>Proxy: Repository list
+    User->>Repos: Select Import & Monitor
+    Repos->>Prisma: Create row with verified userId and scanEnabled=true
+    Prisma-->>Import: Imported repository
+```

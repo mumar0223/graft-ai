@@ -64,3 +64,18 @@ inclusion: always
 - Keep `app/(app)/dashboard/page.tsx` responsible for the verified session guard and user-scoped repository query before rendering `DashboardCockpit`.
 - Keep the main panel full-width after the fixed 250px sidebar. The dashboard navbar is 64px high and the cockpit owns the vertical analytics scroll area.
 - Keep dashboard telemetry focused on user state, repository health, deprecation counts, nightly sweep history, verified pull requests, repository tables, and deprecation audit tables.
+
+## GitHub Authorization and Repository Management
+
+- Use `app/api/auth/github` to initiate GitHub OAuth for an authenticated Graft user with the implemented `repo`, `read:user`, and `user:email` scopes, then use `app/api/auth/callback/github` to exchange the authorization code, resolve the GitHub profile and email, and persist `githubUsername` and `githubAccessToken` on the verified `User` record.
+- Include `githubAccessToken` in the server-side session cache and Layer 2 user selection only for server-side GitHub operations. Never include the token in client session state, rendered props, logs, URLs, or API responses.
+- Keep `/api/github/repos` as the authenticated proxy for live GitHub repository discovery. A missing or revoked token must return a reconnectable state and clear the stored token for that same user.
+- Keep `/api/repositories` as user-scoped GET/POST management and `/api/repositories/[id]` as user-scoped PATCH/DELETE management. Every query and mutation must use `where: { userId: session.user.id }` or an equivalent compound ownership condition.
+- Keep `/dashboard/connect` as the direct cardless connection and connected-repository management page. Keep `/dashboard/connect/import` as the dedicated live GitHub repository discovery and import page.
+- Do not use dialogs or modal cards for GitHub connection or repository import. Keep the connection state on the `#09060C` page background and center page content with `w-full max-w-6xl mx-auto`.
+- Optimistic repository monitoring toggles must persist `scanEnabled` through the user-scoped repository API and revert local state when persistence fails.
+
+## Dashboard Layout and Sub-Page Routing
+
+- Keep `app/(app)/dashboard/layout.tsx` as the single authoritative protected shell that mounts `DashboardSidebar` at 250px and `DashboardNavbar` at 64px for `/dashboard`, `/dashboard/connect`, `/dashboard/connect/import`, and future dashboard sub-routes.
+- Keep all dashboard sub-pages inside the remaining main panel and wrap their content with `w-full max-w-6xl mx-auto` for centered alignment on wide screens.

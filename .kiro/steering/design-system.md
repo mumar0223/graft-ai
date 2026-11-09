@@ -18,14 +18,14 @@ inclusion: always
 - The brand header uses the glowing crimson icon, `GRAFT AI`, and `Modernization Ops` label.
 - The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/map`), `Nightly Automations` (`/dashboard/automations`), `Migration Studio` (`/dashboard/migrations`), and `Activity Logs` (`/dashboard/activity`).
 - The `MANAGE` group contains `Profile` (`/dashboard/profile`), `Security & Tokens` (`/dashboard/security`), and `Settings` (`/dashboard/settings`).
-- The bottom section contains the pulsing emerald `● Worker Engine: Ready` indicator and a user card with avatar or initials, display name, email, and one-click sign out.
+- The bottom section contains a user card with avatar or initials, display name, email, and one-click sign out. Do not restore the removed Worker Engine status pill.
 - Active navigation uses the current pathname and the existing crimson highlight treatment. Keep all sub-route links inside the protected route group even when their page implementations are added later.
 
 ## Dashboard Top Navbar
 
 - `components/dashboard/dashboard-navbar.tsx` is exactly `h-16` / 64px, uses `#09060C` at 85% opacity, `backdrop-blur-xl`, and the `#261829` bottom border.
 - The left side contains the command search field with placeholder `Search repositories, flagged symbols, PRs... ⌘K`.
-- The right side contains the emerald `3 Repos Connected` telemetry badge, crimson `+ Run AST Sweep` action, and authenticated user avatar chip.
+- The right side contains the emerald `3 Repos Connected` telemetry badge and crimson `+ Run AST Sweep` action. Do not add an avatar circle or chip to this navbar.
 - Keep the header operational and compact. Do not add AI model controls or infrastructure-status badges.
 
 ## Analytics Cockpit Content
@@ -41,5 +41,16 @@ inclusion: always
 
 - The main panel must consume all width remaining after the fixed sidebar. Do not constrain it to a three-column grid or reserve space for a right rail.
 - Analytics grids may collapse responsively inside the main panel, but the shell remains sidebar plus main content.
-- Dashboard actions must remain explicit operations: repository connection, AST sweep, cron toggle, migration review, activity inspection, profile, security, and settings.
+- Dashboard actions must remain explicit operations: repository connection, repository import, AST sweep, cron toggle, migration review, activity inspection, profile, security, and settings.
+- The Connect Repos view must show a cardless disconnected GitHub CTA directly on `#09060C`; its connected state must use full-width live repository rows, search, and crimson monitoring switches.
+- The import view must use an inline back control adjacent to its heading, full-width search and repository cards, and no modal or dialog container.
 - Preserve server-side `getVerifiedSession()` guards in both dashboard layout and page entry points. Do not render protected cockpit data for unauthenticated users.
+
+## Repository Connection and Import Views
+
+- Keep `/dashboard/connect` and `/dashboard/connect/import` as dedicated sub-pages under the persistent dashboard shell. Do not replace them with modals or dialogs.
+- When GitHub is disconnected, render a glowing crimson GitHub icon and connection copy directly on the `#09060C` page background without a surrounding card.
+- When GitHub is connected, render a full-width repository list, live search, clean header without divider clutter, and crimson monitoring switches with optimistic persistence.
+- On the import view, place the inline `< back` control directly beside the heading. Make search and repository cards `w-full` inside the centered `w-full max-w-6xl mx-auto` content wrapper.
+- Use real GitHub repository data and zero mock repository rows. Use `Import & Monitor` to create user-owned records with active scan defaults.
+- Do not expose `githubAccessToken` to client session state, rendered HTML, or browser-visible API payloads even though server-side session hydration includes it for GitHub operations.

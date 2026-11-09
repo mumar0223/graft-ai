@@ -22,13 +22,6 @@ export function DashboardNavbar({
 }: DashboardNavbarProps) {
   const [searchQuery, setSearchQuery] = React.useState("");
 
-  const userInitials = (user.name || user.email || "U")
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-
   return (
     <header className="h-16 min-h-[64px] border-b border-[#261829] bg-[#09060C]/85 backdrop-blur-xl px-6 flex items-center justify-between z-10 shrink-0">
       {/* Left: Command Search */}
@@ -64,21 +57,6 @@ export function DashboardNavbar({
           <Play className="h-3.5 w-3.5 fill-current" />
           <span>{isSweeping ? "Sweeping AST..." : "Run AST Sweep"}</span>
         </button>
-
-        {/* User Mini Avatar */}
-        <div className="flex items-center gap-2 pl-2 border-l border-[#261829]">
-          {user.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt={user.name || "User"}
-              className="h-8 w-8 rounded-full border border-zinc-700 object-cover"
-            />
-          ) : (
-            <div className="h-8 w-8 rounded-full border border-[#FF2A5F]/40 bg-[#FF2A5F]/20 flex items-center justify-center font-bold text-xs text-[#FF2A5F]">
-              {userInitials}
-            </div>
-          )}
-        </div>
       </div>
     </header>
   );

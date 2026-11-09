@@ -19,7 +19,6 @@ import {
   TrendingUp,
   FileCode,
 } from "lucide-react";
-import { DashboardNavbar } from "./dashboard-navbar";
 
 interface DashboardCockpitProps {
   user: {
@@ -159,18 +158,11 @@ export function DashboardCockpit({ user, initialRepositories }: DashboardCockpit
   const displayName = user.name || user.email.split("@")[0];
 
   return (
-    <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#09060C]">
-      {/* Top Navbar (NO NEON, NO INNGEST BADGES) */}
-      <DashboardNavbar
-        user={user}
-        connectedReposCount={repositories.length}
-        onTriggerSweep={handleTriggerSweep}
-        isSweeping={isSweeping}
-      />
-
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#09060C]">
       {/* Main Scrollable Cockpit */}
-      <main className="flex-1 overflow-y-auto px-8 py-8 space-y-8 select-none">
-        {/* Sweep Notice Toast */}
+      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none">
+        <div className="w-full max-w-6xl mx-auto space-y-8">
+          {/* Sweep Notice Toast */}
         {sweepNotice && (
           <div className="rounded-xl border border-[#FF2A5F]/40 bg-[#180E1A] p-3 text-xs text-[#FF2A5F] flex items-center justify-between shadow-[0_0_20px_rgba(255,42,95,0.25)] animate-in fade-in duration-200">
             <div className="flex items-center gap-2">
@@ -550,6 +542,7 @@ export function DashboardCockpit({ user, initialRepositories }: DashboardCockpit
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       </main>
     </div>
