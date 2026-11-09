@@ -1,0 +1,429 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import {
+  RotateCcw,
+  Play,
+  Maximize2,
+  CheckCircle2,
+  AlertTriangle,
+  Cpu,
+  Terminal,
+  Lock,
+  Layers,
+} from "lucide-react";
+
+export type PipelineStageDef = {
+  id: number;
+  name: string;
+  subtitle: string;
+  key: string;
+};
+
+const STAGE_DEFINITIONS: PipelineStageDef[] = [
+  {
+    id: 1,
+    name: "Dependency Sentinel",
+    subtitle: "Package manifest & semver drift audit",
+    key: "step1",
+  },
+  {
+    id: 2,
+    name: "Deep AST Archaeologist",
+    subtitle: "Traversing code AST for @deprecated symbols",
+    key: "step2",
+  },
+  {
+    id: 3,
+    name: "AI Codemod Synthesizer",
+    subtitle: "AI Agents system executing tool calls & diffs",
+    key: "step3",
+  },
+  {
+    id: 4,
+    name: "Isolated Sandbox Verification",
+    subtitle: "Isolated test & typecheck (Auto-retries 3x)",
+    key: "step4",
+  },
+  {
+    id: 5,
+    name: "Autonomous PR Generation",
+    subtitle: "Branch creation & verified GitHub PR synthesis",
+    key: "step5",
+  },
+];
+
+interface PipelineStagesCardProps {
+  selectedRepo: {
+    id: string;
+    name: string;
+    fullName: string;
+    defaultBranch: string;
+    language?: string | null;
+  };
+  fullPageViewUrl: string;
+}
+
+export function PipelineStagesCard({
+  selectedRepo,
+  fullPageViewUrl,
+}: PipelineStagesCardProps) {
+  const [scanJob, setScanJob] = React.useState<any>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [isTriggering, setIsTriggering] = React.useState(false);
+  const [selectedStageId, setSelectedStageId] = React.useState<number>(1);
+  const userSelectedStageRef = React.useRef<boolean>(false);
+
+  // Connect via Server-Sent Events (SSE) Stream - Zero polling intervals
+  React.useEffect(() => {
+    if (!selectedRepo?.id) return;
+
+    userSelectedStageRef.current = false;
+    setSelectedStageId(1);
+    setLoading(true);
+    let eventSource: EventSource | null = null;
+
+    try {
+      eventSource = new EventSource(`/api/modernize/stream?repositoryId=${selectedRepo.id}`);
+
+      eventSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.scanJob) {
+            setScanJob(data.scanJob);
+            // Only auto-advance if user hasn't manually clicked a stage to inspect
+            if (!userSelectedStageRef.current) {
+              if (data.scanJob.status === "RUNNING" && data.scanJob.stage) {
+                setSelectedStageId(data.scanJob.stage);
+              }
+            }
+          }
+        } catch {
+          // ignore parse error
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      eventSource.addEventListener("done", (event: any) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.scanJob) {
+            setScanJob(data.scanJob);
+          }
+        } catch {
+          // ignore
+        } finally {
+          setLoading(false);
+        }
+      });
+
+      eventSource.onerror = () => {
+        setLoading(false);
+      };
+    } catch {
+      setLoading(false);
+    }
+
+    return () => {
+      if (eventSource) {
+        eventSource.close();
+      }
+    };
+  }, [selectedRepo?.id]);
+
+  // Handle Trigger Sweep (Immediate real-time feedback, trigger Inngest workflow)
+  const handleTriggerSweep = async () => {
+    setIsTriggering(true);
+    userSelectedStageRef.current = false;
+    // Instant authentic feedback
+    setScanJob({
+      status: "RUNNING",
+      stage: 1,
+      currentStageName: "Dependency Sentinel",
+      stageLogs: {
+        step1: {
+          logs: [
+            `[DependencySentinel] Pipeline sweep initiated for ${selectedRepo.name}.`,
+            `[DependencySentinel] Connecting Inngest event loop and auditing package manifests...`,
+          ],
+          toolCalls: ["read_package_manifest"],
+          status: "running",
+        },
+      },
+      toolCalls: ["read_package_manifest"],
+    });
+    setSelectedStageId(1);
+
+    try {
+      await fetch("/api/modernize/trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repositoryId: selectedRepo.id }),
+      });
+    } catch {
+      // ignore
+    } finally {
+      setIsTriggering(false);
+    }
+  };
+
+  const isJobRunning = scanJob?.status === "RUNNING";
+  const currentRunningStage = scanJob?.stage || 0;
+  const stageLogsData = scanJob?.stageLogs || {};
+
+  // Selected stage info
+  const selectedStageDef =
+    STAGE_DEFINITIONS.find((s) => s.id === selectedStageId) || STAGE_DEFINITIONS[0];
+  const selectedStageRunData = stageLogsData[selectedStageDef.key];
+
+  return (
+    <div className="sticky top-6 rounded-2xl border border-[#28192D] bg-[#140D18] p-5 shadow-2xl space-y-5 select-none">
+      {/* Header */}
+      <div className="flex items-center justify-between pb-3 border-b border-[#261829]">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isJobRunning
+                  ? "bg-[#FF2A5F] animate-ping"
+                  : scanJob?.status === "COMPLETED"
+                  ? "bg-[#10B981]"
+                  : "bg-zinc-500"
+              }`}
+            />
+            <span
+              className={`text-[10px] font-mono uppercase tracking-wider font-bold ${
+                isJobRunning
+                  ? "text-[#FF2A5F]"
+                  : scanJob?.status === "COMPLETED"
+                  ? "text-emerald-400"
+                  : "text-zinc-500"
+              }`}
+            >
+              {isJobRunning
+                ? "Running Inngest Workflow"
+                : scanJob?.status === "COMPLETED"
+                ? "Pipeline Verified"
+                : "5-Stage Modernization Pipeline"}
+            </span>
+          </div>
+          <p className="text-xs font-bold text-white truncate max-w-[220px]">
+            {selectedRepo?.fullName || "Selected Repository"}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Button to Dedicated Pipeline Full Subpage */}
+          <Link
+            href={fullPageViewUrl}
+            className="p-1.5 rounded-lg border border-[#28192D] bg-[#0E0812] text-zinc-400 hover:text-white hover:border-[#FF2A5F]/40 transition-colors"
+            title="Open Full Pipeline Page"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </Link>
+
+          {/* Trigger Sweep Button */}
+          <button
+            type="button"
+            onClick={handleTriggerSweep}
+            disabled={isJobRunning || isTriggering}
+            className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-white text-[11px] font-bold shadow-[0_0_15px_rgba(255,42,95,0.35)] hover:bg-[#E11D48] transition-all disabled:opacity-50"
+          >
+            {isJobRunning || isTriggering ? (
+              <>
+                <RotateCcw className="h-3.5 w-3.5 animate-spin" />
+                <span>Sweeping...</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Run Sweep</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Real Data Empty State Check */}
+      {!scanJob && !isJobRunning ? (
+        <div className="rounded-xl border border-[#28192D] bg-[#0E0812] p-8 text-center space-y-3">
+          <Layers className="h-8 w-8 text-zinc-600 mx-auto" />
+          <div className="space-y-1">
+            <h4 className="text-xs font-bold text-white font-mono">No Modernization Runs Found</h4>
+            <p className="text-[11px] text-zinc-500 font-sans leading-relaxed max-w-xs mx-auto">
+              No previous AST runs recorded for this repository. Trigger a sweep to execute the real 5-stage Inngest pipeline.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleTriggerSweep}
+            className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-white text-xs font-bold shadow-[0_0_15px_rgba(255,42,95,0.3)] hover:bg-[#E11D48]"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            <span>Run Pipeline Manually Once</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* 5 Stages List */}
+          <div className="space-y-2">
+            {STAGE_DEFINITIONS.map((stage) => {
+              const isSelected = selectedStageId === stage.id;
+              const isStageActive = isJobRunning && currentRunningStage === stage.id;
+              const isStageCompleted =
+                (scanJob?.status === "COMPLETED" && currentRunningStage >= stage.id) ||
+                (isJobRunning && currentRunningStage > stage.id);
+              const isLocked = isJobRunning && currentRunningStage < stage.id;
+
+              return (
+                <div
+                  key={stage.id}
+                  onClick={() => {
+                    // Disabled when job is running and stage hasn't been reached yet
+                    if (isLocked) return;
+                    userSelectedStageRef.current = true;
+                    setSelectedStageId(stage.id);
+                  }}
+                  className={`rounded-xl border p-2.5 transition-all flex items-center justify-between gap-3 ${
+                    isLocked
+                      ? "opacity-40 cursor-not-allowed border-[#261829] bg-[#0A060D]"
+                      : isSelected
+                      ? "cursor-pointer border-[#FF2A5F] bg-[#1F0E20] shadow-[0_0_15px_rgba(255,42,95,0.2)]"
+                      : "cursor-pointer border-[#261829] bg-[#0E0812] hover:border-zinc-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 text-xs font-mono font-bold ${
+                        isStageActive
+                          ? "border-[#FF2A5F] bg-[#FF2A5F]/20 text-[#FF2A5F] animate-pulse"
+                          : isStageCompleted
+                          ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-400"
+                          : isLocked
+                          ? "border-zinc-800 bg-[#09060C] text-zinc-600"
+                          : isSelected
+                          ? "border-[#FF2A5F]/40 bg-[#140D18] text-[#FF2A5F]"
+                          : "border-[#28192D] bg-[#140D18] text-zinc-500"
+                      }`}
+                    >
+                      {isStageActive ? (
+                        <RotateCcw className="h-3.5 w-3.5 animate-spin" />
+                      ) : isStageCompleted ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : isLocked ? (
+                        <Lock className="h-3 w-3" />
+                      ) : (
+                        stage.id
+                      )}
+                    </div>
+
+                    <div className="min-w-0 space-y-0.5">
+                      <h5 className="text-xs font-bold text-white truncate">{stage.name}</h5>
+                      <p className="text-[10px] text-zinc-500 truncate">{stage.subtitle}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {stageLogsData[stage.key]?.duration && (
+                      <span className="text-[10px] font-mono text-zinc-500">
+                        {stageLogsData[stage.key].duration}
+                      </span>
+                    )}
+                    <span
+                      className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full ${
+                        isStageActive
+                          ? "bg-[#FF2A5F]/20 text-[#FF2A5F] border border-[#FF2A5F]/40 font-bold"
+                          : isStageCompleted
+                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                          : "bg-zinc-800 text-zinc-500"
+                      }`}
+                    >
+                      {isStageActive ? "RUNNING" : isStageCompleted ? "DONE" : "PENDING"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Selected Stage Detail Inspector */}
+          <div className="rounded-xl border border-[#261829] bg-[#0E0812] p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Cpu className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                <span className="text-[11px] font-mono font-bold text-white">
+                  Stage {selectedStageDef.id}: {selectedStageDef.name}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-emerald-400 font-bold">
+                {isJobRunning && currentRunningStage === selectedStageDef.id
+                  ? "EXECUTING"
+                  : selectedStageRunData?.status === "completed"
+                  ? "VERIFIED"
+                  : "READY"}
+              </span>
+            </div>
+
+            {/* AI Agent Tool Calls */}
+            <div className="space-y-1">
+              <span className="text-[9.5px] font-mono text-zinc-500 uppercase tracking-wider block">
+                AI Agent Tool Calls
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {(selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).length === 0 ? (
+                  <span className="text-[10px] font-mono text-zinc-600">Pending execution</span>
+                ) : (
+                  (selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).map((tool: string) => (
+                    <span
+                      key={tool}
+                      className="px-2 py-0.5 rounded-md border border-[#28192D] bg-[#140D18] text-[9.5px] font-mono text-zinc-300"
+                    >
+                      {tool}
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Real-time Terminal Execution Logs */}
+            <div className="space-y-1 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[9.5px] font-mono text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                  <Terminal className="h-3 w-3 text-zinc-400" />
+                  <span>Real Terminal Execution Logs</span>
+                </span>
+                <span className="text-[9.5px] font-mono text-zinc-600">
+                  {isJobRunning ? "Streaming..." : "Stored"}
+                </span>
+              </div>
+              <div className="p-2 rounded-lg border border-[#261829] bg-[#09060C] text-[10px] font-mono text-zinc-400 space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
+                {selectedStageRunData?.logs && selectedStageRunData.logs.length > 0 ? (
+                  selectedStageRunData.logs.map((log: string, i: number) => (
+                    <div key={i} className="truncate">
+                      {log}
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-zinc-600 italic">No logs recorded for this stage yet.</div>
+                )}
+              </div>
+            </div>
+
+            {/* Subpage Link Footer */}
+            <div className="pt-1">
+              <Link
+                href={fullPageViewUrl}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-[#28192D] bg-[#140D18] text-[11px] font-mono font-bold text-zinc-300 hover:text-white hover:border-[#FF2A5F]/40 transition-colors"
+              >
+                <span>View Fullscreen Pipeline Page</span>
+                <Maximize2 className="h-3 w-3 text-[#FF2A5F]" />
+              </Link>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

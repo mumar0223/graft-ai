@@ -67,3 +67,9 @@
   - [x] 13.4 Implement automated PostgreSQL cache invalidation for outdated/mock graph schemas, including missing `z` coordinates.
   - [x] 13.5 Implement zero-hardcoded metrics for newly imported repositories with `Unscanned` and em-dash states.
   - [x] 13.6 Implement dual-layer auth error sanitization shielding internal stack traces, paths, hostnames, and raw database diagnostics.
+
+- [x] 14. Integrate real-time modernization orchestration with repository intelligence.
+  - [x] 14.1 Persist five-stage ScanJob progress from dependency auditing through PR-generation metadata.
+  - [x] 14.2 Stream authenticated stage snapshots and completion through the modernization SSE endpoint.
+  - [x] 14.3 Connect repository-owned automation overview, schedule, and pipeline views to the durable workflow.
+  - [x] 14.4 Preserve user-scoped repository ownership on trigger, stream, schedule, and status operations.

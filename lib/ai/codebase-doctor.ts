@@ -1,6 +1,7 @@
 import { generateText } from "ai";
 import { getVertexModel } from "./vertex-client";
 import { scanRealRepoStructure } from "@/lib/github/repo-tree-scanner";
+import { auditRepositoryDependencies } from "@/lib/tools/dependency-scanner";
 import type { GraphNode, GraphEdge } from "@/components/map/architecture-node-graph";
 import type { FileNodeItem } from "@/components/map/codebase-file-tree";
 
@@ -29,7 +30,8 @@ export interface CodebaseDoctorResult {
 /**
  * Real AI Codebase Doctor:
  * 1. Fetches authentic repository files and constructs the real architecture graph & tree.
- * 2. Uses Gemini 3.8 Flash via generateText for high-speed, non-deprecated health diagnostics.
+ * 2. Runs real parallel dependency audit for outdated packages.
+ * 3. Uses Gemini 3.8 Flash via generateText for high-speed, authentic health diagnostics.
  */
 export async function runCodebaseDoctor(
   input: CodebaseDoctorInput
@@ -46,20 +48,38 @@ export async function runCodebaseDoctor(
     })),
   });
 
-  const deprecationCount = input.knownDeprecations?.length || 0;
-  let healthScore = Math.max(75, 100 - deprecationCount * 3);
-  let diagnosticSummary = `Analyzed ${realStructure.totalFiles} codebase files across ${input.fullName}. Detected ${deprecationCount} modernization items.`;
+  // 2. Audit real dependencies if knownDeprecations are not passed
+  let deprecationCount = input.knownDeprecations?.length || 0;
+  let outdatedDepCount = 0;
 
-  // 2. Perform fast AI diagnostic evaluation with Gemini 3.8 Flash
+  if (deprecationCount === 0) {
+    try {
+      const depAudit = await auditRepositoryDependencies({
+        fullName: input.fullName,
+        defaultBranch: input.defaultBranch,
+        githubAccessToken: input.githubAccessToken,
+      });
+      outdatedDepCount = depAudit.outdatedCount;
+      deprecationCount = depAudit.majorDriftCount + depAudit.deprecatedCount;
+    } catch {
+      // non-fatal fallback
+    }
+  }
+
+  let healthScore = Math.max(65, 100 - (deprecationCount * 3 + outdatedDepCount * 0.5));
+  let diagnosticSummary = `Analyzed ${realStructure.totalFiles} codebase files across ${input.fullName}. Detected ${deprecationCount} modernization items and ${outdatedDepCount} outdated dependencies.`;
+
+  // 3. Perform fast AI diagnostic evaluation with Gemini 3.8 Flash
   try {
     const model = getVertexModel();
     const prompt = `You are the Graft Autonomous AI Codebase Doctor.
 Repository: "${input.fullName}"
 Language: ${input.language || "TypeScript"}
 Total Files: ${realStructure.totalFiles}
-Flagged AST Deprecations: ${deprecationCount}
+Flagged AST Deprecations / Breaking Drifts: ${deprecationCount}
+Outdated Dependencies: ${outdatedDepCount}
 Key architecture nodes:
-${realStructure.nodes.map((n) => `- ${n.name} (${n.category}): ${n.path}`).join("\n")}
+${realStructure.nodes.slice(0, 15).map((n) => `- ${n.name} (${n.category}): ${n.path}`).join("\n")}
 
 Respond ONLY with a valid JSON object matching this exact format:
 {
@@ -89,7 +109,7 @@ Respond ONLY with a valid JSON object matching this exact format:
   }
 
   return {
-    healthScore,
+    healthScore: Math.round(healthScore),
     diagnosticSummary,
     nodes: realStructure.nodes,
     edges: realStructure.edges,

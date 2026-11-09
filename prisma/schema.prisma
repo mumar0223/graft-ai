@@ -22,6 +22,7 @@ model User {
   scanJobs       ScanJob[]
   findings       DeprecationFinding[]
   conversations  Conversation[]
+  notifications  Notification[]
 
   @@map("user")
 }
@@ -53,6 +54,12 @@ model Repository {
   scanEnabled         Boolean              @default(true)
   scanFrequency       String               @default("nightly") // "nightly" | "weekly" | "webhook"
   scanHour            Int                  @default(2)
+  scanMinute          Int                  @default(0)
+  scanSecond          Int                  @default(0)
+  scanAmPm            String               @default("AM") // "AM" | "PM"
+  scanDayOfWeek       String?              @default("Sunday") // "Sunday", "Monday", etc.
+  scanDayOfMonth      Int?                 @default(1) // 1 to 31
+  autoPauseAfterRun   Boolean              @default(false)
   healthScore         Int                  @default(95)
   outdatedDepsCount   Int                  @default(0)
   deprecatedApisCount Int                  @default(0)
@@ -78,6 +85,11 @@ model ScanJob {
   repositoryId String
   repository   Repository           @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   status       String               @default("QUEUED") // "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED"
+  stage        Int                  @default(0) // 0 to 5
+  currentStageName String?          // "Dependency Sentinel", etc.
+  stageLogs    Json?                // real step logs
+  toolCalls    Json?                // real tool calls
+  error        String?
   triggeredBy  String               @default("MANUAL") // "CRON" | "WEBHOOK" | "MANUAL"
   summary      String?
   startedAt    DateTime             @default(now())
@@ -145,4 +157,22 @@ model ChatMessage {
 
   @@index([conversationId])
   @@map("chat_message")
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  message     String
+  type        String   @default("INFO") // "INFO" | "SUCCESS" | "WARNING" | "ERROR"
+  details     String?  @db.Text
+  read        Boolean  @default(false)
+  actionUrl   String?
+  actionLabel String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([read])
+  @@map("notification")
 }

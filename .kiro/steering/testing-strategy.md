@@ -18,3 +18,13 @@ inclusion: always
 - Keep fixtures small, deterministic, and secret-free. Include representative Pages Router, React 19, Next.js 16, Prisma 7, manifest, and lockfile cases when a rule targets them.
 - Record failures with repository, scan, rule, and patch identifiers, but never record credentials or full secret-bearing environment values.
 - Typechecking, rule tests, sandbox verification, and patch validation are required gates. A failed gate stops automated branch push and pull-request creation.
+
+## Modernization Pipeline Validation
+
+- Test manifest discovery for package.json, requirements.txt, pyproject.toml, Cargo.toml, and go.mod, including missing and malformed manifests.
+- Test registry clients with npm, PyPI, crates.io, and Go Proxy fixtures. Verify batches of 15, concurrent requests within a batch, major/minor/patch/current classification, deprecation notices, and measured duration output.
+- Validate every modernization stage writes only its own duration, logs, tool calls, status, and stage number to ScanJob state. Verify failures do not overwrite earlier stage logs.
+- Test the SSE stream for initial state, changed snapshot de-duplication, final `done`, completed/failed closure, unauthorized access, missing repository ID, and client abort cleanup.
+- Test automation route ownership checks, schedule persistence, recurrence encoding, exact time bounds, stage selection locking, and stage-specific duration rendering.
+- Test CustomDropdown portal positioning, flip-up behavior, searchable filtering, autofocus, outside click, Escape, scroll/resize repositioning, option selection, and unmount cleanup.
+- Keep AST codemod, sandbox, patch, and pull-request validation gates unchanged. A pipeline UI or simulated stage log is not evidence that a real branch or pull request was created.

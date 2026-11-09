@@ -253,3 +253,9 @@ sequenceDiagram
     User->>AI: Ask repository question
     AI-->>Graph: Reviewed file paths and sub-agent state
 ```
+
+## Modernization Pipeline Integration
+
+Repository Intelligence now feeds a durable `repo/modernize.requested` workflow. Stage 1 audits the repository's ecosystem manifest, Stage 2 traverses real source structure and updates graph/file-tree state, and ScanJob stage logs preserve per-stage duration and tool calls for the Automation Console. The authenticated repository ID remains the ownership boundary for every trigger and stream request.
+
+`/api/modernize/stream` provides a user-scoped SSE projection of ScanJob stage changes. The automation views consume that stream for the repository overview, schedule page, and full pipeline diagnostics without browser-side interval polling. The pipeline can surface dependency audit output, AST/Doctor findings, Vertex codemod output, syntax-invariant verification, and GitHub branch-head metadata while future branch mutation and PR reconciliation remain separate gates.

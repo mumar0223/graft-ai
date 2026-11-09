@@ -99,3 +99,25 @@ inclusion: always
 - Use the cache invalidation contract in `/api/repositories/[id]/map/route.ts` and `app/(app)/dashboard/map/page.tsx`. `isOldMock` must invalidate absent/short graphs, graphs containing `.gitignore` or `checkout.tsx`, and graphs with any node missing `z`.
 - If `lastScanAt === null`, never show a fake health score, flag count, fixed count, or scan timestamp. Use `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders until an AST sweep persists a scan.
 - Auth boundaries in `app/api/auth/login/route.ts`, `app/api/auth/signup/route.ts`, and auth pages must sanitize Prisma `P1000`, `P1001`, `P1002`, `P1003`, and database-reachability errors. Suppress Turbopack traces, filesystem paths, database hostnames, raw Prisma messages, and credentials from logs and client responses.
+
+## Multi-Ecosystem Dependency Sentinel
+
+- Keep `lib/tools/dependency-scanner.ts` manifest-driven and ecosystem-neutral. Discover `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml`, and `go.mod` without hardcoding a single runtime.
+- Audit dependencies against the matching live registries: npm `https://registry.npmjs.org/<pkg>/latest`, PyPI `https://pypi.org/pypi/<pkg>/json`, crates.io `https://crates.io/api/v1/crates/<pkg>`, and Go Proxy `https://proxy.golang.org/<mod>/@latest`.
+- Chunk dependency audits in batches of 15 and execute each batch concurrently with `Promise.all`. Record real elapsed time from `Date.now()` and classify major, minor, patch, or current drift plus registry deprecation/yank notices.
+- Return auditable scanner output: manifest, ecosystem, dependency totals, drift counts, deprecated items, logs, tool calls, duration milliseconds, and formatted duration.
+
+## Durable Modernization Pipeline
+
+- Trigger `modernizeRepository` from the Inngest event `repo/modernize.requested` through the local development endpoint at `http://127.0.0.1:8288` when running the Inngest Dev Server.
+- Keep the five durable stages in order: Dependency Sentinel; Deep AST Archaeologist and Codebase Doctor; Vertex AI Codemod Synthesizer; Isolated Sandbox Verification; Autonomous PR Generation.
+- Persist each stage's name, status, logs, tool calls, and stage-specific duration on the user-owned `ScanJob`. Never reuse a total pipeline duration for individual stages.
+- Stage 2 must scan real source structure, persist user-owned deprecation findings, update the architecture graph, and save health state. Stage 3 must ground Vertex AI generation in the detected ecosystem and manifest. Stage 4 must parse synthesized patches with the TypeScript compiler API. Stage 5 must verify the default branch head through the authenticated GitHub API and produce branch/PR metadata.
+- Preserve the existing workflow boundaries for `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, and `verifyPullRequest` alongside `modernizeRepository`.
+
+## Real-Time Modernization UI
+
+- Use `app/api/modernize/stream/route.ts` as the authenticated Server-Sent Events boundary. The stream must emit the current scan job immediately, subsequent changed stage snapshots, and a final `done` event, then close on completion, failure, or client abort.
+- Do not reintroduce client-side `setInterval` polling loops for pipeline progress. Server-side polling and SSE snapshot de-duplication own progress delivery.
+- Keep `/dashboard/automations` as the filterable repository overview, `/dashboard/automations/schedule` as the recurrence/time configuration view, and `/dashboard/automations/pipeline` as the full stage diagnostics and terminal-log cockpit. All routes must enforce verified sessions and user-scoped repository ownership.
+- Keep `stageLogsData[stage.key]?.duration` as the only source for a stage's duration. A user-selected stage remains locked through `userSelectedStageRef` until the user changes selection.

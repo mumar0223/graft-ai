@@ -63,3 +63,13 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN the dashboard renders analytics THE SYSTEM SHALL show a seven-day flagged-versus-resolved bar chart and a stack distribution breakdown.
 3. WHEN a discovered deprecation is displayed THE SYSTEM SHALL show its file and line, deprecated syntax, modern target, severity, and PR status.
 4. WHEN the dashboard renders infrastructure status THE SYSTEM SHALL omit AI chat controls, model badges, and `NEON CONNECTED` or `INNGEST RUNNING` badges.
+
+### Requirement 10
+**User Story:** As a maintainer of a polyglot repository, I want dependencies audited across supported ecosystems, so that version drift and registry deprecations are visible before modernization work begins.
+
+#### Acceptance Criteria
+1. WHEN a repository contains `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml`, or `go.mod` THE SYSTEM SHALL detect the first supported manifest and parse its dependency declarations.
+2. WHEN dependencies are discovered THE SYSTEM SHALL query the matching npm, PyPI, crates.io, or Go Proxy registry in batches of 15 with concurrent requests within each batch.
+3. WHEN registry responses are received THE SYSTEM SHALL classify each dependency as major, minor, patch, or current drift and record official deprecation or yank notices.
+4. WHEN an audit completes THE SYSTEM SHALL report dependency totals, outdated and major counts, deprecation counts, logs, tool calls, duration milliseconds, and formatted duration.
+5. WHEN no supported manifest is present THE SYSTEM SHALL return a completed empty audit with an explicit no-manifest log rather than fabricate dependencies.

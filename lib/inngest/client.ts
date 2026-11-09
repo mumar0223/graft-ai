@@ -2,6 +2,12 @@ import { Inngest } from "inngest";
 
 // Modernization Engine Inngest Event Schemas
 export type InngestEvents = {
+  "repo/modernize.requested": {
+    data: {
+      repositoryId: string;
+      scanJobId?: string;
+    };
+  };
   "repository/ingest": {
     data: {
       repositoryId: string;
@@ -32,7 +38,11 @@ export type InngestEvents = {
   };
 };
 
+const isDev = process.env.NODE_ENV === "development" || !process.env.NODE_ENV;
+
 export const inngest = new Inngest({
   id: "graft-modernization-engine",
   name: "Graft Codebase Modernization Engine",
+  baseUrl: process.env.INNGEST_BASE_URL || (isDev ? "http://127.0.0.1:8288" : undefined),
+  isDev,
 });

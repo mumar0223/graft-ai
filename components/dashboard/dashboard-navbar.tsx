@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Search, Play, GitBranch, Bell } from "lucide-react";
+import { Search, Play, GitBranch } from "lucide-react";
+import { NotificationPopover } from "./notification-popover";
 
 interface DashboardNavbarProps {
   user: {
@@ -23,7 +24,7 @@ export function DashboardNavbar({
   const [searchQuery, setSearchQuery] = React.useState("");
 
   return (
-    <header className="h-16 min-h-[64px] border-b border-[#261829] bg-[#09060C]/85 backdrop-blur-xl px-6 flex items-center justify-between z-10 shrink-0">
+    <header className="h-16 min-h-[64px] border-b border-[#261829] bg-[#09060C]/95 backdrop-blur-xl px-6 flex items-center justify-between z-40 shrink-0">
       {/* Left: Command Search */}
       <div className="relative w-full max-w-md">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
@@ -39,8 +40,11 @@ export function DashboardNavbar({
         </kbd>
       </div>
 
-      {/* Right: Telemetry pill & Actions (NO NEON, NO INNGEST BADGES) */}
+      {/* Right: Telemetry pill & Actions */}
       <div className="flex items-center gap-3">
+        {/* Notification Center Popover */}
+        <NotificationPopover />
+
         {/* Connected Repos Pill */}
         <div className="hidden sm:inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-950/20 px-3 py-1 text-xs font-medium text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.15)]">
           <GitBranch className="h-3.5 w-3.5 text-emerald-400" />

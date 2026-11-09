@@ -88,3 +88,13 @@ inclusion: always
 - The selected-node inspector must be anchored at `absolute top-1/2 -translate-y-1/2 right-7 z-30 w-80`, leaving a dedicated margin for the AI Archaeologist sidebar collapse toggle.
 - The bottom-left accordion title is exactly `Legend`. Do not rename it to `Galaxy Legend`.
 - Preserve `#09060C` transparency, ambient crimson radial gradients, Three.js OrbitControls, and raycast hover/click behavior as the canonical map interaction language.
+
+## Modernization Automation Console
+
+- The automation overview uses filterable repository cards on the left and a sticky five-stage pipeline card on the right.
+- The schedule view uses a searchable repository selector, armed switch, recurrence cadence controls, and exact hour/minute/second plus AM/PM pickers.
+- The pipeline view is a full-page diagnostics cockpit with stage status, stage-specific duration, tool calls, logs, and live SSE updates. Keep the selected stage stable after a user click.
+- Stage colors follow the existing Hyper Crimson/Deep Obsidian language, with emerald for completed/healthy states, crimson for active modernization, amber for warnings, and neutral slate for pending stages.
+- `components/ui/custom-dropdown.tsx` must render menus through `createPortal` into `document.body`, position them from `getBoundingClientRect()` with fixed coordinates, flip above the trigger when needed, and use a high z-index so parent cards never stretch or clip the menu.
+- Searchable dropdowns autofocus their inline search on open and filter labels/descriptions live. Non-searchable schedule pickers must remain compact option selectors.
+- Dropdown menus must close on outside mousedown, Escape, scroll reposition, resize reposition, option selection, and unmount. Use a bounded scroll region and preserve the existing Hyper Crimson focus treatment.

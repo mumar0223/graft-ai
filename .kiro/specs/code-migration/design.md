@@ -142,3 +142,51 @@ The auth API boundary catches Prisma `P1000` credential failures for login and s
 The migration operator enters through a verified two-panel cockpit. A persistent 250px sidebar provides Workspace and Manage navigation. The 64px dashboard navbar provides command search, connected-repository telemetry, Run AST Sweep, and the user avatar. The full-width main panel presents health, deprecation, nightly sweep, verified PR, repository, and audit-log telemetry.
 
 The dashboard intentionally removes AI chat surfaces, prompt inputs, model badges, agent suggestion pills, the right sidebar, and the old Neon/Inngest header badges. Session guards remain in both the dashboard layout and page, with unauthenticated users redirected to `/login`.
+
+## Durable Five-Stage Modernization Pipeline
+
+`modernizeRepository` is triggered by `repo/modernize.requested` and records a durable five-stage ScanJob lifecycle:
+
+1. **Dependency Sentinel** discovers supported manifests and audits live registries.
+2. **Deep AST Archaeologist & Codebase Doctor** scans real source structure, persists findings, updates graph/file-tree state, and records health.
+3. **AI Codemod Synthesizer** grounds Google Vertex AI Gemini Flash generation in the detected ecosystem and manifest, returning a unified diff artifact.
+4. **Isolated Sandbox Verification** parses the synthesized patch with the TypeScript compiler API and records syntax invariant results.
+5. **Autonomous PR Generation** verifies the authenticated GitHub default branch head, derives a modernization branch and PR summary, and records the generation metadata.
+
+Every stage measures its own duration with `Date.now()` and writes `stageLogs.stepN.duration`, logs, tool calls, stage, and status. Stage selection in the UI is governed by `userSelectedStageRef`, so a manual choice is not overwritten by incoming stage progress.
+
+## Real-Time SSE Progress
+
+`GET /api/modernize/stream?repositoryId=<id>` verifies the session and repository ownership, emits the newest ScanJob immediately, polls server-side at 400ms while running, de-duplicates unchanged snapshots, emits `done` for completed or failed jobs, and closes on client abort. The client receives `text/event-stream` events and does not run its own interval polling loop.
+
+## Automation Views and Portal Controls
+
+- `/dashboard/automations` provides filterable repository cards and the sticky five-stage pipeline card.
+- `/dashboard/automations/schedule` provides user-owned repository selection, armed state, recurrence cadence, exact time fields, and auto-pause persistence.
+- `/dashboard/automations/pipeline` provides the full-page stage diagnostics cockpit, tool calls, terminal logs, and SSE-backed state.
+- `CustomDropdown` renders through `createPortal` to `document.body`, uses fixed `getBoundingClientRect()` coordinates, flips upward when the viewport requires it, autofocuses searchable menus, and closes on outside click/Escape/selection/unmount.
+
+## Pipeline Sequence
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Automations
+    participant Trigger as /api/modernize/trigger
+    participant Inngest
+    participant ScanJob as Prisma ScanJob
+    participant SSE as /api/modernize/stream
+    participant GitHub
+
+    Operator->>Automations: Select repository and run sweep
+    Automations->>Trigger: Create owned ScanJob
+    Trigger->>Inngest: Send repo/modernize.requested
+    Inngest->>ScanJob: Run Dependency Sentinel
+    Inngest->>ScanJob: Run AST Archaeologist and Doctor
+    Inngest->>ScanJob: Run Vertex AI Codemod Synthesizer
+    Inngest->>ScanJob: Run Sandbox Verification
+    Inngest->>GitHub: Verify default branch head
+    Inngest->>ScanJob: Persist stage 5 metadata and completion
+    SSE-->>Automations: message snapshots and done event
+    Automations-->>Operator: Live stage logs and duration diagnostics
+```

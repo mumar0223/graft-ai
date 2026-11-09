@@ -16,7 +16,17 @@ export async function PATCH(
 
   try {
     const body = await req.json();
-    const { scanEnabled, scanFrequency, scanHour } = body;
+    const {
+      scanEnabled,
+      scanFrequency,
+      scanHour,
+      scanMinute,
+      scanSecond,
+      scanAmPm,
+      scanDayOfWeek,
+      scanDayOfMonth,
+      autoPauseAfterRun,
+    } = body;
 
     // Strict user-centric verification: only update if repository belongs to session user
     const existing = await prisma.repository.findFirst({
@@ -36,6 +46,12 @@ export async function PATCH(
         ...(typeof scanEnabled === "boolean" ? { scanEnabled } : {}),
         ...(typeof scanFrequency === "string" ? { scanFrequency } : {}),
         ...(typeof scanHour === "number" ? { scanHour } : {}),
+        ...(typeof scanMinute === "number" ? { scanMinute } : {}),
+        ...(typeof scanSecond === "number" ? { scanSecond } : {}),
+        ...(typeof scanAmPm === "string" ? { scanAmPm } : {}),
+        ...(typeof scanDayOfWeek === "string" ? { scanDayOfWeek } : {}),
+        ...(typeof scanDayOfMonth === "number" ? { scanDayOfMonth } : {}),
+        ...(typeof autoPauseAfterRun === "boolean" ? { autoPauseAfterRun } : {}),
       },
     });
 

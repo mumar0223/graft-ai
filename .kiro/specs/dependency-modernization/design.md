@@ -132,3 +132,38 @@ The Prisma adapter runtime uses a bounded `pg.Pool` with Neon SSL detection, ten
 Modernization findings are presented through a telemetry cockpit rather than an AI assistant. The dashboard displays active deprecation totals, the seven-day flagged-versus-resolved chart, stack distribution, and a line-level audit table with deprecated syntax, modern targets, severity, and PR status. The two-panel shell removes the right rail and reserves the full remaining viewport for analytics after the 250px navigation sidebar.
 
 The dashboard navbar exposes command search, connected repository count, and Run AST Sweep. It intentionally excludes model badges, agent suggestion pills, `NEON CONNECTED`, and `INNGEST RUNNING` badges.
+
+## Multi-Ecosystem Dependency Sentinel
+
+`lib/tools/dependency-scanner.ts` is the dependency audit boundary. It probes supported root manifests in priority order, parses ecosystem-specific declarations, selects the corresponding live registry, chunks dependency entries in groups of 15, and audits each chunk through `Promise.all`. The scanner returns typed dependency items with current constraint, cleaned version, latest version, drift type, ecosystem, deprecation state, and reason.
+
+Registry adapters are:
+
+- npm: `https://registry.npmjs.org/<pkg>/latest`, reading `version` and `deprecated`.
+- PyPI: `https://pypi.org/pypi/<pkg>/json`, reading `info.version` and yanked state.
+- crates.io: `https://crates.io/api/v1/crates/<pkg>`, reading the crate max version.
+- Go Proxy: `https://proxy.golang.org/<mod>/@latest`, reading the latest module version.
+
+The scanner measures elapsed time with `Date.now()`, formats seconds, and produces logs/tool calls for the Automation Pipeline UI.
+
+## Dependency Audit Sequence
+
+```mermaid
+sequenceDiagram
+    participant Pipeline as ModernizeRepository
+    participant Sentinel as Dependency Sentinel
+    participant GitHub
+    participant Registry as Live Ecosystem Registry
+    participant Prisma
+
+    Pipeline->>Sentinel: Start Stage 1
+    Sentinel->>GitHub: Discover supported manifests
+    GitHub-->>Sentinel: Manifest content
+    Sentinel->>Sentinel: Parse dependencies and chunk by 15
+    par Concurrent registry batch
+        Sentinel->>Registry: Query npm/PyPI/crates.io/Go Proxy
+    end
+    Registry-->>Sentinel: Latest versions and deprecation notices
+    Sentinel->>Sentinel: Classify semver drift and measure duration
+    Sentinel->>Prisma: Persist stage logs, tool calls, and duration
+```

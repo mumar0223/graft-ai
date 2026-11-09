@@ -63,3 +63,15 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide the Manage links for Profile, Security & Tokens, and Settings.
 3. WHEN the dashboard header renders THE SYSTEM SHALL show command search, connected repository count, Run AST Sweep, and the user avatar chip in a 64px frosted navbar.
 4. WHEN the sidebar renders THE SYSTEM SHALL show Worker Engine Ready, the authenticated user's profile card, and one-click sign out.
+
+### Requirement 8
+**User Story:** As a modernization operator, I want a durable five-stage pipeline with live progress, so that I can follow dependency auditing through PR preparation without client polling loops.
+
+#### Acceptance Criteria
+1. WHEN a `repo/modernize.requested` event is received THE SYSTEM SHALL execute Dependency Sentinel, Deep AST Archaeologist and Codebase Doctor, Vertex AI Codemod Synthesizer, Isolated Sandbox Verification, and Autonomous PR Generation in order.
+2. WHEN a stage completes THE SYSTEM SHALL persist that stage's status, logs, tool calls, and own duration on the user-owned ScanJob.
+3. WHEN a client connects to `/api/modernize/stream` THE SYSTEM SHALL emit the current ScanJob, stream changed stage snapshots through SSE, emit `done` on completion or failure, and close on abort.
+4. WHEN the automation overview is opened THE SYSTEM SHALL provide filterable repositories and a sticky five-stage pipeline card.
+5. WHEN the schedule view is opened THE SYSTEM SHALL provide searchable repository selection, armed state, recurrence modes, exact time pickers, and user-owned persistence.
+6. WHEN the full pipeline view is opened THE SYSTEM SHALL provide stage diagnostics, tool calls, terminal logs, stage-specific durations, and stable user-selected stage navigation.
+7. WHEN the portal dropdown opens THE SYSTEM SHALL position a searchable or non-searchable menu relative to its trigger without stretching or clipping its parent card.

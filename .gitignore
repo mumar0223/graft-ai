@@ -3,6 +3,7 @@
 # dependencies
 /.npm-cache
 /node_modules
+/inngest-bin
 /.pnp
 /sample
 .pnp.*

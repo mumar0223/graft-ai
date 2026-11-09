@@ -36,3 +36,16 @@
   - [x] 9.2 Add the seven-day flagged-versus-resolved chart and stack distribution breakdown.
   - [x] 9.3 Add the discovered deprecations audit table with modern targets, severity, and PR status.
   - [x] 9.4 Remove AI assistant and infrastructure-status badge surfaces from the dashboard.
+
+- [x] 10. Implement the multi-ecosystem dependency sentinel.
+  - [x] 10.1 Detect package.json, requirements.txt, pyproject.toml, Cargo.toml, and go.mod manifests.
+  - [x] 10.2 Parse Node.js, Python, Rust, and Go dependency declarations dynamically.
+  - [x] 10.3 Audit npm, PyPI, crates.io, and Go Proxy registries in concurrent batches of 15.
+  - [x] 10.4 Classify major, minor, patch, and current drift plus deprecation/yank notices.
+  - [x] 10.5 Persist real audit duration, logs, tool calls, and drift counts for the pipeline.
+
+- [x] 11. Implement the modernization automation presentation layer.
+  - [x] 11.1 Add filterable repository cards and sticky five-stage pipeline overview.
+  - [x] 11.2 Add searchable repository scheduling with recurrence and exact time controls.
+  - [x] 11.3 Add the full pipeline diagnostics view with stage logs and tool calls.
+  - [x] 11.4 Add CustomDropdown portal positioning, search, focus, flip-up, and cleanup behavior.
