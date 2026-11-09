@@ -4,22 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { Flame } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSession, type SessionData } from "@/hooks/use-session";
 
 interface LandingNavbarProps {
-  initialSession?: {
-    isAuthenticated: boolean;
-    user?: {
-      name?: string | null;
-      email?: string | null;
-      avatarUrl?: string | null;
-    } | null;
-  };
+  initialSession?: SessionData | null;
 }
 
 export function LandingNavbar({ initialSession }: LandingNavbarProps) {
-  const [session, setSession] = React.useState(
-    initialSession || { isAuthenticated: false, user: null }
-  );
+  const { isAuthenticated } = useSession(initialSession);
   const [isScrolled, setIsScrolled] = React.useState(false);
 
   React.useEffect(() => {
@@ -30,19 +22,6 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
-
-  React.useEffect(() => {
-    if (!initialSession) {
-      fetch("/api/auth/session")
-        .then((res) => res.json())
-        .then((data) => {
-          if (data && typeof data.isAuthenticated === "boolean") {
-            setSession(data);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [initialSession]);
 
   // Clean programmatic smooth scroll with zero URL # hash mutation
   const scrollToSection = (sectionId: string) => {
@@ -68,10 +47,10 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
       <div
         className={cn(
           "flex items-center justify-between transition-all duration-300 ease-out",
-          // 1% smaller when scrolled (h-72px vs h-74px, max-w-[1265px] vs max-w-7xl 1280px)
-          // Ultra-translucent frosted glass (bg-black/35 + backdrop-blur-2xl + thin border-white/10)
+          // Exactly 1% smaller when scrolled (h-72px vs h-74px, max-w-[1265px] vs max-w-7xl 1280px)
+          // Ultra-translucent frosted glass (bg-[#09060C]/35 + backdrop-blur-2xl + thin border-white/[0.08])
           isScrolled
-            ? "h-[72px] w-full max-w-[1265px] rounded-full border border-white/[0.08] bg-[#09060C]/40 px-8 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl backdrop-saturate-150"
+            ? "h-[72px] w-full max-w-[1265px] rounded-full border border-white/[0.08] bg-[#09060C]/35 px-8 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl backdrop-saturate-150"
             : "h-[74px] w-full max-w-7xl bg-transparent border-transparent shadow-none px-2"
         )}
       >
@@ -123,9 +102,9 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
           </button>
         </div>
 
-        {/* Right: Session Check & Actions */}
+        {/* Right: Dynamic useSession state */}
         <div className="flex items-center gap-4 shrink-0">
-          {session.isAuthenticated && session.user ? (
+          {isAuthenticated ? (
             <Link
               href="/dashboard"
               className={cn(

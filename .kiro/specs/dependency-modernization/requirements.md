@@ -45,3 +45,12 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 1. WHEN the landing page renders THE SYSTEM SHALL show the AST Deprecation Hunter capability and the before/after modernization slider.
 2. WHEN a scan workflow is registered THE SYSTEM SHALL expose the `scanAstDeprecations` Inngest function with bounded concurrency.
 3. WHEN a finding is shown for migration review THE SYSTEM SHALL retain its `originalCode` and `proposedCode` values.
+
+### Requirement 6
+**User Story:** As a user reviewing modernization findings, I want the client UI to reflect session changes in real time, so that migration actions always use the current authentication state.
+
+#### Acceptance Criteria
+1. WHEN the landing navbar or a primary CTA mounts THE SYSTEM SHALL hydrate through `useSession()` and render the current authenticated or guest action.
+2. WHEN the browser window regains focus THE SYSTEM SHALL refresh the session state before changing protected navigation actions.
+3. WHEN the database pool encounters an idle client error THE SYSTEM SHALL route the error through the registered pool listener without an unhandled process rejection.
+4. WHEN a Neon connection string is configured THE SYSTEM SHALL create the Prisma PostgreSQL pool with the configured Neon SSL option and bounded lifecycle settings.

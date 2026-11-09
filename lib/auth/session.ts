@@ -182,6 +182,13 @@ export async function getVerifiedSession(): Promise<VerifiedSessionResult> {
 
     // Check Layer 1: Fast in-memory cache
     const cached = getCachedSession(token);
+    if (cached) {
+      return {
+        isAuthenticated: true,
+        user: cached.user,
+        session: cached.session,
+      };
+    }
 
     // Check Layer 2: PostgreSQL Database validation
     const dbSession = await prisma.session.findUnique({

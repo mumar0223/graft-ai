@@ -27,3 +27,9 @@
   - [ ] 7.2 Redact diagnostics and clean up sandbox workspaces.
   - [ ] 7.3 Push an idempotent authorized branch and create or reconcile the pull request.
   - [ ] 7.4 Add rollback metadata and branch cleanup.
+
+- [x] 8. Harden migration runtime entry points.
+  - [x] 8.1 Configure the Neon-aware Prisma pool lifecycle and idle-error handling.
+  - [x] 8.2 Optimize the five-minute Layer 1 session cache fast path.
+  - [x] 8.3 Add reactive `useSession()` hydration and focus revalidation to landing actions.
+  - [x] 8.4 Add clear P1000 handling to login and signup boundaries.

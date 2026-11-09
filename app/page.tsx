@@ -1,9 +1,10 @@
-import Link from "next/link";
-import { ArrowRight, Flame, Sparkles } from "lucide-react";
+import { Flame, Sparkles } from "lucide-react";
 import { LandingNavbar } from "@/components/navigation/landing-navbar";
 import { DualWindowShowcase } from "@/components/landing/dual-window-showcase";
 import { CapabilityCards } from "@/components/landing/capability-cards";
 import { ModernizationSlider } from "@/components/landing/modernization-slider";
+import { HeroActionButtons } from "@/components/landing/hero-action-buttons";
+import { FooterCtaButton } from "@/components/landing/footer-cta-button";
 import { getVerifiedSession } from "@/lib/auth/session";
 
 export default async function LandingPage() {
@@ -42,23 +43,8 @@ export default async function LandingPage() {
               AST deprecation detection, deterministic codemods, and scheduled Inngest nightly cron fan-outs—bringing dead tech back to life without regressions.
             </p>
 
-            {/* CTA Buttons */}
-            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link
-                href={session.isAuthenticated ? "/dashboard" : "/signup"}
-                className="inline-flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-white px-8 text-sm font-bold text-black transition-all hover:bg-zinc-200 hover:shadow-[0_0_25px_rgba(255,255,255,0.35)]"
-              >
-                <span>{session.isAuthenticated ? "Open Cockpit →" : "Resurrect Your Code"}</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="#simulation"
-                className="inline-flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-[#261829] bg-[#130D16]/80 px-7 text-sm font-semibold text-zinc-300 transition-all hover:border-[#FF2A5F]/40 hover:text-white"
-              >
-                <span>Watch Live Simulation</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
+            {/* Dynamic CTA Buttons with Zero URL # Hash */}
+            <HeroActionButtons initialSession={session} />
 
             {/* Dual-Window Animated Showcase (Cursor/Gemini Style) */}
             <div id="simulation" className="pt-4">
@@ -98,7 +84,7 @@ export default async function LandingPage() {
               Live Before &amp; After Codemods
             </h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Inspect how legacy broken syntax is refactored into modern, type-safe code in real time.
+              Watch legacy syntax transform cleanly into modern, verified patterns.
             </p>
           </div>
 
@@ -109,14 +95,14 @@ export default async function LandingPage() {
         {/* 5. SECTION 4 — MINIMALIST CTA FOOTER */}
         {/* ========================================================= */}
         <section className="mx-auto max-w-5xl px-6">
-          <div className="relative rounded-3xl border border-[#FF2A5F]/40 bg-gradient-to-b from-[#130D16] to-[#09060C] p-10 sm:p-14 text-center shadow-[0_0_60px_rgba(255,42,95,0.25)] overflow-hidden">
-            {/* Glow Aura Accent */}
-            <div className="pointer-events-none absolute -top-24 left-1/2 h-[220px] w-[500px] -translate-x-1/2 rounded-full bg-[#FF2A5F]/20 blur-3xl" />
+          <div className="relative overflow-hidden rounded-3xl border border-[#FF2A5F]/40 bg-gradient-to-b from-[#18101E] to-[#0E0812] p-12 text-center shadow-[0_0_50px_rgba(255,42,95,0.25)]">
+            {/* Ambient Radial Flare */}
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,42,95,0.22),transparent_70%)]" />
 
-            <div className="relative z-10 max-w-2xl mx-auto space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3.5 py-1 text-xs font-semibold text-[#FF2A5F]">
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Ready for Kiroween 2026</span>
+            <div className="relative z-10 mx-auto max-w-2xl space-y-6">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3 py-1 text-xs font-medium text-[#FF2A5F]">
+                <Sparkles className="h-3 w-3" />
+                <span>Zero Manual Refactoring</span>
               </div>
 
               <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
@@ -127,15 +113,8 @@ export default async function LandingPage() {
                 Dual-layer session caching, Inngest nightly cron fan-out, and deterministic AST codemods.
               </p>
 
-              {/* Single Primary Button */}
-              <div className="pt-2">
-                <Link
-                  href={session.isAuthenticated ? "/dashboard" : "/signup"}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#FF2A5F] bg-[#FF2A5F] px-8 text-sm font-bold text-white shadow-[0_0_30px_rgba(255,42,95,0.5)] transition-all hover:bg-[#E11D48] hover:shadow-[0_0_40px_rgba(255,42,95,0.7)]"
-                >
-                  <span>{session.isAuthenticated ? "Go to Cockpit →" : "Get Started Now →"}</span>
-                </Link>
-              </div>
+              {/* Dynamic Single Primary Button */}
+              <FooterCtaButton initialSession={session} />
             </div>
           </div>
 

@@ -27,3 +27,10 @@
 - [ ] 8. Implement health-score calculation and durable scan reconciliation.
   - [ ] 8.1 Calculate and persist deterministic health scores.
   - [ ] 8.2 Add retry-safe diagnostics and dashboard progress history.
+
+- [x] 9. Harden the shared database and session runtime.
+  - [x] 9.1 Configure the Neon-aware PostgreSQL pool with SSL, max 10 connections, timeouts, and idle-error handling.
+  - [x] 9.2 Add the immediate Layer 1 `getVerifiedSession()` fast path.
+  - [x] 9.3 Add `useSession()` mount and window-focus hydration with `mutate()`.
+  - [x] 9.4 Wire session-aware landing navigation and CTA controls.
+  - [x] 9.5 Add P1000 handling at login and signup API boundaries.

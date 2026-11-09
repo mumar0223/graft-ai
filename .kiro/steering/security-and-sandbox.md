@@ -6,9 +6,16 @@ inclusion: always
 
 ## Session Security
 
-- Validate every protected request through both session layers: check the five-minute in-memory cache and verify the same token against the PostgreSQL session row before authorizing the operation.
+- Validate protected requests through `getVerifiedSession()`. A valid, unexpired five-minute Layer 1 cache entry may use the optimized fast path; cache misses and expired entries must verify the same token against the PostgreSQL `Session` row before authorization.
 - Use the `graft_session_token` cookie with `httpOnly: true`, `sameSite: "lax"`, `path: "/"`, and `secure: true` in production. Clear the cookie and invalidate the cache when a session is expired or destroyed.
 - Hash passwords with PBKDF2 using a fresh cryptographically random 16-byte salt for every password. Store only the salt and derived hash representation; use constant-time comparison during verification.
+- The client `useSession()` hook may read only the sanitized `/api/auth/session` response. It must not read, persist, or expose the HTTP-only session token.
+
+## Database Pool and Auth Errors
+
+- Use `@prisma/adapter-pg` with an explicit `pg.Pool`. For Neon connection strings, enable the configured SSL option; retain bounded pool settings of 10 connections, 30 seconds idle timeout, and a connection timeout.
+- Register an idle-pool error listener and reuse the development pool through the global cache so connection drops do not become unhandled process errors or duplicate pools.
+- Catch Prisma `P1000` credential failures at auth API boundaries and return a clear, redacted response. Never include `DATABASE_URL`, passwords, tokens, `.env` paths, or raw database errors in client responses or logs.
 
 ## Secrets and OAuth
 

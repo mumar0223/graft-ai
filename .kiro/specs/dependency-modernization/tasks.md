@@ -24,3 +24,9 @@
   - [ ] 7.2 Report conflicts without speculative resolution.
   - [ ] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax.
   - [ ] 7.4 Test deterministic evidence hashes and finding reconciliation.
+
+- [x] 8. Record runtime and session-aware review enhancements.
+  - [x] 8.1 Hydrate the landing navbar and modernization CTAs through `useSession()`.
+  - [x] 8.2 Revalidate client authentication on mount and window focus.
+  - [x] 8.3 Document the Neon SSL pool lifecycle and idle-error guard.
+  - [x] 8.4 Document P1000 auth API handling without exposing credentials.

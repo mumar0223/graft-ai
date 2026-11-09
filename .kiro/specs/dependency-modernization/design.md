@@ -120,3 +120,9 @@ sequenceDiagram
     Scan->>Prisma: Upsert user-owned DeprecationFinding rows
     Prisma-->>Dashboard: Severity and health summary
 ```
+
+## Runtime and Auth Enhancements
+
+Modernization review surfaces now consume a reactive client session state rather than a static client assumption. `useSession()` fetches the sanitized session endpoint on mount, revalidates on focus, and exposes `mutate()` for explicit refreshes. The landing navbar, hero action, and footer CTA use that state to switch between protected dashboard actions and guest signup/sign-in actions.
+
+The Prisma adapter runtime uses a bounded `pg.Pool` with Neon SSL detection, ten maximum connections, a 30-second idle timeout, a five-second connection timeout, and an idle-client error listener. Prisma `P1000` failures at login and signup are handled at the API boundary with a user-facing response contract.

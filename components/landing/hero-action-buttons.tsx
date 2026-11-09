@@ -3,12 +3,15 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { useSession, type SessionData } from "@/hooks/use-session";
 
 interface HeroActionButtonsProps {
-  isAuthenticated: boolean;
+  initialSession?: SessionData | null;
 }
 
-export function HeroActionButtons({ isAuthenticated }: HeroActionButtonsProps) {
+export function HeroActionButtons({ initialSession }: HeroActionButtonsProps) {
+  const { isAuthenticated } = useSession(initialSession);
+
   const handleScrollToSimulation = () => {
     const el = document.getElementById("simulation");
     if (el) {
@@ -40,4 +43,3 @@ export function HeroActionButtons({ isAuthenticated }: HeroActionButtonsProps) {
     </div>
   );
 }
-

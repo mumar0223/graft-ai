@@ -130,3 +130,9 @@ sequenceDiagram
         Worker->>Prisma: Mark ScanJob FAILED with safe diagnostics
     end
 ```
+
+## Runtime and Auth Enhancements
+
+Migration entry points share the hardened runtime foundation. The Neon-aware Prisma pool uses explicit lifecycle limits and an idle error listener. The session engine returns valid Layer 1 cache hits immediately and verifies cache misses against PostgreSQL. The client `useSession()` hook hydrates on mount and revalidates on focus, allowing the landing navbar, hero CTA, and footer CTA to change navigation without exposing the HTTP-only token.
+
+The auth API boundary catches Prisma `P1000` credential failures for login and signup and maps them to a clear user-facing response. Future migration branches must preserve this redacted error contract and must not include connection strings or `.env` details in diagnostics.

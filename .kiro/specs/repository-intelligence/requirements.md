@@ -45,3 +45,12 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 1. WHEN the public landing page renders THE SYSTEM SHALL present the four implemented sections: hero showcase, capability cards, modernization slider, and CTA footer.
 2. WHEN the visitor scrolls beyond 20 pixels THE SYSTEM SHALL render the smaller frosted landing navbar without changing the browser URL.
 3. WHEN an authenticated visitor selects the primary CTA THE SYSTEM SHALL route to `/dashboard`, and WHEN a guest selects it THE SYSTEM SHALL route to `/signup`.
+
+### Requirement 6
+**User Story:** As a returning user, I want session-aware repository navigation to hydrate quickly, so that the landing page and dashboard remain responsive while authentication stays server-authoritative.
+
+#### Acceptance Criteria
+1. WHEN a client session hook mounts THE SYSTEM SHALL request the sanitized `/api/auth/session` response and expose `isAuthenticated`, `user`, `isLoading`, and `mutate`.
+2. WHEN the browser regains focus THE SYSTEM SHALL revalidate the client session without exposing the HTTP-only token.
+3. WHEN a valid Layer 1 session cache entry exists THE SYSTEM SHALL return it immediately without a redundant PostgreSQL query.
+4. WHEN the Layer 1 entry is missing or expired THE SYSTEM SHALL verify the `graft_session_token` against the PostgreSQL `Session` table.

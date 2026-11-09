@@ -45,3 +45,12 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 1. WHEN the public landing page renders THE SYSTEM SHALL provide session-aware dashboard or sign-in/get-started navigation.
 2. WHEN the nightly modernization cron is registered THE SYSTEM SHALL expose the `nightlyModernizationCron` workflow at `0 0 * * *`.
 3. WHEN a pull-request verification event is received THE SYSTEM SHALL route it to the registered `verifyPullRequest` workflow.
+
+### Requirement 6
+**User Story:** As an operator, I want auth and database runtime failures handled predictably, so that migration entry points remain understandable and do not expose credentials.
+
+#### Acceptance Criteria
+1. WHEN login or signup encounters Prisma `P1000` THE SYSTEM SHALL return a clear user-facing database-authentication response without returning credentials or raw connection details.
+2. WHEN the Prisma pool is created for Neon THE SYSTEM SHALL apply the configured SSL option, maximum connection count, idle timeout, connection timeout, and idle-error listener.
+3. WHEN a valid session is present in the five-minute Layer 1 cache THE SYSTEM SHALL complete `getVerifiedSession()` through the immediate cache fast path.
+4. WHEN a client session consumer mounts or regains focus THE SYSTEM SHALL revalidate `/api/auth/session` and expose a callable `mutate()` refresh operation.

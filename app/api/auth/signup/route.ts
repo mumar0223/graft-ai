@@ -65,10 +65,16 @@ export async function POST(req: Request) {
       user,
       session: { id: session.id, expiresAt: session.expiresAt },
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Signup error:", error);
+    if (error?.code === "P1000") {
+      return NextResponse.json(
+        { error: "Database authentication failed. Please check DATABASE_URL credentials in .env." },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
-      { error: "Internal server error during registration." },
+      { error: error?.message || "Internal server error during registration." },
       { status: 500 }
     );
   }

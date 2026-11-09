@@ -94,3 +94,12 @@ sequenceDiagram
     Worker->>Prisma: Create ScanJob and persist findings
     Prisma-->>Dashboard: User-scoped scan status
 ```
+
+## Runtime and Auth Enhancements
+
+The runtime foundation now hardens the Prisma 7 adapter connection and session-aware client shell:
+
+- `lib/prisma.ts` detects Neon connection strings, configures the `pg.Pool` with the configured SSL option, caps connections at 10, uses a 30-second idle timeout and 5-second connection timeout, registers an idle error listener, and reuses the pool in development.
+- `lib/auth/session.ts` treats a valid five-minute Layer 1 cache entry as the immediate `getVerifiedSession()` fast path. Cache misses or expired entries fall through to PostgreSQL session verification and repopulate Layer 1.
+- `hooks/use-session.ts` provides `{ isAuthenticated, user, isLoading, mutate }`, hydrates from `/api/auth/session` on mount, and revalidates on window focus.
+- The landing navbar and CTA controls use the hook for real-time authenticated/guest navigation while retaining clean programmatic scrolling without URL hash changes.
