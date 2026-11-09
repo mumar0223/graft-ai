@@ -7,6 +7,7 @@ import {
   Search,
   FolderGit2,
   ArrowRight,
+  Network,
 } from "lucide-react";
 
 interface RepositoryItem {
@@ -218,8 +219,17 @@ export function ConnectReposView({
                   </div>
                 </div>
 
-                {/* Right: Status Pill & Smooth Crimson Switch Toggle */}
+                {/* Right: Status Pill, Map Link & Smooth Crimson Switch Toggle */}
                 <div className="flex items-center gap-3 shrink-0">
+                  <Link
+                    href={`/dashboard/map?repo=${repo.id}`}
+                    className="p-1.5 px-2.5 rounded-xl border border-[#28192D] bg-[#0E0812] text-zinc-400 hover:text-white hover:border-[#FF2A5F]/40 transition-colors inline-flex items-center gap-1.5 text-xs font-mono"
+                    title="Explore Architecture Map"
+                  >
+                    <Network className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                    <span className="hidden sm:inline">Map</span>
+                  </Link>
+
                   <span
                     className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded ${
                       repo.scanEnabled

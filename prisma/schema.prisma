@@ -21,6 +21,7 @@ model User {
   repositories   Repository[]
   scanJobs       ScanJob[]
   findings       DeprecationFinding[]
+  conversations  Conversation[]
 
   @@map("user")
 }
@@ -62,6 +63,7 @@ model Repository {
 
   scanJobs            ScanJob[]
   findings            DeprecationFinding[]
+  conversations       Conversation[]
 
   @@index([userId])
   @@map("repository")
@@ -108,4 +110,37 @@ model DeprecationFinding {
   @@index([repositoryId])
   @@index([filePath])
   @@map("deprecation_finding")
+}
+
+model Conversation {
+  id           String        @id @default(cuid())
+  userId       String
+  repositoryId String?
+  title        String        @default("New Conversation")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repository   Repository?   @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+  messages     ChatMessage[]
+
+  @@index([userId])
+  @@index([repositoryId])
+  @@map("conversation")
+}
+
+model ChatMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  role           String       // "user" | "assistant"
+  content        String       @db.Text
+  thinking       String?      @db.Text  // Stored duration & step log
+  toolCalls      String?      @db.Text  // Serialized sub-agent tool runs
+  subAgentData   String?      @db.Text  // Serialized multi-agent tab outputs
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("chat_message")
 }

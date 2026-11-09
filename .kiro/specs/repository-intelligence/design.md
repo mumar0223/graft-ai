@@ -160,3 +160,49 @@ sequenceDiagram
     Repos->>Prisma: Create row with verified userId and scanEnabled=true
     Prisma-->>Import: Imported repository
 ```
+
+## Codebase Map, Architecture Graph, and AI Archaeologist Explorer
+
+### Architecture and Component Hierarchy
+
+The protected map feature is mounted at `/dashboard/map` inside the persistent dashboard shell:
+
+- `CodebaseMapPage` verifies the session, resolves `repo` from Next.js search params, queries the selected user's repository metadata, and passes the initial repository state to `CodebaseMapCockpit`.
+- `CodebaseMapCockpit` owns the two-phase experience. Without `?repo=`, it renders the connected-repository intelligence grid with a two-column search/list and inspection card. With `?repo=<id>`, it renders the full-height direct-background map canvas, graph/file tabs, repository footer, and `AiChatSidebar`.
+- `ArchitectureNodeGraph` renders the interactive SVG dependency graph, draggable/pannable dotted canvas, zoom controls, node filters, selected-node inspector, AI review rings, and the floating Legend accordion.
+- `CodebaseFileTree` renders the recursive code-file tree, full-width search, folder expansion, deprecated-file markers, AI Inspecting badges, and migration handoff.
+- `AiChatSidebar` renders the Vertex AI Archaeologist conversation UI, streaming assistant responses, tool activity, conversation history, new-chat controls, and conditional `SwarmTabs`.
+- `MarkdownRenderer` renders React Markdown v10 output with safe code detection, Mermaid, KaTeX, tables, and hydration-safe paragraph/code structure.
+
+### URL State Management
+
+The map uses query parameters without page reloads:
+
+- `?repo=<id>` selects the repository and is written with `history.pushState()` when a repository is opened. Returning to the intelligence grid removes `repo` and `chatId` with `pushState()`.
+- `?chatId=<id>` selects the AI conversation and is written or removed with `history.replaceState()` while the Archaeologist sidebar opens, loads history, or starts a new conversation.
+- The two parameters compose as `?repo=<id>&chatId=<id>` so map and conversation state survive client interactions without full navigation reloads.
+- The selected map file can hand off to Migration Studio through its encoded `file` query parameter.
+
+### Architecture Graph and Canvas
+
+The graph canvas uses a Deep Obsidian `#09060C` direct background with a 28px radial dotted grid. Its top-left floating control group contains an icon-only ArrowLeft back button, `Repository Architecture`, and the `All Nodes`, `Deprecated Only`, `Controllers & Routes`, and `Root Configs` filter pills. The graph supports zoom from 0.5 to 2.5, pan, selected-node inspection, dependency edge highlighting, and AI review rings.
+
+The bottom-left Legend accordion uses a Layers icon and `Legend` title. Expanded content is limited to `max-h-48 overflow-y-auto` and defines Healthy Module `#10B981`, Utility/Helper `#38BDF8`, Root Config `#F59E0B`, Deprecated API `#FF2A5F`, AI Inspecting, and Dependency Call Edges.
+
+### Code Files View
+
+The Code Files control uses an icon-only ArrowLeft back button followed by the file search bar. The recursive tree remains directly on the canvas without wrapper card borders. Selecting a file can mark it as AI-inspected and hand it to Migration Studio.
+
+### Dedicated Repository Footer
+
+The footer persists across graph and file views with `min-h-11 max-h-24 overflow-y-auto`, `flex-wrap`, and responsive truncation. Its left side contains repository name, full path, default branch, and language stack. Its right side contains a pulsing green `95% Health`-style badge and `Nightly AST Armed` status. The footer must remain readable and avoid overlap on smaller screens.
+
+### Vertex AI Archaeologist
+
+`AiChatSidebar` is grounded through `@ai-sdk/google-vertex` and Gemini 3.8 Flash. It uses a 380px open panel, a vertically centered sticking tab (`top-1/2 -translate-y-1/2`) that moves from the sidebar's `-left-5` edge to the right viewport edge when closed, and an in-sidebar `ChatHistorySheet` with `absolute inset-0 bg-black/65` so history never darkens the map canvas.
+
+The sidebar exposes Conversation History and New Conversation controls without duplicate close buttons. Streaming text uses a local `accumulatedText` variable so the final done event cannot lose deltas through a stale React closure. `SwarmTabs` renders sub-agent tabs only when multiple sub-agents execute concurrently.
+
+### Markdown and Hydration Safety
+
+`MarkdownRenderer` is compatible with react-markdown v10 by detecting inline code with `!match && !rawCode.includes("\\n")`, unwrapping outer `pre` nodes, and rendering paragraph nodes as `<div className="my-1.5 leading-relaxed">`. This avoids invalid `<pre>` inside `<p>` nesting and prevents React 19/Next.js 16 hydration warnings.

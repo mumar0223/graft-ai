@@ -6,10 +6,10 @@ inclusion: always
 
 ## Two-Panel Operations Cockpit
 
-- The protected dashboard is an engineering telemetry and operations cockpit, not an AI chat surface.
-- Use a two-panel shell: a fixed `w-[250px]` left sidebar and a flexible main content panel. Do not add a right sidebar or third dashboard column.
-- The dashboard layout must use a full-height Deep Obsidian surface with the sidebar and main panel sharing the viewport. The main panel owns the scrollable analytics content.
-- Do not add prompt inputs, chat transcripts, model badges, agent suggestion pills, or AI assistant controls to the dashboard.
+- The protected dashboard is an engineering telemetry and operations cockpit. The Codebase Map is the explicit exception that may host the Vertex AI Archaeologist explorer for repository inspection.
+- Use a two-panel shell for the dashboard home and repository management views: a fixed `w-[250px]` left sidebar and a flexible main content panel. The Codebase Map phase may use the main panel for the direct canvas plus its 380px AI Archaeologist side panel. Do not add a separate right sidebar to the dashboard home analytics cockpit.
+- The dashboard layout must use a full-height Deep Obsidian surface with the sidebar and main panel sharing the viewport. The main panel owns the scrollable analytics content or map canvas.
+- Do not add prompt inputs, chat transcripts, model badges, agent suggestion pills, or AI assistant controls to the dashboard home, connect, or import views. The prompt input is allowed only inside the dedicated Codebase Map Archaeologist sidebar.
 - Do not restore `NEON CONNECTED` or `INNGEST RUNNING` status badges to the dashboard header.
 
 ## Left Navigation Sidebar
@@ -54,3 +54,12 @@ inclusion: always
 - On the import view, place the inline `< back` control directly beside the heading. Make search and repository cards `w-full` inside the centered `w-full max-w-6xl mx-auto` content wrapper.
 - Use real GitHub repository data and zero mock repository rows. Use `Import & Monitor` to create user-owned records with active scan defaults.
 - Do not expose `githubAccessToken` to client session state, rendered HTML, or browser-visible API payloads even though server-side session hydration includes it for GitHub operations.
+
+## Codebase Map Explorer
+
+- `/dashboard/map` has two modes: repository intelligence grid without `?repo=`, and direct-background exploration canvas with `?repo=<id>`.
+- Keep the map canvas on `#09060C` with a radial neon dotted grid, no breadcrumb bar, no wrapper card border, and full available height and width.
+- Use floating top-left graph/file controls, a bottom-left collapsible legend, and a responsive repository footer. The footer uses `min-h-11 max-h-24 overflow-y-auto` and `flex-wrap`.
+- The legend uses `Layers`, `Legend`, `max-h-48 overflow-y-auto`, and the six graph state definitions documented in the Repository Intelligence design.
+- The dedicated `AiChatSidebar` is the only dashboard surface allowed to contain AI chat input. It is 380px open, has an edge-sticking tab, an in-sidebar history sheet, and conditional `SwarmTabs` for concurrent sub-agents.
+- Use `@ai-sdk/google-vertex` for the Vertex AI Archaeologist and keep `MarkdownRenderer` compatible with react-markdown v10 and React 19 hydration rules.

@@ -4,6 +4,7 @@
 /.npm-cache
 /node_modules
 /.pnp
+/sample
 .pnp.*
 .yarn/*
 !.yarn/patches

@@ -79,3 +79,12 @@ inclusion: always
 
 - Keep `app/(app)/dashboard/layout.tsx` as the single authoritative protected shell that mounts `DashboardSidebar` at 250px and `DashboardNavbar` at 64px for `/dashboard`, `/dashboard/connect`, `/dashboard/connect/import`, and future dashboard sub-routes.
 - Keep all dashboard sub-pages inside the remaining main panel and wrap their content with `w-full max-w-6xl mx-auto` for centered alignment on wide screens.
+
+## Codebase Map and Vertex AI Explorer
+
+- Keep `/dashboard/map` inside the protected dashboard route group and preserve the parent sidebar/navbar shell.
+- Use the two-phase map flow: no `repo` query renders the repository intelligence grid; `?repo=<id>` renders the full direct-background architecture canvas without a page reload.
+- Synchronize map and chat state with `?repo=<id>&chatId=<id>` using `history.pushState()` and `history.replaceState()`, never hash fragments or forced reloads.
+- Keep `CodebaseMapCockpit`, `ArchitectureNodeGraph`, `CodebaseFileTree`, `AiChatSidebar`, and `MarkdownRenderer` as separate component boundaries.
+- Ground the Archaeologist only through `@ai-sdk/google-vertex` with Gemini 3.8 Flash. Keep AI conversations, messages, tools, and repository access behind verified user ownership.
+- Preserve the direct `#09060C` canvas, floating graph/file controls, bottom-left legend accordion, responsive repository footer, and hydration-safe Markdown rendering.

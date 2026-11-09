@@ -66,3 +66,15 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 2. WHEN the dashboard renders repository telemetry THE SYSTEM SHALL show connected repositories, health scores, deprecation flags, nightly sweep status, and verified pull-request metrics.
 3. WHEN a user views the repository table THE SYSTEM SHALL show branch, health score, flags, nightly cron state, last sweep, and available actions.
 4. WHEN a dashboard route is accessed without a verified session THE SYSTEM SHALL redirect the user to `/login`.
+
+### Requirement 8
+**User Story:** As an authenticated repository maintainer, I want to explore a codebase architecture map and ask a grounded AI archaeologist questions, so that I can understand deprecated dependencies before starting migration work.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user opens `/dashboard/map` without a `repo` query parameter THE SYSTEM SHALL render a two-column connected-repository intelligence grid with search, repository cards, inspection metrics, and an architecture-map action.
+2. WHEN a user selects a repository THE SYSTEM SHALL update `?repo=<id>` through browser history without a full page reload and render the direct-background architecture canvas.
+3. WHEN the architecture graph is active THE SYSTEM SHALL provide All Nodes, Deprecated Only, Controllers & Routes, and Root Configs filters, zoom/pan controls, a floating legend, and a node inspector.
+4. WHEN the code-files view is active THE SYSTEM SHALL provide an icon-only back control, full-width file search, and a recursive file tree with deprecation and AI-inspecting indicators.
+5. WHEN a selected repository is explored THE SYSTEM SHALL show a persistent footer with repository identity, branch, language, health score, and Nightly AST Armed status without overlapping on smaller screens.
+6. WHEN the AI Archaeologist sidebar streams a response THE SYSTEM SHALL preserve accumulated text through the done event, persist conversation state, and show multi-agent tabs only when multiple sub-agents execute concurrently.
+7. WHEN Markdown content renders in the AI explorer THE SYSTEM SHALL avoid invalid paragraph/pre nesting and support react-markdown v10 code-node behavior without hydration errors.
