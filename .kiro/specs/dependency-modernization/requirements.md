@@ -54,3 +54,12 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN the browser window regains focus THE SYSTEM SHALL refresh the session state before changing protected navigation actions.
 3. WHEN the database pool encounters an idle client error THE SYSTEM SHALL route the error through the registered pool listener without an unhandled process rejection.
 4. WHEN a Neon connection string is configured THE SYSTEM SHALL create the Prisma PostgreSQL pool with the configured Neon SSL option and bounded lifecycle settings.
+
+### Requirement 7
+**User Story:** As a modernization reviewer, I want deprecation analytics and audit rows in one cockpit, so that I can prioritize flagged syntax and replacement targets.
+
+#### Acceptance Criteria
+1. WHEN the dashboard renders modernization telemetry THE SYSTEM SHALL show the four metric cards for connected repositories, active deprecations, nightly sweeps, and verified pull requests.
+2. WHEN the dashboard renders analytics THE SYSTEM SHALL show a seven-day flagged-versus-resolved bar chart and a stack distribution breakdown.
+3. WHEN a discovered deprecation is displayed THE SYSTEM SHALL show its file and line, deprecated syntax, modern target, severity, and PR status.
+4. WHEN the dashboard renders infrastructure status THE SYSTEM SHALL omit AI chat controls, model badges, and `NEON CONNECTED` or `INNGEST RUNNING` badges.

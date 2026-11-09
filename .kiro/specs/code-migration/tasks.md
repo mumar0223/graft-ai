@@ -33,3 +33,9 @@
   - [x] 8.2 Optimize the five-minute Layer 1 session cache fast path.
   - [x] 8.3 Add reactive `useSession()` hydration and focus revalidation to landing actions.
   - [x] 8.4 Add clear P1000 handling to login and signup boundaries.
+
+- [x] 9. Implement the dashboard migration-operations shell.
+  - [x] 9.1 Add the persistent 250px sidebar with Workspace and Manage navigation.
+  - [x] 9.2 Add the 64px frosted command navbar and Run AST Sweep action.
+  - [x] 9.3 Add the full-width health, repository, deprecation, nightly sweep, and verified PR telemetry cockpit.
+  - [x] 9.4 Remove the right sidebar, AI chat inputs, model badges, and Neon/Inngest header badges.

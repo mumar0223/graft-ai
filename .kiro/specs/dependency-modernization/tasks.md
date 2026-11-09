@@ -30,3 +30,9 @@
   - [x] 8.2 Revalidate client authentication on mount and window focus.
   - [x] 8.3 Document the Neon SSL pool lifecycle and idle-error guard.
   - [x] 8.4 Document P1000 auth API handling without exposing credentials.
+
+- [x] 9. Implement the deprecation analytics cockpit.
+  - [x] 9.1 Add the four modernization telemetry cards.
+  - [x] 9.2 Add the seven-day flagged-versus-resolved chart and stack distribution breakdown.
+  - [x] 9.3 Add the discovered deprecations audit table with modern targets, severity, and PR status.
+  - [x] 9.4 Remove AI assistant and infrastructure-status badge surfaces from the dashboard.

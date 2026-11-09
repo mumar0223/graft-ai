@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getVerifiedSession } from "@/lib/auth/session";
+import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 
 export default async function DashboardLayout({
   children,
@@ -8,16 +9,22 @@ export default async function DashboardLayout({
 }) {
   const session = await getVerifiedSession();
 
-  if (!session.isAuthenticated) {
+  if (!session.isAuthenticated || !session.user) {
     redirect("/login");
   }
 
   return (
-    <div className="relative min-h-screen bg-[#09060C] text-[#F8FAFC] selection:bg-[#FF2A5F]/30 selection:text-white flex overflow-hidden">
+    <div className="relative min-h-screen bg-[#09060C] text-[#F8FAFC] selection:bg-[#FF2A5F]/30 selection:text-white flex overflow-hidden font-sans">
       {/* Dynamic Ambient Background */}
       <div className="pointer-events-none fixed inset-0 z-0 bg-crimson-aura opacity-80" />
       <div className="relative z-10 flex flex-1 h-screen overflow-hidden">
-        {children}
+        {/* Fixed 250px Left Sidebar */}
+        <DashboardSidebar user={session.user} />
+
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col h-screen overflow-hidden">
+          {children}
+        </div>
       </div>
     </div>
   );

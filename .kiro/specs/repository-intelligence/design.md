@@ -103,3 +103,12 @@ The runtime foundation now hardens the Prisma 7 adapter connection and session-a
 - `lib/auth/session.ts` treats a valid five-minute Layer 1 cache entry as the immediate `getVerifiedSession()` fast path. Cache misses or expired entries fall through to PostgreSQL session verification and repopulate Layer 1.
 - `hooks/use-session.ts` provides `{ isAuthenticated, user, isLoading, mutate }`, hydrates from `/api/auth/session` on mount, and revalidates on window focus.
 - The landing navbar and CTA controls use the hook for real-time authenticated/guest navigation while retaining clean programmatic scrolling without URL hash changes.
+
+## Dashboard Operations Architecture
+
+The current protected shell is a two-panel operations cockpit:
+
+- `app/(app)/dashboard/layout.tsx` calls `getVerifiedSession()`, redirects unauthenticated users to `/login`, renders the fixed `DashboardSidebar`, and gives the remaining viewport width to the main panel.
+- `DashboardSidebar` is fixed at 250px with the `#0B070E` surface, `#261829` border, Workspace and Manage navigation groups, Worker Engine Ready state, user profile card, and sign-out action.
+- `DashboardNavbar` is 64px high with a frosted obsidian surface, command search, connected-repository badge, Run AST Sweep action, and avatar chip. It intentionally has no Neon or Inngest status badges.
+- `DashboardCockpit` renders global health, four telemetry cards, seven-day analytics, stack distribution, connected repositories, and discovered deprecations audit data across the full remaining width.

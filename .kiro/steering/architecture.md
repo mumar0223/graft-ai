@@ -8,7 +8,7 @@ inclusion: always
 
 - Keep `app/page.tsx` as the public landing page at `/`. The implemented landing page has four sections: hero and dual-window showcase, capability pipeline, live modernization slider, and the minimalist CTA footer.
 - Keep authentication screens in `app/(auth)/`: `/login` and `/signup`. Authenticated users must be redirected to `/dashboard`; unauthenticated users must not reach protected workspace routes.
-- Keep the protected product cockpit in `app/(app)/`: `/dashboard` uses the three-pane workspace layout and must enforce authentication on the server.
+- Keep the protected product cockpit in `app/(app)/`: `/dashboard` uses the two-panel workspace layout, with a fixed 250px left sidebar and a full-width analytics main panel, and must enforce authentication on the server.
 - Use Next.js 16 App Router Server Components by default. Add `"use client"` only for hooks, browser APIs, form state, or interactive client behavior.
 
 ## Typography and Visual System
@@ -56,3 +56,11 @@ inclusion: always
 
 - The product belongs to the Kiroween 2026 Resurrection category by bringing obsolete and deprecated code back to life through safe modernization.
 - The UI belongs to the Costume Contest through the Hyper Crimson spooky visual treatment. Keep the product story visible without weakening security or migration correctness.
+
+## Dashboard Operations Architecture
+
+- Treat `components/dashboard/` as the telemetry and operations layer. The dashboard must not contain AI chat interfaces, prompt inputs, model badges, agent suggestion pills, or a right sidebar.
+- Keep `app/(app)/dashboard/layout.tsx` responsible for the verified session guard, `/login` redirect, fixed sidebar placement, and the two-panel full-height shell.
+- Keep `app/(app)/dashboard/page.tsx` responsible for the verified session guard and user-scoped repository query before rendering `DashboardCockpit`.
+- Keep the main panel full-width after the fixed 250px sidebar. The dashboard navbar is 64px high and the cockpit owns the vertical analytics scroll area.
+- Keep dashboard telemetry focused on user state, repository health, deprecation counts, nightly sweep history, verified pull requests, repository tables, and deprecation audit tables.

@@ -54,3 +54,12 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 2. WHEN the browser regains focus THE SYSTEM SHALL revalidate the client session without exposing the HTTP-only token.
 3. WHEN a valid Layer 1 session cache entry exists THE SYSTEM SHALL return it immediately without a redundant PostgreSQL query.
 4. WHEN the Layer 1 entry is missing or expired THE SYSTEM SHALL verify the `graft_session_token` against the PostgreSQL `Session` table.
+
+### Requirement 7
+**User Story:** As an engineering operator, I want a full-width repository telemetry cockpit, so that I can understand codebase health without an AI chat surface consuming workspace space.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user opens `/dashboard` THE SYSTEM SHALL render a protected two-panel shell with a fixed 250px left sidebar and a flexible main analytics panel.
+2. WHEN the dashboard renders repository telemetry THE SYSTEM SHALL show connected repositories, health scores, deprecation flags, nightly sweep status, and verified pull-request metrics.
+3. WHEN a user views the repository table THE SYSTEM SHALL show branch, health score, flags, nightly cron state, last sweep, and available actions.
+4. WHEN a dashboard route is accessed without a verified session THE SYSTEM SHALL redirect the user to `/login`.

@@ -126,3 +126,9 @@ sequenceDiagram
 Modernization review surfaces now consume a reactive client session state rather than a static client assumption. `useSession()` fetches the sanitized session endpoint on mount, revalidates on focus, and exposes `mutate()` for explicit refreshes. The landing navbar, hero action, and footer CTA use that state to switch between protected dashboard actions and guest signup/sign-in actions.
 
 The Prisma adapter runtime uses a bounded `pg.Pool` with Neon SSL detection, ten maximum connections, a 30-second idle timeout, a five-second connection timeout, and an idle-client error listener. Prisma `P1000` failures at login and signup are handled at the API boundary with a user-facing response contract.
+
+## Dashboard Operations Architecture
+
+Modernization findings are presented through a telemetry cockpit rather than an AI assistant. The dashboard displays active deprecation totals, the seven-day flagged-versus-resolved chart, stack distribution, and a line-level audit table with deprecated syntax, modern targets, severity, and PR status. The two-panel shell removes the right rail and reserves the full remaining viewport for analytics after the 250px navigation sidebar.
+
+The dashboard navbar exposes command search, connected repository count, and Run AST Sweep. It intentionally excludes model badges, agent suggestion pills, `NEON CONNECTED`, and `INNGEST RUNNING` badges.

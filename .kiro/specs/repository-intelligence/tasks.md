@@ -34,3 +34,10 @@
   - [x] 9.3 Add `useSession()` mount and window-focus hydration with `mutate()`.
   - [x] 9.4 Wire session-aware landing navigation and CTA controls.
   - [x] 9.5 Add P1000 handling at login and signup API boundaries.
+
+- [x] 10. Implement the dashboard telemetry shell.
+  - [x] 10.1 Replace the old multi-column cockpit with a fixed 250px sidebar and full-width main analytics panel.
+  - [x] 10.2 Implement the Workspace and Manage sidebar navigation groups with profile and sign-out controls.
+  - [x] 10.3 Implement the 64px command navbar with connected repository telemetry and Run AST Sweep action.
+  - [x] 10.4 Implement global health, repository metrics, analytics charts, and repository/deprecation tables.
+  - [x] 10.5 Remove the right sidebar, AI chat controls, model badges, and Neon/Inngest header badges.

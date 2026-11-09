@@ -54,3 +54,12 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN the Prisma pool is created for Neon THE SYSTEM SHALL apply the configured SSL option, maximum connection count, idle timeout, connection timeout, and idle-error listener.
 3. WHEN a valid session is present in the five-minute Layer 1 cache THE SYSTEM SHALL complete `getVerifiedSession()` through the immediate cache fast path.
 4. WHEN a client session consumer mounts or regains focus THE SYSTEM SHALL revalidate `/api/auth/session` and expose a callable `mutate()` refresh operation.
+
+### Requirement 7
+**User Story:** As a migration operator, I want a persistent operations sidebar and clean command header, so that I can move between modernization workflows without losing telemetry context.
+
+#### Acceptance Criteria
+1. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide the Workspace links for Dashboard, Connect Repos, Codebase Map, Nightly Automations, Migration Studio, and Activity Logs.
+2. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide the Manage links for Profile, Security & Tokens, and Settings.
+3. WHEN the dashboard header renders THE SYSTEM SHALL show command search, connected repository count, Run AST Sweep, and the user avatar chip in a 64px frosted navbar.
+4. WHEN the sidebar renders THE SYSTEM SHALL show Worker Engine Ready, the authenticated user's profile card, and one-click sign out.

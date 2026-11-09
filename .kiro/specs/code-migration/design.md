@@ -136,3 +136,9 @@ sequenceDiagram
 Migration entry points share the hardened runtime foundation. The Neon-aware Prisma pool uses explicit lifecycle limits and an idle error listener. The session engine returns valid Layer 1 cache hits immediately and verifies cache misses against PostgreSQL. The client `useSession()` hook hydrates on mount and revalidates on focus, allowing the landing navbar, hero CTA, and footer CTA to change navigation without exposing the HTTP-only token.
 
 The auth API boundary catches Prisma `P1000` credential failures for login and signup and maps them to a clear user-facing response. Future migration branches must preserve this redacted error contract and must not include connection strings or `.env` details in diagnostics.
+
+## Dashboard Operations Architecture
+
+The migration operator enters through a verified two-panel cockpit. A persistent 250px sidebar provides Workspace and Manage navigation. The 64px dashboard navbar provides command search, connected-repository telemetry, Run AST Sweep, and the user avatar. The full-width main panel presents health, deprecation, nightly sweep, verified PR, repository, and audit-log telemetry.
+
+The dashboard intentionally removes AI chat surfaces, prompt inputs, model badges, agent suggestion pills, the right sidebar, and the old Neon/Inngest header badges. Session guards remain in both the dashboard layout and page, with unauthenticated users redirected to `/login`.
