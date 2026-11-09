@@ -63,3 +63,28 @@ inclusion: always
 - The legend uses `Layers`, `Legend`, `max-h-48 overflow-y-auto`, and the six graph state definitions documented in the Repository Intelligence design.
 - The dedicated `AiChatSidebar` is the only dashboard surface allowed to contain AI chat input. It is 380px open, has an edge-sticking tab, an in-sidebar history sheet, and conditional `SwarmTabs` for concurrent sub-agents.
 - Use `@ai-sdk/google-vertex` for the Vertex AI Archaeologist and keep `MarkdownRenderer` compatible with react-markdown v10 and React 19 hydration rules.
+
+## 3D Constellation and Architecture Visual Tokens
+
+### Sphere Nodes and Rings
+
+- Standard Three.js sphere nodes use a radius of `r = 4–5px`.
+- Community hub nodes use `r = 8px`.
+- Deprecated nodes use `r = 6px` with Hyper Crimson Coral `#FC5C65` and an animated `RingGeometry` pulsating ring.
+- AI-reviewed files use a separate crimson `#FF2A5F` animated ring. Keep node labels and selected-node focus readable against the transparent canvas.
+
+### Semantic Community Palette
+
+- API & Routes: Steel Blue `#5B8FF9`.
+- Services & AI: Soft Lavender `#B794F4`.
+- UI & Views: Leaf Green `#68D391`.
+- Entry & Config: Amber `#F6E05E`.
+- Data & Security: Cyan Teal `#4FD1C5`.
+- AST Violations: Coral Red / Crimson `#FC5C65`.
+
+### Canvas Overlay HUD Constraints
+
+- The top-left category filter container must use `max-w-[calc(100%-240px)]` so filter pills never collide with top-right graph/file switcher controls.
+- The selected-node inspector must be anchored at `absolute top-1/2 -translate-y-1/2 right-7 z-30 w-80`, leaving a dedicated margin for the AI Archaeologist sidebar collapse toggle.
+- The bottom-left accordion title is exactly `Legend`. Do not rename it to `Galaxy Legend`.
+- Preserve `#09060C` transparency, ambient crimson radial gradients, Three.js OrbitControls, and raycast hover/click behavior as the canonical map interaction language.

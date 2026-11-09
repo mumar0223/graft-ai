@@ -78,3 +78,13 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 5. WHEN a selected repository is explored THE SYSTEM SHALL show a persistent footer with repository identity, branch, language, health score, and Nightly AST Armed status without overlapping on smaller screens.
 6. WHEN the AI Archaeologist sidebar streams a response THE SYSTEM SHALL preserve accumulated text through the done event, persist conversation state, and show multi-agent tabs only when multiple sub-agents execute concurrently.
 7. WHEN Markdown content renders in the AI explorer THE SYSTEM SHALL avoid invalid paragraph/pre nesting and support react-markdown v10 code-node behavior without hydration errors.
+
+### Requirement 9
+**User Story:** As a repository maintainer, I want a real-code 3D architecture graph and safe scan status, so that the map reflects source code without stale mocks or fabricated health metrics.
+
+#### Acceptance Criteria
+1. WHEN a repository map is generated THE SYSTEM SHALL use Three.js WebGL with transparent alpha rendering, OrbitControls, 3D spherical coordinates, and raycast hover/click interactions.
+2. WHEN repository paths are scanned THE SYSTEM SHALL discard dotfiles, secrets, lockfiles, build folders, Markdown, media, and non-whitelisted extensions before creating file-tree or graph nodes.
+3. WHEN a cached graph is absent, contains fewer than 15 nodes, contains `.gitignore` or `checkout.tsx`, or has a node without `z` THE SYSTEM SHALL invalidate the cache and regenerate the graph.
+4. WHEN a repository has `lastScanAt === null` THE SYSTEM SHALL display `Unscanned`, `Pending First AST Scan`, `Scan Queued`, or `—` instead of default health, flag, fixed, or timestamp values.
+5. WHEN login or signup encounters Prisma `P1000`, `P1001`, `P1002`, `P1003`, or a database-reachability error THE SYSTEM SHALL return a human-friendly sanitized response without internal traces, paths, hostnames, or raw credentials.

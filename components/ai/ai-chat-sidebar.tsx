@@ -369,12 +369,11 @@ export function AiChatSidebar({
                       mainContent={currentAssistantText}
                       subAgentTabs={currentSubAgentTabs}
                     />
-                  ) : (
+                  ) : currentAssistantText ? (
                     <div className="text-xs text-zinc-200 leading-relaxed font-sans">
                       <MarkdownRenderer content={currentAssistantText} />
-                      <span className="inline-block h-3 w-1.5 ml-1 bg-[#FF2A5F] animate-pulse" />
                     </div>
-                  )}
+                  ) : null}
                 </div>
               )}
 

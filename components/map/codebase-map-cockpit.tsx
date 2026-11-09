@@ -14,6 +14,7 @@ import {
 import { CodebaseFileTree, type FileNodeItem } from "./codebase-file-tree";
 import { ArchitectureNodeGraph, type GraphNode, type GraphEdge } from "./architecture-node-graph";
 import { AiChatSidebar } from "../ai/ai-chat-sidebar";
+import { GraphCanvasSkeleton, FileTreeSkeleton } from "./map-skeletons";
 
 export interface RepositoryOption {
   id: string;
@@ -21,21 +22,28 @@ export interface RepositoryOption {
   fullName: string;
   defaultBranch: string;
   language?: string | null;
-  healthScore: number;
-  outdatedDepsCount?: number;
-  deprecatedApisCount?: number;
-  verifiedFixedCount?: number;
+  healthScore?: number | null;
+  outdatedDepsCount?: number | null;
+  deprecatedApisCount?: number | null;
+  verifiedFixedCount?: number | null;
   lastScanAt?: string | null;
+  architectureGraph?: { nodes: GraphNode[]; edges: GraphEdge[] } | null;
+  fileTree?: FileNodeItem[] | null;
 }
 
 interface CodebaseMapCockpitProps {
   repositories: RepositoryOption[];
   initialRepoId?: string | null;
+  initialMapData?: {
+    graph: { nodes: GraphNode[]; edges: GraphEdge[] };
+    fileTree: FileNodeItem[];
+  } | null;
 }
 
 export function CodebaseMapCockpit({
   repositories,
   initialRepoId = null,
+  initialMapData = null,
 }: CodebaseMapCockpitProps) {
   const router = useRouter();
 
@@ -51,6 +59,68 @@ export function CodebaseMapCockpit({
   const [selectedFilePath, setSelectedFilePath] = React.useState<string | null>(null);
   const [reviewedFiles, setReviewedFiles] = React.useState<string[]>([]);
   const [searchRepoQuery, setSearchRepoQuery] = React.useState("");
+
+  // Map data & Client cache
+  const cacheRef = React.useRef<
+    Map<string, { graph: { nodes: GraphNode[]; edges: GraphEdge[] }; fileTree: FileNodeItem[] }>
+  >(new Map());
+
+  // Seed cache with SSR data if available
+  if (initialRepoId && initialMapData && !cacheRef.current.has(initialRepoId)) {
+    cacheRef.current.set(initialRepoId, initialMapData);
+  }
+
+  const [graphData, setGraphData] = React.useState<{ nodes: GraphNode[]; edges: GraphEdge[] } | null>(
+    initialMapData?.graph || null
+  );
+  const [treeData, setTreeData] = React.useState<FileNodeItem[] | null>(
+    initialMapData?.fileTree || null
+  );
+  const [isLoadingMap, setIsLoadingMap] = React.useState(false);
+
+  // Fetch or load from client cache whenever activeRepoId changes
+  React.useEffect(() => {
+    if (!activeRepoId) return;
+
+    // 1. Check client cache first
+    const cached = cacheRef.current.get(activeRepoId);
+    if (cached) {
+      setGraphData(cached.graph);
+      setTreeData(cached.fileTree);
+      setIsLoadingMap(false);
+      return;
+    }
+
+    // 2. Fetch from database endpoint and cache
+    let isSubscribed = true;
+    setIsLoadingMap(true);
+
+    fetch(`/api/repositories/${activeRepoId}/map`)
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load map data");
+        return res.json();
+      })
+      .then((data) => {
+        if (isSubscribed && data.graph && data.fileTree) {
+          cacheRef.current.set(activeRepoId, {
+            graph: data.graph,
+            fileTree: data.fileTree,
+          });
+          setGraphData(data.graph);
+          setTreeData(data.fileTree);
+        }
+      })
+      .catch((err) => {
+        console.warn("[MapCockpit] Map query error:", err);
+      })
+      .finally(() => {
+        if (isSubscribed) setIsLoadingMap(false);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [activeRepoId]);
 
   // Keep state synced with URL search params without reload
   React.useEffect(() => {
@@ -101,78 +171,10 @@ export function CodebaseMapCockpit({
       (r.language && r.language.toLowerCase().includes(searchRepoQuery.toLowerCase()))
   );
 
-  // Mock sample file tree & graph for the selected repo
-  const sampleFileTree: FileNodeItem[] = React.useMemo(() => [
-    {
-      id: "f-src",
-      name: "src",
-      path: "src",
-      type: "folder",
-      children: [
-        {
-          id: "f-app",
-          name: "app",
-          path: "src/app",
-          type: "folder",
-          children: [
-            { id: "f-page", name: "page.tsx", path: "src/app/page.tsx", type: "file", language: "TypeScript" },
-            { id: "f-layout", name: "layout.tsx", path: "src/app/layout.tsx", type: "file", language: "TypeScript" },
-            {
-              id: "f-checkout",
-              name: "checkout.tsx",
-              path: "src/app/checkout.tsx",
-              type: "file",
-              language: "TypeScript",
-              hasDeprecation: true,
-              deprecatedCount: 2,
-            },
-          ],
-        },
-        {
-          id: "f-components",
-          name: "components",
-          path: "src/components",
-          type: "folder",
-          children: [
-            { id: "f-nav", name: "navbar.tsx", path: "src/components/navbar.tsx", type: "file" },
-            { id: "f-btn", name: "button.tsx", path: "src/components/button.tsx", type: "file" },
-            {
-              id: "f-modal",
-              name: "dialog-modal.tsx",
-              path: "src/components/dialog-modal.tsx",
-              type: "file",
-              hasDeprecation: true,
-              deprecatedCount: 1,
-            },
-          ],
-        },
-        {
-          id: "f-lib",
-          name: "lib",
-          path: "src/lib",
-          type: "folder",
-          children: [
-            { id: "f-auth", name: "auth.ts", path: "src/lib/auth.ts", type: "file" },
-            { id: "f-utils", name: "utils.ts", path: "src/lib/utils.ts", type: "file" },
-            {
-              id: "f-db",
-              name: "prisma.ts",
-              path: "src/lib/prisma.ts",
-              type: "file",
-              hasDeprecation: true,
-              deprecatedCount: 1,
-            },
-          ],
-        },
-      ],
-    },
-    { id: "f-pkg", name: "package.json", path: "package.json", type: "file", language: "JSON" },
-    { id: "f-tsconfig", name: "tsconfig.json", path: "tsconfig.json", type: "file", language: "JSON" },
-  ], []);
-
-  // Filtered tree
+  // Filtered file tree
   const filteredTree = React.useMemo(() => {
-    if (!fileSearch) return sampleFileTree;
+    const sourceTree = treeData || [];
+    if (!fileSearch) return sourceTree;
     const filter = (nodes: FileNodeItem[]): FileNodeItem[] => {
       return nodes
         .map((node) => {
@@ -187,32 +189,8 @@ export function CodebaseMapCockpit({
         })
         .filter(Boolean) as FileNodeItem[];
     };
-    return filter(sampleFileTree);
-  }, [sampleFileTree, fileSearch]);
-
-  // Graph nodes
-  const graphNodes: GraphNode[] = React.useMemo(() => [
-    { id: "n-root", name: "Root App", path: "src/app/layout.tsx", type: "file", category: "config", x: 400, y: 120, size: 22 },
-    { id: "n-page", name: "page.tsx", path: "src/app/page.tsx", type: "file", category: "healthy", x: 260, y: 220, size: 16 },
-    { id: "n-checkout", name: "checkout.tsx", path: "src/app/checkout.tsx", type: "file", category: "deprecated", x: 400, y: 240, size: 24, deprecatedSymbol: "router.push({ shallow: true })", line: 14 },
-    { id: "n-nav", name: "navbar.tsx", path: "src/components/navbar.tsx", type: "file", category: "healthy", x: 540, y: 220, size: 16 },
-    { id: "n-modal", name: "dialog-modal.tsx", path: "src/components/dialog-modal.tsx", type: "file", category: "deprecated", x: 320, y: 350, size: 20, deprecatedSymbol: "React.forwardRef deprecation", line: 28 },
-    { id: "n-auth", name: "auth.ts", path: "src/lib/auth.ts", type: "file", category: "utility", x: 480, y: 350, size: 18 },
-    { id: "n-db", name: "prisma.ts", path: "src/lib/prisma.ts", type: "file", category: "deprecated", x: 400, y: 460, size: 22, deprecatedSymbol: "Prisma 7 adapter upgrade", line: 8 },
-    { id: "n-utils", name: "utils.ts", path: "src/lib/utils.ts", type: "file", category: "utility", x: 620, y: 340, size: 15 },
-    { id: "n-pkg", name: "package.json", path: "package.json", type: "file", category: "config", x: 180, y: 340, size: 18 },
-  ], []);
-
-  const graphEdges: GraphEdge[] = React.useMemo(() => [
-    { source: "n-root", target: "n-page" },
-    { source: "n-root", target: "n-checkout" },
-    { source: "n-root", target: "n-nav" },
-    { source: "n-checkout", target: "n-modal" },
-    { source: "n-checkout", target: "n-auth" },
-    { source: "n-auth", target: "n-db" },
-    { source: "n-nav", target: "n-utils" },
-    { source: "n-page", target: "n-pkg" },
-  ], []);
+    return filter(sourceTree);
+  }, [treeData, fileSearch]);
 
   // -------------------------------------------------------------
   // PHASE 1: CONNECTED REPOSITORIES INTELLIGENCE GRID (No ?repo=)
@@ -301,28 +279,43 @@ export function CodebaseMapCockpit({
 
                       {/* Metrics Badges */}
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-300">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#FF2A5F]" />
-                          <span>{repo.deprecatedApisCount || 0} Flagged</span>
-                        </span>
+                        {repo.lastScanAt ? (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#FF2A5F]" />
+                              <span>{repo.deprecatedApisCount ?? 0} Flagged</span>
+                            </span>
 
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-300">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-                          <span>{repo.verifiedFixedCount || 0} Fixed</span>
-                        </span>
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                              <span>{repo.verifiedFixedCount ?? 0} Fixed</span>
+                            </span>
 
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-400">
-                          <span>{repo.outdatedDepsCount || 0} Outdated</span>
-                        </span>
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-400">
+                              <span>{repo.outdatedDepsCount ?? 0} Outdated</span>
+                            </span>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#28192D] bg-[#0E0812] text-[10.5px] font-mono text-zinc-500">
+                            <span>Pending First AST Scan</span>
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     {/* Health & Action */}
                     <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        <span>{repo.healthScore}% Health</span>
-                      </div>
+                      {repo.lastScanAt && repo.healthScore != null ? (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span>{repo.healthScore}% Health</span>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-zinc-700/40 bg-zinc-800/30 text-zinc-400 text-xs font-mono font-medium">
+                          <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
+                          <span>Unscanned</span>
+                        </div>
+                      )}
 
                       <button
                         type="button"
@@ -359,9 +352,15 @@ export function CodebaseMapCockpit({
                   </p>
                 </div>
 
-                <div className="px-3 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
-                  {previewRepo?.healthScore}%
-                </div>
+                {previewRepo?.lastScanAt && previewRepo?.healthScore != null ? (
+                  <div className="px-3 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
+                    {previewRepo.healthScore}%
+                  </div>
+                ) : (
+                  <div className="px-3 py-1 rounded-full border border-zinc-700/40 bg-zinc-800/30 text-zinc-400 text-xs font-mono font-medium">
+                    Unscanned
+                  </div>
+                )}
               </div>
 
               {/* 4 Stat Cards */}
@@ -371,7 +370,7 @@ export function CodebaseMapCockpit({
                     Flagged Deprecations
                   </span>
                   <p className="text-lg font-bold text-[#FF2A5F] font-mono">
-                    {previewRepo?.deprecatedApisCount || 0}
+                    {previewRepo?.lastScanAt ? (previewRepo.deprecatedApisCount ?? 0) : "—"}
                   </p>
                   <p className="text-[10.5px] text-zinc-400">AST syntax violations</p>
                 </div>
@@ -381,7 +380,7 @@ export function CodebaseMapCockpit({
                     Verified Fixed
                   </span>
                   <p className="text-lg font-bold text-[#10B981] font-mono">
-                    {previewRepo?.verifiedFixedCount || 0}
+                    {previewRepo?.lastScanAt ? (previewRepo.verifiedFixedCount ?? 0) : "—"}
                   </p>
                   <p className="text-[10.5px] text-zinc-400">Auto-resurrected</p>
                 </div>
@@ -391,7 +390,7 @@ export function CodebaseMapCockpit({
                     Outdated Deps
                   </span>
                   <p className="text-lg font-bold text-[#F59E0B] font-mono">
-                    {previewRepo?.outdatedDepsCount || 0}
+                    {previewRepo?.lastScanAt ? (previewRepo.outdatedDepsCount ?? 0) : "—"}
                   </p>
                   <p className="text-[10.5px] text-zinc-400">Drifted versions</p>
                 </div>
@@ -479,28 +478,41 @@ export function CodebaseMapCockpit({
 
           {/* TAB 1: ARCHITECTURE NODE GRAPH */}
           {activeTab === "graph" && (
-            <ArchitectureNodeGraph
-              nodes={graphNodes}
-              edges={graphEdges}
-              reviewedFiles={reviewedFiles}
-              onBack={handleBackToRepos}
-              onSendToMigration={(node) => {
-                router.push(`/dashboard/migrations?file=${encodeURIComponent(node.path)}`);
-              }}
-            />
+            isLoadingMap ? (
+              <GraphCanvasSkeleton />
+            ) : graphData ? (
+              <ArchitectureNodeGraph
+                nodes={graphData.nodes}
+                edges={graphData.edges}
+                reviewedFiles={reviewedFiles}
+                onBack={handleBackToRepos}
+                isSidebarOpen={isAiSidebarOpen}
+                onSendToMigration={(node) => {
+                  router.push(`/dashboard/migrations?file=${encodeURIComponent(node.path)}`);
+                }}
+              />
+            ) : (
+              <GraphCanvasSkeleton />
+            )
           )}
 
           {/* TAB 2: CODE FILES EXPLORER */}
           {activeTab === "files" && (
-            <CodebaseFileTree
-              files={filteredTree}
-              searchQuery={fileSearch}
-              onSearchChange={setFileSearch}
-              selectedFilePath={selectedFilePath}
-              onSelectFile={(node) => setSelectedFilePath(node.path)}
-              reviewedFiles={reviewedFiles}
-              onBack={handleBackToRepos}
-            />
+            isLoadingMap ? (
+              <FileTreeSkeleton />
+            ) : treeData ? (
+              <CodebaseFileTree
+                files={filteredTree}
+                searchQuery={fileSearch}
+                onSearchChange={setFileSearch}
+                selectedFilePath={selectedFilePath}
+                onSelectFile={(node) => setSelectedFilePath(node.path)}
+                reviewedFiles={reviewedFiles}
+                onBack={handleBackToRepos}
+              />
+            ) : (
+              <FileTreeSkeleton />
+            )
           )}
         </div>
 
@@ -531,14 +543,21 @@ export function CodebaseMapCockpit({
 
           {/* Right: Health Badge & Status */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[11px] font-bold">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{selectedRepo?.healthScore}% Health</span>
-            </div>
+            {selectedRepo?.lastScanAt && selectedRepo?.healthScore != null ? (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[11px] font-bold">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>{selectedRepo.healthScore}% Health</span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-zinc-700/40 bg-zinc-800/30 text-zinc-400 text-[11px] font-medium">
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
+                <span>Unscanned</span>
+              </div>
+            )}
 
             <div className="hidden md:inline-flex items-center gap-1.5 text-[10.5px] text-zinc-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-              <span>Nightly AST Armed</span>
+              <span className={`h-1.5 w-1.5 rounded-full ${selectedRepo?.lastScanAt ? "bg-[#10B981]" : "bg-zinc-500"}`} />
+              <span>{selectedRepo?.lastScanAt ? "Nightly AST Armed" : "Scan Queued"}</span>
             </div>
           </div>
         </div>

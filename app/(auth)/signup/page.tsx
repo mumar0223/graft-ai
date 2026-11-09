@@ -28,7 +28,18 @@ export default function SignupPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Failed to create account.");
+        const rawError = data.error || "Failed to create account.";
+        if (
+          rawError.includes("TURBOPACK") ||
+          rawError.includes("prisma") ||
+          rawError.includes("invocation") ||
+          rawError.includes("database server") ||
+          rawError.includes("Can't reach")
+        ) {
+          setError("Database server is currently unreachable. Please check your connection and try again.");
+        } else {
+          setError(rawError);
+        }
         setLoading(false);
         return;
       }

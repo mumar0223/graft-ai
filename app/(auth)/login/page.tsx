@@ -27,7 +27,18 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Failed to sign in.");
+        const rawError = data.error || "Failed to sign in.";
+        if (
+          rawError.includes("TURBOPACK") ||
+          rawError.includes("prisma") ||
+          rawError.includes("invocation") ||
+          rawError.includes("database server") ||
+          rawError.includes("Can't reach")
+        ) {
+          setError("Database server is currently unreachable. Please check your connection and try again.");
+        } else {
+          setError(rawError);
+        }
         setLoading(false);
         return;
       }

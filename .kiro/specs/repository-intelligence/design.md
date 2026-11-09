@@ -169,7 +169,7 @@ The protected map feature is mounted at `/dashboard/map` inside the persistent d
 
 - `CodebaseMapPage` verifies the session, resolves `repo` from Next.js search params, queries the selected user's repository metadata, and passes the initial repository state to `CodebaseMapCockpit`.
 - `CodebaseMapCockpit` owns the two-phase experience. Without `?repo=`, it renders the connected-repository intelligence grid with a two-column search/list and inspection card. With `?repo=<id>`, it renders the full-height direct-background map canvas, graph/file tabs, repository footer, and `AiChatSidebar`.
-- `ArchitectureNodeGraph` renders the interactive SVG dependency graph, draggable/pannable dotted canvas, zoom controls, node filters, selected-node inspector, AI review rings, and the floating Legend accordion.
+- `ArchitectureNodeGraph` renders the interactive Three.js WebGL 3D dependency graph, OrbitControls, raycast hover/click interaction, dotted transparent canvas, zoom, node filters, selected-node inspector, AI review rings, and the floating Legend accordion.
 - `CodebaseFileTree` renders the recursive code-file tree, full-width search, folder expansion, deprecated-file markers, AI Inspecting badges, and migration handoff.
 - `AiChatSidebar` renders the Vertex AI Archaeologist conversation UI, streaming assistant responses, tool activity, conversation history, new-chat controls, and conditional `SwarmTabs`.
 - `MarkdownRenderer` renders React Markdown v10 output with safe code detection, Mermaid, KaTeX, tables, and hydration-safe paragraph/code structure.
@@ -185,9 +185,13 @@ The map uses query parameters without page reloads:
 
 ### Architecture Graph and Canvas
 
-The graph canvas uses a Deep Obsidian `#09060C` direct background with a 28px radial dotted grid. Its top-left floating control group contains an icon-only ArrowLeft back button, `Repository Architecture`, and the `All Nodes`, `Deprecated Only`, `Controllers & Routes`, and `Root Configs` filter pills. The graph supports zoom from 0.5 to 2.5, pan, selected-node inspection, dependency edge highlighting, and AI review rings.
+The graph canvas is a transparent Three.js WebGL scene over the Deep Obsidian `#09060C` base and ambient crimson radial gradients. `WebGLRenderer` uses `alpha: true` and `setClearColor(0x000000, 0)`. `OrbitControls` provides damped orbit, pan, and zoom interaction. `Raycaster` powers real-time node hover tooltips and click-to-focus camera targeting.
 
-The bottom-left Legend accordion uses a Layers icon and `Legend` title. Expanded content is limited to `max-h-48 overflow-y-auto` and defines Healthy Module `#10B981`, Utility/Helper `#38BDF8`, Root Config `#F59E0B`, Deprecated API `#FF2A5F`, AI Inspecting, and Dependency Call Edges.
+`SphereGeometry` nodes use 3D `(x, y, z)` coordinates generated from spherical domain shells. Core community hubs sit near `r ≈ 100`; outer modules occupy `r ≈ 170–290`. Standard nodes use `r = 4–5px`, hubs `r = 8px`, and deprecated nodes `r = 6px` with animated `RingGeometry` halos. Edges are `LineSegments` with semantic community colors and adjacency spotlighting.
+
+The scanner supplies only whitelisted real source paths and no synthetic symbol nodes. The semantic palette is API & Routes `#5B8FF9`, Services & AI `#B794F4`, UI & Views `#68D391`, Entry & Config `#F6E05E`, Data & Security `#4FD1C5`, and AST Violations `#FC5C65`.
+
+The top-left HUD enforces `max-w-[calc(100%-240px)]` for category filters. The selected-node inspector uses `absolute top-1/2 -translate-y-1/2 right-7 z-30 w-80`, leaving space for the AI sidebar toggle. The bottom-left accordion is titled `Legend` and defines the graph state colors and inspection edge styles.
 
 ### Code Files View
 
@@ -206,3 +210,46 @@ The sidebar exposes Conversation History and New Conversation controls without d
 ### Markdown and Hydration Safety
 
 `MarkdownRenderer` is compatible with react-markdown v10 by detecting inline code with `!match && !rawCode.includes("\\n")`, unwrapping outer `pre` nodes, and rendering paragraph nodes as `<div className="my-1.5 leading-relaxed">`. This avoids invalid `<pre>` inside `<p>` nesting and prevents React 19/Next.js 16 hydration warnings.
+
+## 3D Map, Scanner, Cache, and Auth Safety Contracts
+
+### Source Whitelist
+
+`repo-tree-scanner.ts` filters GitHub tree blobs before building the file tree or graph. Dotfiles and dot-directories, lockfiles, build/dependency/cache folders, Markdown, licenses, media, fonts, and source maps are rejected. Only TypeScript, JavaScript, Python, Prisma, and `package.json` source/config paths are eligible. Finding paths must pass the same validation before injection so a database finding cannot reintroduce a forbidden path.
+
+### Cache Invalidation and Unscanned State
+
+Both the map API and server map page apply `isOldMock`: absent or malformed node arrays, fewer than 15 nodes, `.gitignore`, `checkout.tsx`, or missing `z` invalidates persisted graph data. The API regenerates and persists a fresh graph; the page withholds invalid SSR cache data. A repository with `lastScanAt === null` receives no fabricated health or scan counts. The cockpit uses `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders.
+
+### Auth Sanitization
+
+Login and signup classify Prisma `P1000`, `P1001`, `P1002`, `P1003`, and database reachability/network errors into a sanitized 503 response. Auth pages translate those responses into human-friendly connectivity messaging. No Turbopack traces, filesystem paths, database hostnames, credentials, or raw Prisma diagnostics may cross the API boundary.
+
+## 3D Architecture Sequence
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Map as /dashboard/map
+    participant API as /api/repositories/:id/map
+    participant Scanner as repo-tree-scanner
+    participant Graph as Three.js ArchitectureNodeGraph
+    participant AI as Vertex AI Archaeologist
+    participant Prisma
+
+    User->>Map: Select repository
+    Map->>Prisma: Load user-owned graph and lastScanAt
+    alt Valid 3D graph cache
+        Prisma-->>Map: Graph with >=15 nodes and x/y/z coordinates
+    else Old or missing graph
+        Map->>API: Request authenticated map regeneration
+        API->>Scanner: Fetch and whitelist real source paths
+        Scanner-->>API: File tree, 3D nodes, and edges
+        API->>Prisma: Persist graph, tree, health, and lastScanAt
+        API-->>Map: Fresh graph data
+    end
+    Map->>Graph: Render transparent WebGL scene
+    Graph-->>User: Orbit, hover, raycast focus, filters, and legend
+    User->>AI: Ask repository question
+    AI-->>Graph: Reviewed file paths and sub-agent state
+```

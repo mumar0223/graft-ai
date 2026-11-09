@@ -4,6 +4,7 @@ import { runAstDeprecationSubAgent } from "./subagents/ast-deprecation";
 import { runDependencyTracerSubAgent } from "./subagents/dependency-tracer";
 import { runMigrationSynthesizerSubAgent } from "./subagents/migration-synthesizer";
 import { runCustomArchaeologistSubAgent } from "./subagents/custom-subagent";
+import { universalSearch } from "./tools/universal-search";
 import type { ToolCallItem, SubAgentResultTab } from "./types";
 
 export interface OrchestratorContext {
@@ -58,20 +59,20 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
     }),
 
     run_dependency_tracer_subagent: tool({
-      description: "Dispatches the Specialized Dependency Tracer & Blast Radius Sub-Agent to trace import/export dependency chains, circular calls, and breaking blast radius.",
+      description: "Dispatches the Dependency Graph Tracer Sub-Agent to map caller/callee chains, identify circular dependencies, and calculate upgrade blast radius.",
       inputSchema: z.object({
-        entryFile: z.string().optional().describe("Target file path or module name to trace"),
-        depth: z.number().optional().default(3).describe("Search depth in dependency tree"),
+        entryFile: z.string().describe("Root or entry point file to trace"),
+        depth: z.number().optional().describe("Maximum traversal depth (default 3)"),
       }),
-      execute: async ({ entryFile, depth }) => {
+      execute: async ({ entryFile, depth = 3 }) => {
         const toolId = `tool-dep-${Date.now()}`;
         ctx.onToolDelta?.({
           toolCall: {
             id: toolId,
-            toolName: "Dependency Blast Tracer",
+            toolName: "Dependency Tracer",
             status: "calling",
             icon: "network",
-            summary: `Tracing dependency graph and blast radius for ${entryFile || "core modules"}...`,
+            summary: `Tracing call graphs and dependencies for ${entryFile}...`,
           },
         });
 
@@ -84,10 +85,10 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
         ctx.onToolDelta?.({
           toolCall: {
             id: toolId,
-            toolName: "Dependency Blast Tracer",
+            toolName: "Dependency Tracer",
             status: "completed",
             icon: "network",
-            summary: `Dependency blast radius traced for ${entryFile || "core modules"}.`,
+            summary: `Dependency blast radius evaluated. Traced dependencies for ${entryFile}.`,
             result: tab,
           },
           subAgentTab: tab,
@@ -96,16 +97,15 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
         return {
           status: "success",
           summary: tab.summary,
-          graphNodeCount: 14,
         };
       },
     }),
 
     run_migration_synthesizer_subagent: tool({
-      description: "Dispatches the Specialized Migration Synthesizer Sub-Agent to generate unified pull request diffs, code replacement recipes, and package upgrades.",
+      description: "Dispatches the Migration Synthesizer Sub-Agent to generate complete modern code refactors, pull request patches, and step-by-step upgrade recipes.",
       inputSchema: z.object({
-        targetFramework: z.string().optional().describe("Framework upgrade target, e.g. Next.js 16 App Router"),
-        filesToMigrate: z.array(z.string()).optional().describe("Specific files to generate modernization diffs for"),
+        targetFramework: z.string().describe("Target modern framework version (e.g. Next.js 16, React 19, Prisma 7)"),
+        filesToMigrate: z.array(z.string()).describe("List of files requiring patch synthesis"),
       }),
       execute: async ({ targetFramework, filesToMigrate }) => {
         const toolId = `tool-mig-${Date.now()}`;
@@ -115,7 +115,7 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
             toolName: "Migration Synthesizer",
             status: "calling",
             icon: "git-pull-request",
-            summary: `Synthesizing modernization pull request diffs for ${targetFramework || "target framework"}...`,
+            summary: `Synthesizing upgrade diffs for ${targetFramework}...`,
           },
         });
 
@@ -140,6 +140,43 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
         return {
           status: "success",
           summary: tab.summary,
+        };
+      },
+    }),
+
+    universal_codebase_web_search: tool({
+      description: "Universal search tool that queries Exa API and SerpApi for real-time web documentation, official migration guides, breaking changes, and code snippets.",
+      inputSchema: z.object({
+        query: z.string().describe("Search query (e.g. 'Next.js 16 shallow routing replacement', 'React 19 forwardRef')"),
+      }),
+      execute: async ({ query }) => {
+        const toolId = `tool-search-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Universal Web Search",
+            status: "calling",
+            icon: "compass",
+            summary: `Searching web documentation for "${query}"...`,
+          },
+        });
+
+        const results = await universalSearch(query, 5);
+
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Universal Web Search",
+            status: "completed",
+            icon: "compass",
+            summary: `Retrieved ${results.length} documentation references for "${query}".`,
+          },
+        });
+
+        return {
+          status: "success",
+          query,
+          results,
         };
       },
     }),

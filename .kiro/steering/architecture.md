@@ -88,3 +88,14 @@ inclusion: always
 - Keep `CodebaseMapCockpit`, `ArchitectureNodeGraph`, `CodebaseFileTree`, `AiChatSidebar`, and `MarkdownRenderer` as separate component boundaries.
 - Ground the Archaeologist only through `@ai-sdk/google-vertex` with Gemini 3.8 Flash. Keep AI conversations, messages, tools, and repository access behind verified user ownership.
 - Preserve the direct `#09060C` canvas, floating graph/file controls, bottom-left legend accordion, responsive repository footer, and hydration-safe Markdown rendering.
+
+## 3D Codebase Architecture Engine
+
+- Use Three.js WebGL with `OrbitControls` inside `components/map/architecture-node-graph.tsx`. The renderer must use `alpha: true` and `renderer.setClearColor(0x000000, 0)` so the graph remains transparent over the Deep Obsidian base and ambient crimson gradients.
+- Enforce strict source-code whitelisting in `lib/github/repo-tree-scanner.ts`. Discard dotfiles such as `.gitignore`, `.env`, `.eslintrc`, and `.git`; lockfiles such as `package-lock.json`; build/noise folders such as `node_modules`, `.next`, `dist`, `build`, and coverage; Markdown; media; fonts; and source maps. Graph inputs must be real `.ts`, `.tsx`, `.js`, `.py`, `.prisma`, or `package.json` source/config files only.
+- Never create synthetic or virtual symbol nodes. Every graph node must map to a whitelisted repository path and carry a 3D coordinate.
+- Generate spherical coordinates `(x, y, z)` with core community hubs near `r ≈ 100` and outer modules in domain shells around `r ≈ 170–290` to reduce two-dimensional edge crossing.
+- Treat `z` as required graph data. The renderer may normalize legacy records only while invalidating them; it must not silently accept missing coordinates as a valid cached graph.
+- Use the cache invalidation contract in `/api/repositories/[id]/map/route.ts` and `app/(app)/dashboard/map/page.tsx`. `isOldMock` must invalidate absent/short graphs, graphs containing `.gitignore` or `checkout.tsx`, and graphs with any node missing `z`.
+- If `lastScanAt === null`, never show a fake health score, flag count, fixed count, or scan timestamp. Use `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders until an AST sweep persists a scan.
+- Auth boundaries in `app/api/auth/login/route.ts`, `app/api/auth/signup/route.ts`, and auth pages must sanitize Prisma `P1000`, `P1001`, `P1002`, `P1003`, and database-reachability errors. Suppress Turbopack traces, filesystem paths, database hostnames, raw Prisma messages, and credentials from logs and client responses.

@@ -55,12 +55,38 @@ export async function POST(req: Request) {
     });
   } catch (error: any) {
     console.error("Login error:", error);
-    if (error?.code === "P1000") {
+    const msg = String(error?.message || "");
+    const code = error?.code;
+
+    if (
+      code === "P1000" ||
+      code === "P1001" ||
+      code === "P1002" ||
+      code === "P1003" ||
+      code === "P1008" ||
+      code === "P1017" ||
+      msg.includes("Can't reach database") ||
+      msg.includes("database server") ||
+      msg.includes("invocation") ||
+      msg.includes("TURBOPACK") ||
+      msg.includes("prisma") ||
+      msg.includes("ETIMEDOUT") ||
+      msg.includes("ECONNREFUSED") ||
+      msg.includes("ENOTFOUND")
+    ) {
       return NextResponse.json(
-        { error: "Database authentication failed. Please check DATABASE_URL credentials in .env." },
+        { error: "Unable to connect to the database server. Please check your network connection or Neon database status and try again." },
+        { status: 503 }
+      );
+    }
+
+    if (msg.includes(":\\") || msg.includes(":/") || msg.includes(".next") || msg.includes("node_modules")) {
+      return NextResponse.json(
+        { error: "An unexpected server error occurred during login. Please try again." },
         { status: 500 }
       );
     }
+
     return NextResponse.json(
       { error: error?.message || "Internal server error during login." },
       { status: 500 }

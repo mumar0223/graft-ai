@@ -16,7 +16,7 @@ export default async function CodebaseMapPage({
 
   const { repo } = await searchParams;
 
-  // Fetch real repositories owned by this user with findings summary
+  // Fetch real repositories owned by this user with findings summary and saved graph data
   const repositories = await prisma.repository.findMany({
     where: { userId: session.user.id },
     select: {
@@ -28,6 +28,8 @@ export default async function CodebaseMapPage({
       healthScore: true,
       outdatedDepsCount: true,
       deprecatedApisCount: true,
+      architectureGraph: true,
+      fileTree: true,
       lastScanAt: true,
       findings: {
         select: {
@@ -47,48 +49,44 @@ export default async function CodebaseMapPage({
           fullName: r.fullName,
           defaultBranch: r.defaultBranch || "main",
           language: r.language || "TypeScript",
-          healthScore: r.healthScore,
-          outdatedDepsCount: r.outdatedDepsCount || 1,
-          deprecatedApisCount:
-            r.deprecatedApisCount ||
-            r.findings.filter((f) => f.status === "PENDING").length ||
-            3,
-          verifiedFixedCount:
-            r.findings.filter((f) => f.status === "PATCHED" || f.status === "PR_OPENED").length ||
-            2,
+          healthScore: r.lastScanAt ? r.healthScore : null,
+          outdatedDepsCount: r.lastScanAt ? (r.outdatedDepsCount || 0) : 0,
+          deprecatedApisCount: r.lastScanAt
+            ? (r.deprecatedApisCount || r.findings.filter((f) => f.status === "PENDING").length)
+            : 0,
+          verifiedFixedCount: r.lastScanAt
+            ? r.findings.filter((f) => f.status === "PATCHED" || f.status === "PR_OPENED").length
+            : 0,
           lastScanAt: r.lastScanAt ? r.lastScanAt.toISOString() : null,
+          architectureGraph: (r.architectureGraph as any) || null,
+          fileTree: (r.fileTree as any) || null,
         }))
-      : [
-          {
-            id: "sample-core",
-            name: "legacy-platform",
-            fullName: "graft-org/legacy-platform",
-            defaultBranch: "main",
-            language: "TypeScript",
-            healthScore: 92,
-            outdatedDepsCount: 2,
-            deprecatedApisCount: 4,
-            verifiedFixedCount: 5,
-            lastScanAt: new Date().toISOString(),
-          },
-          {
-            id: "sample-slack",
-            name: "slack-engineer-ai",
-            fullName: "graft-org/slack-engineer-ai",
-            defaultBranch: "main",
-            language: "TypeScript",
-            healthScore: 95,
-            outdatedDepsCount: 1,
-            deprecatedApisCount: 2,
-            verifiedFixedCount: 7,
-            lastScanAt: new Date().toISOString(),
-          },
-        ];
+      : [];
+
+  const selectedRepo = repo
+    ? formattedRepos.find((r) => r.id === repo)
+    : null;
+
+  const savedNodes = (selectedRepo?.architectureGraph as any)?.nodes;
+  const isOldMock =
+    !savedNodes ||
+    !Array.isArray(savedNodes) ||
+    savedNodes.length < 15 ||
+    savedNodes.some((n: any) => n.name === ".gitignore" || n.name === "checkout.tsx" || n.z === undefined);
+
+  const initialMapData =
+    selectedRepo?.architectureGraph && selectedRepo?.fileTree && !isOldMock
+      ? {
+          graph: selectedRepo.architectureGraph,
+          fileTree: selectedRepo.fileTree,
+        }
+      : null;
 
   return (
     <CodebaseMapCockpit
       repositories={formattedRepos}
       initialRepoId={repo || null}
+      initialMapData={initialMapData}
     />
   );
 }

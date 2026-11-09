@@ -1,5 +1,6 @@
 import { inngest } from "@/lib/inngest/client";
 import { prisma } from "@/lib/prisma";
+import { runCodebaseDoctor } from "@/lib/ai/codebase-doctor";
 
 /**
  * 1. Repository Ingestion Workflow
@@ -158,10 +159,30 @@ export const scanAstDeprecations = inngest.createFunction(
           });
         }
 
-        // Update repository statistics
+        // Run AI Codebase Doctor to generate health score & architecture graph
+        const doctorResult = await runCodebaseDoctor({
+          repositoryId: repo.id,
+          repoName: repo.name,
+          fullName: repo.fullName,
+          language: repo.language || "TypeScript",
+          defaultBranch: repo.defaultBranch,
+          knownDeprecations: results.items.map((i) => ({
+            filePath: i.filePath,
+            symbolName: i.symbolName,
+            line: i.lineNumber,
+          })),
+        });
+
+        // Update repository statistics and real graph snapshots
         await prisma.repository.update({
           where: { id: repo.id },
           data: {
+            healthScore: doctorResult.healthScore,
+            architectureGraph: {
+              nodes: doctorResult.nodes,
+              edges: doctorResult.edges,
+            } as any,
+            fileTree: doctorResult.fileTree as any,
             deprecatedApisCount: results.deprecationsFound,
             lastScanAt: new Date(),
           },

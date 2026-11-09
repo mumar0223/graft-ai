@@ -59,3 +59,11 @@
   - [x] 12.5 Implement the persistent repository footer with repository identity, branch, language, health badge, Nightly AST Armed status, `min-h-11 max-h-24 overflow-y-auto`, and flex wrapping.
   - [x] 12.6 Implement the multi-agent Vertex AI Archaeologist sidebar with `@ai-sdk/google-vertex` and Gemini 3.8 Flash, conversation history, new conversation, sticking edge tabs, sidebar-confined history sheet, accumulated streaming text, and conditional SwarmTabs.
   - [x] 12.7 Harden React 19 and Next.js 16 Markdown/HTML hydration with react-markdown v10-safe code detection, unwrapped pre nodes, and div paragraph blocks.
+
+- [x] 13. Harden the 3D Codebase Architecture Map, AST scanner, cache invalidation, unscanned metrics, and auth error shield.
+  - [x] 13.1 Implement hardware-accelerated 3D WebGL architecture visualization using Three.js and OrbitControls.
+  - [x] 13.2 Implement real-time 3D raycasting hover tooltips and camera click-to-focus.
+  - [x] 13.3 Implement strict real-code path filtering that eliminates `.gitignore`, lockfiles, build output, media, and synthetic symbol spam.
+  - [x] 13.4 Implement automated PostgreSQL cache invalidation for outdated/mock graph schemas, including missing `z` coordinates.
+  - [x] 13.5 Implement zero-hardcoded metrics for newly imported repositories with `Unscanned` and em-dash states.
+  - [x] 13.6 Implement dual-layer auth error sanitization shielding internal stack traces, paths, hostnames, and raw database diagnostics.
