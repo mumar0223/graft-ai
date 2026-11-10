@@ -32,29 +32,49 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
           },
         });
 
-        const tab = await runAstDeprecationSubAgent({
-          repoName: ctx.repoName,
-          targetFiles,
-          focusPackage,
-        });
+        try {
+          const tab = await runAstDeprecationSubAgent({
+            repoName: ctx.repoName,
+            targetFiles,
+            focusPackage,
+          });
 
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: "AST Deprecation Auditor",
-            status: "completed",
-            icon: "file-code",
-            summary: `AST Deprecation audit complete. Verified syntax tree across ${targetFiles?.length || "core"} files.`,
-            result: tab,
-          },
-          subAgentTab: tab,
-        });
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "AST Deprecation Auditor",
+              status: "completed",
+              icon: "file-code",
+              summary: `AST Deprecation audit complete. Verified syntax tree across ${targetFiles?.length || "core"} files.`,
+              result: tab,
+            },
+            subAgentTab: tab,
+          });
 
-        return {
-          status: "success",
-          summary: tab.summary,
-          findingsTitle: tab.title,
-        };
+          return {
+            status: "success",
+            summary: tab.summary,
+            findingsTitle: tab.title,
+          };
+        } catch (err: any) {
+          const errMsg = err?.message || "AST syntax audit execution failed";
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "AST Deprecation Auditor",
+              status: "error",
+              icon: "file-code",
+              summary: `Failed: ${errMsg}`,
+            },
+          });
+
+          return {
+            status: "error",
+            tool: "AST Deprecation Auditor",
+            error: errMsg,
+            canRetry: true,
+          };
+        }
       },
     }),
 
@@ -76,28 +96,48 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
           },
         });
 
-        const tab = await runDependencyTracerSubAgent({
-          repoName: ctx.repoName,
-          entryFile,
-          depth,
-        });
+        try {
+          const tab = await runDependencyTracerSubAgent({
+            repoName: ctx.repoName,
+            entryFile,
+            depth,
+          });
 
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: "Dependency Tracer",
-            status: "completed",
-            icon: "network",
-            summary: `Dependency blast radius evaluated. Traced dependencies for ${entryFile}.`,
-            result: tab,
-          },
-          subAgentTab: tab,
-        });
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Dependency Tracer",
+              status: "completed",
+              icon: "network",
+              summary: `Dependency blast radius evaluated. Traced dependencies for ${entryFile}.`,
+              result: tab,
+            },
+            subAgentTab: tab,
+          });
 
-        return {
-          status: "success",
-          summary: tab.summary,
-        };
+          return {
+            status: "success",
+            summary: tab.summary,
+          };
+        } catch (err: any) {
+          const errMsg = err?.message || "Dependency blast radius analysis failed";
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Dependency Tracer",
+              status: "error",
+              icon: "network",
+              summary: `Failed: ${errMsg}`,
+            },
+          });
+
+          return {
+            status: "error",
+            tool: "Dependency Tracer",
+            error: errMsg,
+            canRetry: true,
+          };
+        }
       },
     }),
 
@@ -119,28 +159,48 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
           },
         });
 
-        const tab = await runMigrationSynthesizerSubAgent({
-          repoName: ctx.repoName,
-          targetFramework,
-          filesToMigrate,
-        });
+        try {
+          const tab = await runMigrationSynthesizerSubAgent({
+            repoName: ctx.repoName,
+            targetFramework,
+            filesToMigrate,
+          });
 
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: "Migration Synthesizer",
-            status: "completed",
-            icon: "git-pull-request",
-            summary: `Modernization PR blueprint synthesized with verified diffs.`,
-            result: tab,
-          },
-          subAgentTab: tab,
-        });
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Migration Synthesizer",
+              status: "completed",
+              icon: "git-pull-request",
+              summary: `Modernization PR blueprint synthesized with verified diffs.`,
+              result: tab,
+            },
+            subAgentTab: tab,
+          });
 
-        return {
-          status: "success",
-          summary: tab.summary,
-        };
+          return {
+            status: "success",
+            summary: tab.summary,
+          };
+        } catch (err: any) {
+          const errMsg = err?.message || "Migration PR synthesis failed";
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Migration Synthesizer",
+              status: "error",
+              icon: "git-pull-request",
+              summary: `Failed: ${errMsg}`,
+            },
+          });
+
+          return {
+            status: "error",
+            tool: "Migration Synthesizer",
+            error: errMsg,
+            canRetry: true,
+          };
+        }
       },
     }),
 
@@ -161,23 +221,61 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
           },
         });
 
-        const results = await universalSearch(query, 5);
+        try {
+          const searchRes = await universalSearch(query, 5);
+          if (!searchRes.success) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Universal Web Search",
+                status: "error",
+                icon: "compass",
+                summary: `Search failed: ${searchRes.error}`,
+              },
+            });
 
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: "Universal Web Search",
-            status: "completed",
-            icon: "compass",
-            summary: `Retrieved ${results.length} documentation references for "${query}".`,
-          },
-        });
+            return {
+              status: "error",
+              tool: "Universal Web Search",
+              error: searchRes.error,
+              canRetry: true,
+            };
+          }
 
-        return {
-          status: "success",
-          query,
-          results,
-        };
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Universal Web Search",
+              status: "completed",
+              icon: "compass",
+              summary: `Retrieved ${searchRes.results.length} documentation references for "${query}".`,
+            },
+          });
+
+          return {
+            status: "success",
+            query,
+            results: searchRes.results,
+          };
+        } catch (err: any) {
+          const errMsg = err?.message || "Universal search request failed";
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Universal Web Search",
+              status: "error",
+              icon: "compass",
+              summary: `Search failed: ${errMsg}`,
+            },
+          });
+
+          return {
+            status: "error",
+            tool: "Universal Web Search",
+            error: errMsg,
+            canRetry: true,
+          };
+        }
       },
     }),
 
@@ -199,28 +297,48 @@ export function getOrchestratorTools(ctx: OrchestratorContext) {
           },
         });
 
-        const tab = await runCustomArchaeologistSubAgent({
-          repoName: ctx.repoName,
-          topic,
-          query,
-        });
+        try {
+          const tab = await runCustomArchaeologistSubAgent({
+            repoName: ctx.repoName,
+            topic,
+            query,
+          });
 
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: topic.slice(0, 20),
-            status: "completed",
-            icon: "compass",
-            summary: `Investigation complete for ${topic}.`,
-            result: tab,
-          },
-          subAgentTab: tab,
-        });
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: topic.slice(0, 20),
+              status: "completed",
+              icon: "compass",
+              summary: `Investigation complete for ${topic}.`,
+              result: tab,
+            },
+            subAgentTab: tab,
+          });
 
-        return {
-          status: "success",
-          summary: tab.summary,
-        };
+          return {
+            status: "success",
+            summary: tab.summary,
+          };
+        } catch (err: any) {
+          const errMsg = err?.message || `Investigation failed for ${topic}`;
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: topic.slice(0, 20),
+              status: "error",
+              icon: "compass",
+              summary: `Failed: ${errMsg}`,
+            },
+          });
+
+          return {
+            status: "error",
+            tool: topic.slice(0, 20),
+            error: errMsg,
+            canRetry: true,
+          };
+        }
       },
     }),
   };

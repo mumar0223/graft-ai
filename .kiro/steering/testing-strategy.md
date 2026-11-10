@@ -56,3 +56,10 @@ inclusion: always
 - Test settings defaults, boolean validation, 600ms debounced persistence, Reset Defaults, and the three sandbox controls.
 - Test command search with Cmd/Ctrl+K, click open, Escape, debounce, repository/finding/navigation results, user isolation, and route selection.
 - Test dark-only theme invariants, global six-pixel scrollbars, 32px `pb-8` dashboard spacing, and absence of `next-themes` imports/providers.
+
+## Agent Studio Validation
+
+- Test direct `/dashboard/agent-studio?chatId=<id>` hydration without a welcome-screen flash and verify conversation/message ownership.
+- Test Agent Studio SSE event ordering, `stopWhen: isStepCount(5)`, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
+- Test parallel sub-agent execution, 60ms `makeTabStreamer` throttling, live SwarmTabs, Executive Briefing placement, and ThinkingAccordion null behavior when no tools are called.
+- Test StudioInput typing during streams, send-button disable state, Shift+Enter, scroll lock, scroll-to-bottom pill, retry-in-place error cards, history rail actions, and in-chat repository selection.

@@ -59,7 +59,7 @@ inclusion: always
 
 ## Dashboard Operations Architecture
 
-- Treat `components/dashboard/` as the telemetry and operations layer. The dashboard must not contain AI chat interfaces, prompt inputs, model badges, agent suggestion pills, or a right sidebar.
+- `components/dashboard/` is the telemetry and operations layer. Dashboard home, connect, import, automation, and migration operations views must not contain AI chat interfaces, prompt inputs, model badges, or agent suggestion pills. The dedicated `/dashboard/agent-studio` surface is the explicit conversational exception.
 - Keep `app/(app)/dashboard/layout.tsx` responsible for the verified session guard, `/login` redirect, fixed sidebar placement, and the two-panel full-height shell.
 - Keep `app/(app)/dashboard/page.tsx` responsible for the verified session guard and user-scoped repository query before rendering `DashboardCockpit`.
 - Keep the main panel full-width after the fixed 250px sidebar. The dashboard navbar is 64px high and the cockpit owns the vertical analytics scroll area.
@@ -153,3 +153,15 @@ inclusion: always
 - Never pass `githubAccessToken` or other server-only session fields through profile client props, search results, or browser-visible JSON.
 
 - The canonical User profile contract includes an optional `role: String?` developer role and `settings: Json?` preferences. Persist role through Prisma rather than overloading `bio`; if a deployment has only the legacy `bio` field, keep role migration work explicit instead of silently treating biography text as a role.
+
+## Agent Studio and Autonomous Swarm Architecture
+
+- Keep `/dashboard/agent-studio` inside the protected dashboard route group under the persistent 250px `DashboardSidebar` and 64px `DashboardNavbar` shell. Enforce `getVerifiedSession()` on the page and every `/api/ai/studio/*` route.
+- Accept `?chatId=<id>` in the server page and pass it as `initialChatId` so direct session links hydrate messages server-side without flashing the welcome hero.
+- Persist Agent Studio sessions with `AgentStudioConversation` (`id`, `userId`, `title`, `pinned`, `createdAt`, `updatedAt`, `messages`) and `AgentStudioMessage` (`id`, `conversationId`, `role`, `content`, `thinking`, `toolCalls`, `subAgentData`, `interactiveUi`, `createdAt`).
+- Use `/api/ai/studio/stream` as the Vertex AI SSE boundary with AI SDK `streamText`, `stopWhen: isStepCount(5)`, `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events.
+- Validate supplied `conversationId` and `assistantMessageId` against the verified user's conversation ownership before updating or continuing an existing assistant message. Tool confirmations must update the same assistant row and never create duplicate user or assistant bubbles.
+- When a request has multiple facets, the Lead Architect dispatches `run_ast_deprecation_subagent`, `run_dependency_tracer_subagent`, `run_migration_synthesizer_subagent`, and `run_custom_subagent` concurrently through the operational tool suite.
+- All sub-agents use Vertex `streamText` with `onChunk`. `makeTabStreamer` throttles tab deltas to 60ms, emits live `SwarmTabs`, and finalizes each tab independently. The Lead Architect executive briefing is 2–4 sentences below the tabs.
+- `ThinkingAccordion` renders only tool action logs and returns `null` when no tools were called. It must never render raw reasoning paragraphs.
+- Keep Agent Studio chat and history state user-scoped, sanitize stream errors, and close/clean up stream resources on client abort.

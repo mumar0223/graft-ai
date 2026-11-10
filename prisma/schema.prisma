@@ -24,6 +24,7 @@ model User {
   scanJobs       ScanJob[]
   findings       DeprecationFinding[]
   conversations  Conversation[]
+  agentStudioConversations AgentStudioConversation[]
   notifications  Notification[]
 
   @@map("user")
@@ -178,3 +179,37 @@ model Notification {
   @@index([read])
   @@map("notification")
 }
+
+model AgentStudioConversation {
+  id           String               @id @default(cuid())
+  userId       String
+  title        String               @default("New Agent Studio Session")
+  pinned       Boolean              @default(false)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     AgentStudioMessage[]
+
+  @@index([userId])
+  @@index([updatedAt])
+  @@map("agent_studio_conversation")
+}
+
+model AgentStudioMessage {
+  id             String                  @id @default(cuid())
+  conversationId String
+  role           String                  // "user" | "assistant" | "system"
+  content        String                  @db.Text
+  thinking       String?                 @db.Text
+  toolCalls      String?                 @db.Text  // JSON serialized tool calls
+  subAgentData   String?                 @db.Text  // JSON serialized multi-agent tabs
+  interactiveUi  String?                 @db.Text  // JSON serialized interactive inline UI component state
+  createdAt      DateTime                @default(now())
+
+  conversation   AgentStudioConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("agent_studio_message")
+}
+

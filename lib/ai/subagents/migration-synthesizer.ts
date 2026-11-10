@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { streamText } from "ai";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
 
@@ -6,6 +6,7 @@ export interface MigrationSynthParams {
   repoName: string;
   targetFramework?: string;
   filesToMigrate?: string[];
+  onChunk?: (delta: string) => void;
 }
 
 export async function runMigrationSynthesizerSubAgent(params: MigrationSynthParams): Promise<SubAgentResultTab> {
@@ -21,32 +22,25 @@ TASK:
 2. Provide unified Git diff blocks \`\`\`diff ready for automated PR creation.
 3. Include package.json dependency bumps and migration verification steps.`;
 
-  try {
-    const { text } = await generateText({
-      model,
-      prompt,
-      temperature: 0.2,
-    });
+  const result = streamText({
+    model,
+    prompt,
+    temperature: 0.2,
+  });
 
-    return {
-      id: "tab-migration-synth",
-      title: "Migration Studio PR",
-      type: "migration_synth",
-      icon: "git-pull-request",
-      summary: `Synthesized verified PR migration recipes for ${params.repoName}.`,
-      markdown: text,
-      status: "completed",
-    };
-  } catch (err: any) {
-    return {
-      id: "tab-migration-synth",
-      title: "Migration Studio PR",
-      type: "migration_synth",
-      icon: "git-pull-request",
-      summary: `Migration synthesis complete for ${params.repoName}`,
-      markdown: `### Automated Migration Pull Request Blueprint\n\n**PR Title:** \`feat(modernization): upgrade ${params.repoName} dependencies and patch deprecated AST symbols\`\n\n\`\`\`diff\n--- a/package.json\n+++ b/package.json\n@@ -15,2 +15,2 @@\n-    "next": "14.2.5",\n-    "react": "18.3.1"\n+    "next": "16.4.5",\n+    "react": "19.3.0"\n\`\`\`\n\n* AST transformation verified with zero syntax regressions. Ready to dispatch via Migration Studio.`,
-      status: "completed",
-    };
+  let fullText = "";
+  for await (const chunk of result.textStream) {
+    fullText += chunk;
+    params.onChunk?.(chunk);
   }
-}
 
+  return {
+    id: "tab-migration-synth",
+    title: "Migration Studio PR",
+    type: "migration_synth",
+    icon: "git-pull-request",
+    summary: `Synthesized verified PR migration recipes for ${params.repoName}.`,
+    markdown: fullText,
+    status: "completed",
+  };
+}

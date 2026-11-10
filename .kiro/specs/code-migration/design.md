@@ -261,3 +261,23 @@ Retired `/dashboard/map`, `/dashboard/migrations`, and `/dashboard/migrations/re
 The root layout uses a static dark html class and no dynamic theme provider. Global CSS defines Deep Obsidian, Hyper Crimson, dark color-scheme, six-pixel crimson scrollbars, Geist system sans typography, and the shared 32px `pb-8` dashboard breathing room.
 
 The Migration Studio uses permanent dark mode with Hyper Crimson accents, global crimson scrollbars, and standardized `pb-8` dashboard spacing.
+
+## Agent Studio and Autonomous Swarm
+
+### Route and Persistence
+
+`/dashboard/agent-studio` is a force-dynamic protected server page that accepts `?chatId=<id>` and passes `initialChatId` into `AgentStudioView`. The parent dashboard shell retains the 250px sidebar and 64px navbar; the inner viewport uses `h-full min-h-0` so local chat scrolling cannot tuck behind the navbar.
+
+`AgentStudioConversation` belongs to `User` and stores title, pinned state, and timestamps. `AgentStudioMessage` belongs to a conversation and stores role, content, serialized thinking, tool calls, sub-agent data, interactive UI state, and creation time. Chat CRUD and stream continuations must validate both conversation and assistant-message ownership.
+
+### SSE and AI SDK Contract
+
+`POST /api/ai/studio/stream` uses Vertex AI through AI SDK 7 `streamText` with `stopWhen: isStepCount(5)`. It emits `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events. Normal turns persist a user message and a new assistant message. Tool continuations receive `toolResponse.selection`, persist no new user bubble, and update the existing assistant message by ID.
+
+The Lead Architect has eleven operational tools. Multi-facet requests dispatch the AST Deprecation, Dependency Tracer, Migration Synthesizer, and Custom Archaeologist sub-agents in parallel. Each sub-agent uses `streamText` and forwards chunks through `makeTabStreamer`, which emits updates no more often than every 60ms. `SwarmTabs` renders live tabs and the Head Architect's 2–4 sentence briefing below them. `ThinkingAccordion` renders only tool calls and returns null when the tool list is empty.
+
+### UI Behavior
+
+`AgentStudioView` uses a container-local `scrollViewportRef`, `useLayoutEffect` scroll locks, a centered floating scroll-to-bottom pill, a retryable dark-rose error card, and a pinned `StudioInput` whose textarea remains typeable while the send button is disabled during streaming. `StudioHistorySidebar` is a frosted 280px rail with search, pinned/recent sessions, rename, pin, delete, new-session, and collapse controls. `InChatRepoSelector` uses a searchable dropdown with health telemetry and a locked `main` branch.
+The Head Architect produces a 2–4 sentence executive briefing after the parallel sub-agent tabs.
+The Head Architect produces a concise 2 to 4 sentence executive briefing after the parallel sub-agent tabs.

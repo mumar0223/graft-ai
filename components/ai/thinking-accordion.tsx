@@ -8,8 +8,8 @@ import {
   Network,
   GitPullRequest,
   Compass,
-  CheckCircle2,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 import type { ToolCallItem } from "@/lib/ai/types";
 
@@ -42,6 +42,11 @@ export function ThinkingAccordion({
 
   const hasTools = Boolean(toolCalls && toolCalls.length > 0);
 
+  // When NO tool is called, NEVER show "Thought for..." or any accordion header
+  if (!hasTools) {
+    return null;
+  }
+
   const resolvedDuration =
     typeof completedDurationSeconds === "number" && completedDurationSeconds > 0
       ? completedDurationSeconds
@@ -50,23 +55,6 @@ export function ThinkingAccordion({
       : seconds > 0
       ? seconds
       : undefined;
-
-  // Streaming and no tools yet
-  if (isStreaming && !hasTools) {
-    const formatted = seconds < 10 ? `0${seconds}` : `${seconds}`;
-    return (
-      <div className="mb-3 select-none pt-1 pb-1">
-        <span className="text-[13px] font-medium bg-gradient-to-r from-[#FF2A5F] via-[#F43F5E] to-zinc-400 bg-clip-text text-transparent animate-pulse inline-block">
-          Thinking... {seconds > 0 ? `(${formatted}s)` : ""}
-        </span>
-      </div>
-    );
-  }
-
-  // Finished and no tools
-  if (!isStreaming && !hasTools) {
-    return null;
-  }
 
   const formatted = seconds < 10 ? `0${seconds}` : `${seconds}`;
   const headerText = isStreaming
@@ -85,7 +73,7 @@ export function ThinkingAccordion({
         <span
           className={
             isStreaming
-              ? "font-medium bg-gradient-to-r from-[#FF2A5F] via-[#F43F5E] to-zinc-400 bg-clip-text text-transparent"
+              ? "font-medium bg-gradient-to-r from-[#FF2A5F] via-[#F43F5E] to-zinc-400 bg-clip-text text-transparent animate-pulse"
               : "text-zinc-400 group-hover:text-white"
           }
         >
@@ -98,20 +86,24 @@ export function ThinkingAccordion({
         />
       </button>
 
+      {/* Expanded Accordion Body (clean tool actions list only, ZERO thought text, ZERO card wrappers) */}
       {isOpen && (
-        <div className="mt-2 pl-0.5 space-y-2 text-xs text-zinc-300 animate-in fade-in-50 duration-150">
+        <div className="mt-2 pl-2 space-y-2 text-xs text-zinc-300 animate-in fade-in-50 duration-150">
           {toolCalls.map((tc, idx) => {
             const isCalling = tc.status === "calling";
+            const isError = tc.status === "error";
             return (
-              <div key={idx} className="flex items-center gap-2.5 py-0.5">
+              <div key={idx} className="flex items-center gap-2 py-0.5">
                 <span className="shrink-0">
                   {isCalling ? (
                     <Loader2 className="h-3.5 w-3.5 text-[#FF2A5F] animate-spin" />
+                  ) : isError ? (
+                    <AlertCircle className="h-3.5 w-3.5 text-rose-500" />
                   ) : (
                     renderIcon(tc.icon || tc.toolName)
                   )}
                 </span>
-                <span className="text-[12px] text-zinc-300 font-sans">
+                <span className={`text-[12px] font-sans ${isError ? "text-rose-400" : "text-zinc-300"}`}>
                   {tc.summary || `Executed ${tc.toolName}`}
                 </span>
               </div>
@@ -131,4 +123,3 @@ function renderIcon(iconType?: string) {
   if (t.includes("compass")) return <Compass className="h-3.5 w-3.5 text-amber-400" />;
   return <Terminal className="h-3.5 w-3.5 text-zinc-400" />;
 }
-

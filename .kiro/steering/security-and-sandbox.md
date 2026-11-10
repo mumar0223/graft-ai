@@ -64,3 +64,12 @@ inclusion: always
 - Search results must query only repositories and findings owned by the verified session user. Never include GitHub tokens, password hashes, or internal database fields in command-search results.
 - UploadThing profile image middleware must authorize the user before accepting files, limit image size/count, and persist the resulting CDN URL only to that user's avatar field.
 - Sanitize profile/settings/upload/search errors. Do not return raw Prisma errors, filesystem paths, UploadThing credentials, or provider tokens.
+
+## Agent Studio Security and Streaming
+
+- Require `getVerifiedSession()` on `/dashboard/agent-studio`, `/api/ai/studio/*`, repository selector tools, and pipeline-trigger tools.
+- Validate every supplied `conversationId`, `assistantMessageId`, repository ID, and tool continuation against the verified `userId` before reading or updating state.
+- Keep AgentStudioConversation and AgentStudioMessage records cascading from User. Do not expose GitHub access tokens, database credentials, or raw Vertex/E2B/Prisma errors in chat messages, SSE events, or tool results.
+- Stream sub-agent tokens through server-side Vertex AI `streamText`; client-visible tabs contain only approved Markdown, tool status, summaries, and sanitized interactive UI state.
+- Abort and close Agent Studio streams when the client disconnects. Do not create duplicate messages when a tool confirmation continues an existing assistant turn.
+- Agent Studio SSE abort handling must close the stream, release readers/controllers, and prevent further event writes when the client aborts.

@@ -52,3 +52,11 @@
   - [x] 11.3 Add targeted `scanJobId` SSE, stale RUNNING recovery, repository-switch isolation, and active-stage elapsed time.
   - [x] 11.4 Add SUCCESS/ERROR Notification persistence and user-scoped notification API operations.
   - [x] 11.5 Add zero-polling `graft:fetch-notifications` refresh and completion/error toasts.
+
+- [x] 12. Implement Agent Studio and autonomous swarm orchestration.
+  - [x] 12.1 Add protected `/dashboard/agent-studio` with `?chatId=<id>` server hydration and parent shell placement.
+  - [x] 12.2 Add AgentStudioConversation and AgentStudioMessage persistence with user-owned chat history.
+  - [x] 12.3 Add Vertex AI AI SDK 7 SSE streaming with `stopWhen: isStepCount(5)` and continuation events.
+  - [x] 12.4 Add the 11 operational tools, parallel sub-agent dispatch, and 60ms `makeTabStreamer` deltas.
+  - [x] 12.5 Add SwarmTabs, Executive Briefing, tool-only ThinkingAccordion, and in-chat repository selection.
+  - [x] 12.6 Add local scroll lock, scroll-to-bottom pill, typeable textarea, history rail, dark-rose retry, and same-bubble continuation behavior.

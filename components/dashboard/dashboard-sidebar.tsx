@@ -13,6 +13,7 @@ import {
   Sliders,
   LogOut,
   Flame,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,11 @@ export function DashboardSidebar({ user }: DashboardSidebarProps) {
       label: "Dashboard",
       href: "/dashboard",
       icon: LayoutDashboard,
+    },
+    {
+      label: "Agent Studio",
+      href: "/dashboard/agent-studio",
+      icon: Sparkles,
     },
     {
       label: "Connect Repos",

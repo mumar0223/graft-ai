@@ -59,7 +59,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 **User Story:** As a migration operator, I want a persistent operations sidebar and clean command header, so that I can move between current modernization workflows without losing telemetry context.
 
 #### Acceptance Criteria
-1. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide current Workspace links for Dashboard, Connect Repos, Codebase Map at `/dashboard/codebase-map`, Nightly Automations, and Migration Studio at `/dashboard/migration-studio`.
+1. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide current Workspace links for Dashboard, Agent Studio at `/dashboard/agent-studio`, Connect Repos, Codebase Map at `/dashboard/codebase-map`, Nightly Automations, and Migration Studio at `/dashboard/migration-studio`.
 2. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide Manage links for Profile at `/dashboard/profile` and Settings at `/dashboard/settings`.
 3. WHEN the dashboard header renders THE SYSTEM SHALL show command search, connected repository count, notifications, and the current primary repository action in the 64px frosted navbar.
 4. WHEN a user opens Profile or Settings THE SYSTEM SHALL keep the view inside the authenticated two-panel cockpit and preserve the permanent dark Hyper Crimson theme.
@@ -116,3 +116,15 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 6. WHEN a developer edits their profile role THE SYSTEM SHALL persist the role through the canonical User profile field without allowing email or OAuth-bound GitHub identity changes.
 
 The Developer role is an editable profile field, while email and OAuth-bound GitHub identity remain read-only.
+
+### Requirement 13
+**User Story:** As a modernization lead, I want a persistent Agent Studio swarm, so that I can orchestrate repository audits and migration work through streaming sub-agents without losing conversation state.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user opens `/dashboard/agent-studio?chatId=<id>` THE SYSTEM SHALL load the owned conversation server-side through `initialChatId` without flashing the welcome screen.
+2. WHEN an Agent Studio request is submitted THE SYSTEM SHALL stream Vertex AI events through `/api/ai/studio/stream` with a maximum of five AI SDK steps.
+3. WHEN multiple operations are requested THE SYSTEM SHALL dispatch the appropriate AST, dependency, migration, and custom sub-agents concurrently and stream each result into dedicated Swarm Tabs.
+4. WHEN a sub-agent streams output THE SYSTEM SHALL emit throttled 60ms tab deltas through `makeTabStreamer` and render a concise executive briefing below the tabs.
+5. WHEN a repository selector tool is confirmed THE SYSTEM SHALL update the existing assistant message in place without creating duplicate user or assistant bubbles.
+6. WHEN no tool calls exist THE SYSTEM SHALL hide ThinkingAccordion; WHEN tool calls exist THE SYSTEM SHALL show only tool action logs and never raw reasoning paragraphs.
+7. WHEN a stream or chat load fails THE SYSTEM SHALL show an in-place dark-rose retryable error card and keep the textarea available for new input.

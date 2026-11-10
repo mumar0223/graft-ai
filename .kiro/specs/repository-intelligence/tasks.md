@@ -52,7 +52,7 @@
   - [x] 11.5 Center dashboard page content with `w-full max-w-6xl mx-auto`.
 
 - [x] 12. Implement Codebase Map, Interactive Architecture Graph & Multi-Agent AI Archaeologist Explorer.
-  - [x] 12.1 Implement the two-phase Codebase Map flow at `/dashboard/map`: Phase 1 repository intelligence grid with two-column search/list and inspection metrics, and Phase 2 selected `?repo=<id>` architecture explorer with zero-reload URL synchronization.
+  - [x] 12.1 Implement the two-phase Codebase Map flow at `/dashboard/codebase-map`: Phase 1 repository intelligence grid with two-column search/list and inspection metrics, and Phase 2 selected `?repo=<id>` architecture explorer with zero-reload URL synchronization.
   - [x] 12.2 Remove top breadcrumb bars and wrapper card borders from the map canvas so it sits directly on the `#09060C` background with a radial neon dotted grid and full available space.
   - [x] 12.3 Implement floating Architecture Graph and Code Files controls with icon-only back buttons, title/search controls, and node filter pills.
   - [x] 12.4 Implement the collapsible bottom-left Legend accordion with scrollable `max-h-48 overflow-y-auto` entries for Healthy Module, Utility/Helper, Root Config, Deprecated API, AI Inspecting, and Dependency Call Edges.

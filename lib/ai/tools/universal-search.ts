@@ -3,7 +3,9 @@
  * Grounded across:
  * 1. Exa Search API (Code snippets, deep library docs, API migration recipes)
  * 2. SerpApi Google Search (General web, release notes, GitHub issues)
- * 3. Safe fallback for reliable zero-crash operation
+ * 
+ * NO MOCK / FALLBACK DATA: Returns genuine error objects to the AI model
+ * so the orchestrator can adapt, retry, or report exact service statuses.
  */
 
 export interface SearchResultItem {
@@ -11,15 +13,28 @@ export interface SearchResultItem {
   url: string;
   snippet: string;
   codeSnippet?: string;
-  source?: "exa" | "serpapi" | "documentation";
+  source?: "exa" | "serpapi";
 }
+
+export type UniversalSearchResult =
+  | { success: true; results: SearchResultItem[] }
+  | { success: false; error: string };
 
 export async function universalSearch(
   query: string,
   limit = 5
-): Promise<SearchResultItem[]> {
+): Promise<UniversalSearchResult> {
   const exaKey = process.env.EXA_API_KEY;
   const serpapiKey = process.env.SERPAPI_API_KEY;
+
+  if (!exaKey && !serpapiKey) {
+    return {
+      success: false,
+      error: "Search service unavailable: neither EXA_API_KEY nor SERPAPI_API_KEY is configured in the environment.",
+    };
+  }
+
+  const errors: string[] = [];
 
   // 1. Try Exa Search API if configured (Specialized for code & docs)
   if (exaKey) {
@@ -42,17 +57,23 @@ export async function universalSearch(
 
       if (res.ok) {
         const data = await res.json();
-        if (data.results && Array.isArray(data.results)) {
-          return data.results.map((r: any) => ({
-            title: r.title || "Code Reference",
-            url: r.url || "",
-            snippet: r.text?.slice(0, 300) || "",
-            source: "exa" as const,
-          }));
+        if (data.results && Array.isArray(data.results) && data.results.length > 0) {
+          return {
+            success: true,
+            results: data.results.map((r: any) => ({
+              title: r.title || "Code Reference",
+              url: r.url || "",
+              snippet: r.text?.slice(0, 300) || "",
+              source: "exa" as const,
+            })),
+          };
         }
+      } else {
+        const errText = await res.text().catch(() => "");
+        errors.push(`Exa API returned ${res.status}: ${errText.slice(0, 150)}`);
       }
-    } catch (err) {
-      console.warn("[UniversalSearch] Exa query failed, falling back:", err);
+    } catch (err: any) {
+      errors.push(`Exa request failed: ${err?.message || String(err)}`);
     }
   }
 
@@ -69,61 +90,28 @@ export async function universalSearch(
       if (res.ok) {
         const data = await res.json();
         const organic = data.organic_results || [];
-        return organic.slice(0, limit).map((r: any) => ({
-          title: r.title || "Web Reference",
-          url: r.link || "",
-          snippet: r.snippet || "",
-          source: "serpapi" as const,
-        }));
+        if (organic.length > 0) {
+          return {
+            success: true,
+            results: organic.slice(0, limit).map((r: any) => ({
+              title: r.title || "Web Reference",
+              url: r.link || "",
+              snippet: r.snippet || "",
+              source: "serpapi" as const,
+            })),
+          };
+        }
+      } else {
+        const errText = await res.text().catch(() => "");
+        errors.push(`SerpApi returned ${res.status}: ${errText.slice(0, 150)}`);
       }
-    } catch (err) {
-      console.warn("[UniversalSearch] SerpApi query failed, falling back:", err);
+    } catch (err: any) {
+      errors.push(`SerpApi request failed: ${err?.message || String(err)}`);
     }
   }
 
-  // 3. Fallback: Intelligent Developer Knowledge synthesis for migration & modern tech stacks
-  const qLower = query.toLowerCase();
-  const fallbacks: SearchResultItem[] = [];
-
-  if (qLower.includes("next") || qLower.includes("shallow") || qLower.includes("router")) {
-    fallbacks.push({
-      title: "Next.js 15 & 16 Upgrade Guide: App Router Navigation & Shallow Deprecation",
-      url: "https://nextjs.org/docs/app/building-your-application/upgrading",
-      snippet: "In Next.js 14+, router.push({ shallow: true }) is deprecated in App Router. Use window.history.pushState or URLSearchParams with useSearchParams() instead of shallow client navigation.",
-      codeSnippet: "const url = new URL(window.location.href);\nurl.searchParams.set('key', value);\nwindow.history.pushState(null, '', url.toString());",
-      source: "documentation",
-    });
-  }
-
-  if (qLower.includes("prisma") || qLower.includes("adapter") || qLower.includes("neon")) {
-    fallbacks.push({
-      title: "Prisma 7 & Neon Driver Adapters Documentation",
-      url: "https://www.prisma.io/docs/orm/overview/databases/neon",
-      snippet: "Prisma 6/7 requires adapter-pg or adapter-neon when running in serverless environments. url in schema.prisma is moved to prisma.config.ts or pool configuration.",
-      codeSnippet: "import { PrismaPg } from '@prisma/adapter-pg';\nimport { Pool } from 'pg';\nconst pool = new Pool({ connectionString: env.DATABASE_URL });\nconst prisma = new PrismaClient({ adapter: new PrismaPg(pool) });",
-      source: "documentation",
-    });
-  }
-
-  if (qLower.includes("react") || qLower.includes("forwardref") || qLower.includes("action")) {
-    fallbacks.push({
-      title: "React 19 Release Notes & forwardRef deprecation",
-      url: "https://react.dev/blog/2024/04/25/react-19",
-      snippet: "In React 19, forwardRef is deprecated. ref is now passed directly as a standard component prop. useActionState replaces useFormState.",
-      codeSnippet: "function MyInput({ ref, ...props }: { ref?: React.Ref<HTMLInputElement> }) {\n  return <input ref={ref} {...props} />;\n}",
-      source: "documentation",
-    });
-  }
-
-  if (fallbacks.length === 0) {
-    fallbacks.push({
-      title: `Documentation & Standards for: ${query}`,
-      url: "https://developer.mozilla.org",
-      snippet: `Live research summary for query: "${query}". Standard ECMAScript 2026 and modern TypeScript enterprise guidelines apply.`,
-      source: "documentation",
-    });
-  }
-
-  return fallbacks;
+  return {
+    success: false,
+    error: `Search failed for query "${query}": ${errors.join(" | ") || "No search results returned by provider."}`,
+  };
 }
-

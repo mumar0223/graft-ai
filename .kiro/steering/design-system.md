@@ -6,17 +6,17 @@ inclusion: always
 
 ## Two-Panel Operations Cockpit
 
-- The protected dashboard is an engineering telemetry and operations cockpit. The Codebase Map is the explicit exception that may host the Vertex AI Archaeologist explorer for repository inspection.
-- Use a two-panel shell for the dashboard home and repository management views: a fixed `w-[250px]` left sidebar and a flexible main content panel. The Codebase Map phase may use the main panel for the direct canvas plus its 380px AI Archaeologist side panel. Do not add a separate right sidebar to the dashboard home analytics cockpit.
-- The dashboard layout must use a full-height Deep Obsidian surface with the sidebar and main panel sharing the viewport. The main panel owns the scrollable analytics content or map canvas.
-- Do not add prompt inputs, chat transcripts, model badges, agent suggestion pills, or AI assistant controls to the dashboard home, connect, or import views. The prompt input is allowed only inside the dedicated Codebase Map Archaeologist sidebar.
+- The protected dashboard is an engineering telemetry and operations cockpit. Agent Studio is the dedicated conversational modernization surface; dashboard home, connect, import, and other operations views remain free of AI chat inputs.
+- Use a two-panel shell: a fixed `w-[250px]` left sidebar and a flexible main content panel. Agent Studio may use the main panel for its conversation viewport plus a 280px frosted session-history rail.
+- The dashboard layout must use a full-height Deep Obsidian surface with the sidebar and main panel sharing the viewport. Agent Studio and each child view own their local scroll containers.
+- Do not add prompt inputs, chat transcripts, model badges, agent suggestion pills, or AI assistant controls to dashboard home, connect, import, or migration operations views. Agent Studio is the explicit dedicated exception.
 - Do not restore `NEON CONNECTED` or `INNGEST RUNNING` status badges to the dashboard header.
 
 ## Left Navigation Sidebar
 
 - `components/dashboard/dashboard-sidebar.tsx` owns the persistent left navigation and uses `w-[250px]`, `min-w-[250px]`, `max-w-[250px]`, `#0B070E` surface, and `#261829` right border.
 - The brand header uses the glowing crimson icon, `GRAFT AI`, and `Modernization Ops` label.
-- The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/codebase-map`), `Nightly Automations` (`/dashboard/automations`), and `Migration Studio` (`/dashboard/migration-studio`).
+- The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Agent Studio` (`/dashboard/agent-studio`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/codebase-map`), `Nightly Automations` (`/dashboard/automations`), and `Migration Studio` (`/dashboard/migration-studio`).
 - The `MANAGE` group contains `Profile` (`/dashboard/profile`) and `Settings` (`/dashboard/settings`).
 - The bottom section contains a user card with avatar or initials, display name, email, and one-click sign out. Do not restore the removed Worker Engine status pill.
 - Active navigation uses the current pathname and the existing crimson highlight treatment. Keep all sub-route links inside the protected route group even when their page implementations are added later.
@@ -125,3 +125,14 @@ inclusion: always
 - Preserve the 3D graph dotted overlay `radial-gradient(#261829 1.2px, transparent 1.2px)` with `background-size: 100% 100%, 28px 28px`.
 
 Permanent dark mode is mandatory across the cockpit; there is no light-mode or accent-switcher UI.
+
+## Agent Studio Design System
+
+- Treat `/dashboard/agent-studio` as the conversational modernization studio. Preserve the parent 250px `DashboardSidebar` and 64px `DashboardNavbar`, and require `h-full min-h-0` on the viewport container to prevent navbar tucking.
+- Use `bg-transparent` for `AgentStudioView` so the cockpit's ambient crimson aura shines through. The session history rail is 280px with `bg-background/65 backdrop-blur-2xl backdrop-saturate-150 border-l border-border`.
+- Keep the chat viewport local: use `scrollViewportRef.current.scrollTo(...)` and synchronous `useLayoutEffect` scroll locks. Never use document-level `scrollIntoView()` for Agent Studio message positioning.
+- Render a centered floating Scroll to bottom button above the input with `absolute -top-11 left-1/2 -translate-x-1/2` when the user is more than 180px from the bottom.
+- Keep `StudioInput` typeable at all times. Disable only the send action while streaming, preserve Shift+Enter newlines, and keep the textarea auto-growing.
+- Render stream failures as an in-chat dark-rose card using `border-rose-900/60 bg-rose-950/20 text-rose-200` with an in-place frosted Retry action that restarts the same conversation bubble.
+- Use `InChatRepoSelector` as an inline searchable CustomDropdown with health telemetry and locked default `main` branch. Tool confirmations update the existing assistant message instead of adding a user bubble.
+- `StudioHistorySidebar` supports frosted session history, pinned/recent groups, search, rename, pin, delete, new session, and collapse. `SwarmTabs` shows live sub-agent tabs and the Lead Architect briefing below them. `ThinkingAccordion` contains tool calls only and stays hidden when there are none.

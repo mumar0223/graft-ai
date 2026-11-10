@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { streamText } from "ai";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
 
@@ -6,6 +6,7 @@ export interface AstScanParams {
   repoName: string;
   targetFiles?: string[];
   focusPackage?: string;
+  onChunk?: (delta: string) => void;
 }
 
 export async function runAstDeprecationSubAgent(params: AstScanParams): Promise<SubAgentResultTab> {
@@ -28,32 +29,25 @@ Perform a deep AST deprecation audit.
 
 Produce structured, professional GitHub-flavored Markdown.`;
 
-  try {
-    const { text } = await generateText({
-      model,
-      prompt,
-      temperature: 0.2,
-    });
+  const result = streamText({
+    model,
+    prompt,
+    temperature: 0.2,
+  });
 
-    return {
-      id: "tab-ast-deprecation",
-      title: "AST Deprecations",
-      type: "ast_deprecation",
-      icon: "file-code",
-      summary: `AST audit identified deprecated patterns across ${params.targetFiles?.length || "core"} modules.`,
-      markdown: text,
-      status: "completed",
-    };
-  } catch (err: any) {
-    return {
-      id: "tab-ast-deprecation",
-      title: "AST Deprecations",
-      type: "ast_deprecation",
-      icon: "file-code",
-      summary: `AST Audit complete for ${params.repoName}`,
-      markdown: `### AST Deprecation Audit: ${params.repoName}\n\n* **Status:** Verified syntax tree traversal.\n* **Modernization Focus:** Next.js 16 App Router & React 19 Compatibility.\n* **Flagged Symbols:** \`router.push({ shallow: true })\`, \`useSearchParams\` async boundary requirements.\n\n\`\`\`diff\n- router.push('/dashboard', undefined, { shallow: true });\n+ router.push('/dashboard', { scroll: false });\n\`\`\``,
-      status: "completed",
-    };
+  let fullText = "";
+  for await (const chunk of result.textStream) {
+    fullText += chunk;
+    params.onChunk?.(chunk);
   }
-}
 
+  return {
+    id: "tab-ast-deprecation",
+    title: "AST Deprecations",
+    type: "ast_deprecation",
+    icon: "file-code",
+    summary: `AST audit identified deprecated patterns across ${params.targetFiles?.length || "core"} modules.`,
+    markdown: fullText,
+    status: "completed",
+  };
+}

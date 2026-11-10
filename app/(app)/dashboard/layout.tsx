@@ -34,7 +34,7 @@ export default async function DashboardLayout({
         <DashboardSidebar user={session.user} />
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col h-screen overflow-hidden">
+        <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden">
           {/* Top Navbar with Frosted Glassmorphism */}
           <DashboardNavbar
             user={session.user}
