@@ -98,3 +98,14 @@ inclusion: always
 - `components/ui/custom-dropdown.tsx` must render menus through `createPortal` into `document.body`, position them from `getBoundingClientRect()` with fixed coordinates, flip above the trigger when needed, and use a high z-index so parent cards never stretch or clip the menu.
 - Searchable dropdowns autofocus their inline search on open and filter labels/descriptions live. Non-searchable schedule pickers must remain compact option selectors.
 - Dropdown menus must close on outside mousedown, Escape, scroll reposition, resize reposition, option selection, and unmount. Use a bounded scroll region and preserve the existing Hyper Crimson focus treatment.
+
+## Migration Studio and PR Diff Visual System
+
+- The Migration Studio overview uses a split cockpit: searchable repository cards on the left and a sticky verification/receipt card on the right. Use `max-w-7xl` centered content on the Deep Obsidian canvas.
+- The review studio is full-height with no bottom page footer. Place the action bar directly on `#09060C`, then a main code editor and corner-attached Changed Files explorer.
+- Use a single shared `flex-1 overflow-y-auto` code container with a two-column grid for Split mode. Unified mode must reuse the same line model. Do not synchronize two independent scroll containers with JavaScript.
+- Keep syntax colors readable on GitHub Dark/VS Code Dark+: property keys sky blue, strings emerald, keywords purple, built-in types teal, booleans/numbers amber, functions blue, comments italic slate, and punctuation zinc.
+- Deleted gutter marks use rose `-`; added gutter marks use emerald `+`. Search matches use amber background with black text without overriding syntax token colors.
+- The Changed Files explorer is a 300px collapsible corner sidebar with crimson folder/file icons, single-line truncated file rows, `+N -N` badges, selected crimson glow, nested overflow-x/y, and only Repository/Branch in its footer.
+- Use a glowing crimson `Approve & Push to GitHub ↗` action and switch to emerald `View GitHub PR ↗` after a successful push. Completion and failure toasts must link to review or diagnostics.
+- Notification popovers use the existing bell and Hyper Crimson surfaces. Refresh only on mount or the `graft:fetch-notifications` event; never poll on an interval.

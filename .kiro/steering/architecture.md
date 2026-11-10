@@ -121,3 +121,20 @@ inclusion: always
 - Do not reintroduce client-side `setInterval` polling loops for pipeline progress. Server-side polling and SSE snapshot de-duplication own progress delivery.
 - Keep `/dashboard/automations` as the filterable repository overview, `/dashboard/automations/schedule` as the recurrence/time configuration view, and `/dashboard/automations/pipeline` as the full stage diagnostics and terminal-log cockpit. All routes must enforce verified sessions and user-scoped repository ownership.
 - Keep `stageLogsData[stage.key]?.duration` as the only source for a stage's duration. A user-selected stage remains locked through `userSelectedStageRef` until the user changes selection.
+
+## Migration Studio and PR Diff Architecture
+
+- Keep `/dashboard/migrations` as the protected SSR Migration Studio overview. It queries user-owned repositories, derives `PATCHED`, `PENDING`, and `PR_OPENED` counts, summarizes ScanJobs, and suppresses health metrics for repositories without `lastScanAt`.
+- Keep `/dashboard/migrations/review?repo=<id>&file=<path>&job=<id>` as the protected review studio entry point. Every repository, finding, and historical ScanJob query must remain scoped to the verified user.
+- Use `migration-review-view.tsx` as a read-only GitHub-style diff viewer. It must support Split and Unified modes, a single shared vertical scroll container for both columns, complete file context, line-number gutters, syntax-colored tokens, live code search, and match highlighting.
+- Keep the review action bar directly on the `#09060C` canvas with a single ChevronLeft control, repository/file breadcrumbs, Split/Unified toggle, copy controls, and the crimson `Approve & Push to GitHub` action that changes to `View GitHub PR` after success.
+- Keep the changed-files explorer corner-attached from below the action bar to the bottom edge. It must be collapsible, support nested folder/file navigation with horizontal and vertical overflow, and show only Repository and Branch in its footer.
+- Use `/api/migrations/synthesize` for authenticated Vertex AI/Gemini 3.8 Flash finding synthesis and `/api/migrations/push` for authenticated GitHub branch/PR creation, finding status updates, ScanJob summary updates, and SUCCESS notifications.
+
+## Migration Pipeline, E2B, and Notifications
+
+- Each durable modernization stage must write its own `stage`, `currentStageName`, `status`, logs, tool calls, and duration before and after execution. Stage 4 uses E2B Cloud Micro-VMs at `/home/user/repo` and `/home/user/patch.*` when configured, with a TypeScript AST fallback when no E2B key exists.
+- Stage 5 verifies the default branch head, creates a modernization branch, opens a GitHub PR, and records real PR metadata when the authenticated GitHub token permits it.
+- `/api/modernize/stream` accepts `repositoryId` or targeted `scanJobId`, emits initial and changed ScanJob snapshots over SSE, recovers RUNNING jobs older than three minutes to FAILED, and emits `done` on terminal state or abort.
+- Store SUCCESS and ERROR pipeline outcomes in the user-owned `Notification` model. Notification reads, writes, updates, and deletes must remain user-scoped.
+- Use the `graft:fetch-notifications` browser event for on-demand navbar refresh. Do not add interval polling for notifications or pipeline progress.

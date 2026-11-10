@@ -28,3 +28,23 @@ inclusion: always
 - Test automation route ownership checks, schedule persistence, recurrence encoding, exact time bounds, stage selection locking, and stage-specific duration rendering.
 - Test CustomDropdown portal positioning, flip-up behavior, searchable filtering, autofocus, outside click, Escape, scroll/resize repositioning, option selection, and unmount cleanup.
 - Keep AST codemod, sandbox, patch, and pull-request validation gates unchanged. A pipeline UI or simulated stage log is not evidence that a real branch or pull request was created.
+
+## Migration Studio and Notification Validation
+
+- Run `npx tsc --noEmit` before committing Migration Studio, review, API, pipeline, and notification changes.
+- Test Migration Studio SSR metrics for PATCHED, PENDING, PR_OPENED, historical ScanJobs, and Unscanned health states.
+- Test Split and Unified diff rendering with one shared scroll container, full-file context, syntax token classes, gutter markers, search counts, amber match highlights, and changed-file tree selection.
+- Test synthesis ownership, push ownership, branch-head lookup, branch creation, PR creation, finding status updates, ScanJob summary updates, and SUCCESS notification creation with GitHub API fixtures.
+- Test E2B success, fallback AST parsing, non-root paths, exit-code logging, cleanup, and failure notification paths.
+- Test targeted `scanJobId` SSE authorization, stale RUNNING recovery, snapshot de-duplication, terminal `done`, abort cleanup, and repository-switch isolation.
+- Test notification mount fetch, `graft:fetch-notifications` refresh, read/delete/clear actions, unread counts, and no interval polling.
+
+## Migration Studio and PR Validation
+
+- Run `npx tsc --noEmit` and verify zero TypeScript errors for Migration Studio, migration APIs, pipeline clients, and notifications.
+- Test SSR metrics and query ownership for `/dashboard/migrations` and `/dashboard/migrations/review`, including PATCHED/PENDING/PR_OPENED counts and Unscanned health state.
+- Test the shared diff scroll container, Split/Unified modes, full-file context, syntax tokens, line gutters, search matches, changed-file tree, collapse tab, and repository/branch footer.
+- Test synthesis and push APIs with owned and unauthorized findings/repositories, GitHub branch-head responses, branch creation, PR creation, finding status updates, ScanJob summaries, and SUCCESS notifications.
+- Test E2B success/failure/fallback, `/home/user/repo` and `/home/user/patch.*` paths, cleanup, exit codes, stage logs, and ERROR notifications.
+- Test targeted SSE `scanJobId` ownership, stale-job recovery, terminal done events, abort cleanup, and repository switch resets.
+- Test NotificationPopover mount/event refresh, unread/read/delete/clear flows, and the absence of interval polling.

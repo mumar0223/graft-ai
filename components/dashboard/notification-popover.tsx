@@ -55,6 +55,16 @@ export function NotificationPopover() {
 
   React.useEffect(() => {
     fetchNotifications();
+
+    // On-demand fetch listener: fires only when pipeline completes, errors, or changes occur (Zero polling!)
+    const handleOnDemandFetch = () => {
+      fetchNotifications();
+    };
+
+    window.addEventListener("graft:fetch-notifications", handleOnDemandFetch);
+    return () => {
+      window.removeEventListener("graft:fetch-notifications", handleOnDemandFetch);
+    };
   }, [fetchNotifications]);
 
   // Click outside to close

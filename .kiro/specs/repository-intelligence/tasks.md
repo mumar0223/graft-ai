@@ -73,3 +73,8 @@
   - [x] 14.2 Stream authenticated stage snapshots and completion through the modernization SSE endpoint.
   - [x] 14.3 Connect repository-owned automation overview, schedule, and pipeline views to the durable workflow.
   - [x] 14.4 Preserve user-scoped repository ownership on trigger, stream, schedule, and status operations.
+
+- [x] 15. Integrate Migration Studio repository intelligence and notification outcomes.
+  - [x] 15.1 Expose real user-owned findings, ScanJobs, health state, and PR statuses to Migration Studio.
+  - [x] 15.2 Persist architecture/scan completion and failure notifications for the authenticated repository owner.
+  - [x] 15.3 Stream targeted ScanJob progress without exposing another user's job by repository or job identifier.

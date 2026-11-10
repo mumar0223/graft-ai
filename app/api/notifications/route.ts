@@ -128,3 +128,36 @@ export async function DELETE(req: Request) {
     );
   }
 }
+
+export async function POST(req: Request) {
+  const session = await getVerifiedSession();
+  if (!session.isAuthenticated || !session.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const { title, message, type = "INFO", details, actionUrl, actionLabel } = body;
+
+    if (!title || !message) {
+      return NextResponse.json({ error: "Title and message are required" }, { status: 400 });
+    }
+
+    const notification = await prisma.notification.create({
+      data: {
+        userId: session.user.id,
+        title,
+        message,
+        type,
+        details,
+        actionUrl,
+        actionLabel,
+      },
+    });
+
+    return NextResponse.json({ success: true, notification });
+  } catch (error: any) {
+    console.error("Failed to create notification:", error);
+    return NextResponse.json({ error: "Failed to create notification" }, { status: 500 });
+  }
+}

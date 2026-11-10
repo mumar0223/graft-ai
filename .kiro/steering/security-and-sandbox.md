@@ -38,3 +38,20 @@ inclusion: always
 - Invalidate cached architecture graphs when they contain old mock names, fewer than 15 nodes, or missing `z` coordinates. Regenerate through the authenticated, user-scoped map route.
 - Treat `lastScanAt === null` as an unscanned state. Do not fabricate metrics or health scores for repositories that have not completed an AST sweep.
 - Auth API errors must be classified and sanitized for Prisma `P1000`–`P1003` and database reachability failures. Never expose raw error objects, Turbopack chunk traces, filesystem paths, database hostnames, credentials, or connection strings to logs or clients.
+
+## Migration and GitHub Write Boundaries
+
+- Protect Migration Studio, review, synthesis, push, stream, and notification routes with `getVerifiedSession()`.
+- Verify repository ownership before loading findings, synthesizing code, creating branches, updating ScanJobs, changing finding status, or creating notifications.
+- Keep GitHub tokens server-side. GitHub branch and PR requests must use the authenticated user's token and must never log or return raw token data.
+- Treat E2B Micro-VM paths as isolated execution boundaries. Use `/home/user/repo` and `/home/user/patch.*`, limit credentials and filesystem access, clean up sandboxes, and redact verification diagnostics.
+- Sanitize GitHub, Vertex, E2B, Prisma, and notification error messages before returning them to clients or storing them in user-visible `Notification.details`.
+- Scope targeted SSE by both `scanJobId` and the verified session user. A scan-job identifier must never be sufficient to stream another user's pipeline.
+
+## Migration Studio and Notification Security
+
+- Protect `/dashboard/migrations`, `/dashboard/migrations/review`, `/api/migrations/synthesize`, `/api/migrations/push`, `/api/modernize/stream`, and `/api/notifications` with `getVerifiedSession()`.
+- Scope findings, ScanJobs, repositories, notifications, synthesis, push, and targeted SSE by the verified `userId`. A caller-provided `scanJobId` must never bypass repository ownership.
+- Keep GitHub and Vertex credentials server-side. Do not return raw GitHub response bodies, Vertex errors, E2B traces, database paths, or stack traces to the browser or notification details.
+- Treat E2B as a non-root micro-VM. Use `/home/user/repo` and `/home/user/patch.*`, destroy the sandbox after verification, and record only redacted exit-code and invariant receipts.
+- GitHub push must verify the base branch head, write only to an authorized repository, and record the resulting PR URL and finding status under the same user boundary.

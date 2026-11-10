@@ -39,3 +39,16 @@
   - [x] 9.2 Add the 64px frosted command navbar and Run AST Sweep action.
   - [x] 9.3 Add the full-width health, repository, deprecation, nightly sweep, and verified PR telemetry cockpit.
   - [x] 9.4 Remove the right sidebar, AI chat inputs, model badges, and Neon/Inngest header badges.
+
+- [x] 10. Implement the Migration Studio and PR Diff Studio.
+  - [x] 10.1 Add protected `/dashboard/migrations` SSR metrics for PATCHED, PENDING, PR_OPENED, ScanJobs, and health.
+  - [x] 10.2 Add protected `/dashboard/migrations/review` with `repo`, `file`, and `job` query state.
+  - [x] 10.3 Add synchronized Split/Unified full-file diff views with syntax coloring, gutters, search, and match highlighting.
+  - [x] 10.4 Add the corner-attached Changed Files explorer with nested overflow, collapse tab, and Repository/Branch footer.
+  - [x] 10.5 Add authenticated Vertex synthesis and GitHub branch/PR push APIs.
+- [x] 11. Implement pipeline streaming, E2B verification, and notification refresh.
+  - [x] 11.1 Update stages 1–5 with immediate RUNNING state, per-stage logs, tool calls, and durations.
+  - [x] 11.2 Add E2B `/home/user/repo` and `/home/user/patch.*` micro-VM verification with AST fallback.
+  - [x] 11.3 Add targeted `scanJobId` SSE, stale RUNNING recovery, repository-switch isolation, and active-stage elapsed time.
+  - [x] 11.4 Add SUCCESS/ERROR Notification persistence and user-scoped notification API operations.
+  - [x] 11.5 Add zero-polling `graft:fetch-notifications` refresh and completion/error toasts.

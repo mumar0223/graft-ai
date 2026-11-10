@@ -190,3 +190,54 @@ sequenceDiagram
     SSE-->>Automations: message snapshots and done event
     Automations-->>Operator: Live stage logs and duration diagnostics
 ```
+
+## Migration Studio and PR Diff Studio
+
+### Protected Routes and Metrics
+
+`/dashboard/migrations` is an SSR overview that queries repositories with the verified user ID, computes finding status counts for PATCHED/PENDING/PR_OPENED, loads recent ScanJobs, and returns null health for never-scanned repositories. `/dashboard/migrations/review` accepts `repo`, `file`, and `job` query state, verifies repository ownership, loads findings and historical jobs, and passes them to the review client.
+
+### Review Diff Mechanics
+
+`MigrationReviewView` groups findings into a hierarchical changed-files tree and renders a complete contextual file model. Split mode uses a single vertical scroll container and a two-column grid so original and modernized lines stay synchronized without JavaScript scroll coupling. Unified mode renders the same line model inline. Gutter markers distinguish deletions with rose `-` and additions with emerald `+`. `renderSyntaxLine` applies read-only editor token classes, while the code search highlights matches in amber.
+
+The action bar sits directly on `#09060C`, uses a single ChevronLeft back control, repository/file breadcrumbs, Split/Unified controls, copy actions, and Approve & Push to GitHub. The right Changed Files explorer is corner-attached, collapsible, supports nested overflow, and displays only Repository and Branch in its footer.
+
+### GitHub Push and Vertex Synthesis
+
+`POST /api/migrations/synthesize` verifies finding ownership, calls the Vertex model, persists `proposedCode`, and marks the finding PATCHED. `POST /api/migrations/push` verifies repository ownership, resolves the default branch SHA, creates a `graft/modernize-*` branch, opens a GitHub PR, marks findings PR_OPENED, updates a ScanJob summary, and creates a SUCCESS notification. The PR body includes E2B, TypeScript, and AST verification receipts.
+
+### E2B Pipeline and Notifications
+
+Stages 1–5 update ScanJob stage/status before execution and persist stage-specific logs, tool calls, and durations. Stage 4 uses an E2B Cloud Micro-VM with `/home/user/repo` and `/home/user/patch.*` paths when available, then records the zero-error verification receipt or a fallback AST result. Stage 5 persists real branch/PR metadata when GitHub succeeds. The workflow completion path creates a SUCCESS notification; `onFailure` creates an ERROR notification.
+
+`GET /api/modernize/stream` accepts a repository or targeted job, emits state over SSE, recovers stale RUNNING jobs after three minutes, and closes with `done`. Pipeline clients maintain a live active-stage timer, switch to a newly triggered scan job via `connectSse(targetJobId)`, reset state when repositories change, and dispatch `graft:fetch-notifications` on terminal events.
+
+### Notification Contract
+
+`Notification` belongs to `User` with cascading deletion and stores type, details, read state, action URL, and timestamps. `/api/notifications` provides user-scoped GET/POST/PATCH/DELETE operations. `NotificationPopover` fetches on mount and on the browser event only, so pipeline status does not require interval polling.
+
+## Migration Studio Sequence
+
+```mermaid
+sequenceDiagram
+    actor Reviewer
+    participant Studio as /dashboard/migrations
+    participant Review as /dashboard/migrations/review
+    participant Prisma
+    participant AI as Vertex AI
+    participant GitHub
+    participant Notifications
+
+    Reviewer->>Studio: Select repository and review diff
+    Studio->>Prisma: Load owned findings and historical ScanJobs
+    Reviewer->>Review: Open ?repo=&file=&job=
+    Review->>Prisma: Load original/proposed code and statuses
+    Reviewer->>AI: Request individual finding synthesis
+    AI-->>Prisma: Persist proposedCode and PATCHED status
+    Reviewer->>GitHub: Approve & Push to GitHub
+    GitHub-->>Review: Branch and PR metadata
+    Review->>Prisma: Mark findings PR_OPENED and update ScanJob
+    Review->>Notifications: Create SUCCESS notification
+    Notifications-->>Reviewer: Bell refresh and review link
+```

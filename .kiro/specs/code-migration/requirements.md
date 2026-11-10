@@ -75,3 +75,22 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 5. WHEN the schedule view is opened THE SYSTEM SHALL provide searchable repository selection, armed state, recurrence modes, exact time pickers, and user-owned persistence.
 6. WHEN the full pipeline view is opened THE SYSTEM SHALL provide stage diagnostics, tool calls, terminal logs, stage-specific durations, and stable user-selected stage navigation.
 7. WHEN the portal dropdown opens THE SYSTEM SHALL position a searchable or non-searchable menu relative to its trigger without stretching or clipping its parent card.
+
+### Requirement 9
+**User Story:** As a maintainer, I want a protected Migration Studio and reviewable PR diff, so that I can inspect staged changes before pushing them to GitHub.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user opens `/dashboard/migrations` THE SYSTEM SHALL show user-owned repositories with PATCHED, PENDING, PR_OPENED, historical ScanJob, health, and review metrics.
+2. WHEN an authenticated user opens `/dashboard/migrations/review?repo=<id>&file=<path>&job=<id>` THE SYSTEM SHALL load only owned findings and historical jobs and select the requested repository/file/job state.
+3. WHEN the review studio renders a file THE SYSTEM SHALL provide Split and Unified views in one shared vertical scroll container with full context, line numbers, syntax colors, and code search matches.
+4. WHEN the changed-files explorer is open THE SYSTEM SHALL provide a collapsible hierarchical tree with horizontal/vertical overflow and Repository/Branch footer metadata.
+5. WHEN an approved migration is pushed THE SYSTEM SHALL call the authenticated GitHub API, update findings to `PR_OPENED`, update the ScanJob summary, and create a user-owned SUCCESS notification.
+
+### Requirement 10
+**User Story:** As an operator, I want pipeline completions and failures surfaced without notification polling, so that I receive actionable status at the moment a run ends.
+
+#### Acceptance Criteria
+1. WHEN a modernization pipeline completes or fails THE SYSTEM SHALL persist a SUCCESS or ERROR `Notification` with a review or diagnostics action URL.
+2. WHEN the SSE stream emits `done` THE SYSTEM SHALL dispatch `graft:fetch-notifications` and show a dismissible completion or error toast.
+3. WHEN the navbar notification popover mounts THE SYSTEM SHALL fetch once and refresh only on `graft:fetch-notifications`, never on an interval.
+4. WHEN a notification is read, deleted, or cleared THE SYSTEM SHALL mutate only notifications owned by the verified session user.

@@ -19,9 +19,10 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const repositoryId = searchParams.get("repositoryId");
+  const scanJobId = searchParams.get("scanJobId");
 
-  if (!repositoryId) {
-    return new Response(JSON.stringify({ error: "repositoryId required" }), {
+  if (!repositoryId && !scanJobId) {
+    return new Response(JSON.stringify({ error: "repositoryId or scanJobId required" }), {
       status: 400,
       headers: { "Content-Type": "application/json" },
     });
@@ -46,10 +47,26 @@ export async function GET(req: NextRequest) {
       // 1. Send initial state immediately
       let lastUpdatedStr = "";
       try {
-        const initialJob = await prisma.scanJob.findFirst({
-          where: { repositoryId, userId: session.user.id },
-          orderBy: { startedAt: "desc" },
-        });
+        let initialJob = scanJobId
+          ? await prisma.scanJob.findUnique({ where: { id: scanJobId } })
+          : await prisma.scanJob.findFirst({
+              where: { repositoryId: repositoryId!, userId: session.user.id },
+              orderBy: { startedAt: "desc" },
+            });
+
+        // Auto-recover stale jobs stuck in RUNNING for > 3 minutes
+        if (initialJob && initialJob.status === "RUNNING") {
+          const ageMs = Date.now() - new Date(initialJob.startedAt).getTime();
+          if (ageMs > 3 * 60 * 1000) {
+            initialJob = await prisma.scanJob.update({
+              where: { id: initialJob.id },
+              data: {
+                status: "FAILED",
+                error: "Execution timeout exceeded. Sweep can be re-run.",
+              },
+            });
+          }
+        }
 
         if (initialJob) {
           lastUpdatedStr = `${initialJob.id}-${initialJob.stage}-${initialJob.status}-${JSON.stringify(initialJob.stageLogs)}`;
@@ -81,10 +98,12 @@ export async function GET(req: NextRequest) {
         }
 
         try {
-          const job = await prisma.scanJob.findFirst({
-            where: { repositoryId, userId: session.user.id },
-            orderBy: { startedAt: "desc" },
-          });
+          const job = scanJobId
+            ? await prisma.scanJob.findUnique({ where: { id: scanJobId } })
+            : await prisma.scanJob.findFirst({
+                where: { repositoryId: repositoryId!, userId: session.user.id },
+                orderBy: { startedAt: "desc" },
+              });
 
           if (!job) return;
 

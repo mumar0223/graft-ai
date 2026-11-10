@@ -80,29 +80,37 @@ export function AutomationsPipelineView({
   const [loading, setLoading] = React.useState(true);
   const [isTriggering, setIsTriggering] = React.useState(false);
   const [selectedStageId, setSelectedStageId] = React.useState<number>(1);
+  const [pipelineToast, setPipelineToast] = React.useState<{
+    type: "SUCCESS" | "ERROR";
+    message: string;
+    actionUrl?: string;
+  } | null>(null);
   const userSelectedStageRef = React.useRef<boolean>(false);
+  const eventSourceRef = React.useRef<EventSource | null>(null);
 
   // Connect via Server-Sent Events (SSE) Stream - Zero polling intervals
-  React.useEffect(() => {
+  const connectSse = React.useCallback((targetJobId?: string) => {
     if (!repository?.id) return;
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
 
-    userSelectedStageRef.current = false;
-    setSelectedStageId(1);
-    setLoading(true);
-    let eventSource: EventSource | null = null;
+    const url = targetJobId
+      ? `/api/modernize/stream?repositoryId=${repository.id}&scanJobId=${targetJobId}`
+      : `/api/modernize/stream?repositoryId=${repository.id}`;
 
     try {
-      eventSource = new EventSource(`/api/modernize/stream?repositoryId=${repository.id}`);
+      const es = new EventSource(url);
+      eventSourceRef.current = es;
 
-      eventSource.onmessage = (event) => {
+      es.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
+          setScanJob(data.scanJob || null);
           if (data.scanJob) {
-            setScanJob(data.scanJob);
-            if (!userSelectedStageRef.current) {
-              if (data.scanJob.status === "RUNNING" && data.scanJob.stage) {
-                setSelectedStageId(data.scanJob.stage);
-              }
+            if (!userSelectedStageRef.current && data.scanJob.stage) {
+              setSelectedStageId(data.scanJob.stage);
             }
           }
         } catch {
@@ -112,11 +120,25 @@ export function AutomationsPipelineView({
         }
       };
 
-      eventSource.addEventListener("done", (event: any) => {
+      es.addEventListener("done", (event: any) => {
         try {
           const data = JSON.parse(event.data);
-          if (data.scanJob) {
-            setScanJob(data.scanJob);
+          const job = data.scanJob || null;
+          setScanJob(job);
+
+          if (job?.status === "COMPLETED") {
+            setPipelineToast({
+              type: "SUCCESS",
+              message: "All 5 stages completed! Exit Code 0 in Cloud Micro-VM.",
+              actionUrl: `/dashboard/migrations/review?repo=${repository.id}${job.id ? `&job=${job.id}` : ""}`,
+            });
+            window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
+          } else if (job?.status === "FAILED") {
+            setPipelineToast({
+              type: "ERROR",
+              message: job.summary || job.error || "Pipeline sweep failed.",
+            });
+            window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
           }
         } catch {
           // ignore
@@ -125,23 +147,35 @@ export function AutomationsPipelineView({
         }
       });
 
-      eventSource.onerror = () => {
+      es.onerror = () => {
         setLoading(false);
       };
     } catch {
       setLoading(false);
     }
+  }, [repository?.id]);
+
+  React.useEffect(() => {
+    if (!repository?.id) return;
+
+    setScanJob(null);
+    userSelectedStageRef.current = false;
+    setSelectedStageId(1);
+    setLoading(true);
+    connectSse();
 
     return () => {
-      if (eventSource) {
-        eventSource.close();
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
       }
     };
-  }, [repository?.id]);
+  }, [repository?.id, connectSse]);
 
   // Handle Trigger Sweep (Immediate real-time feedback, trigger Inngest workflow)
   const handleTriggerSweep = async () => {
     setIsTriggering(true);
+    setPipelineToast(null);
     userSelectedStageRef.current = false;
     setScanJob({
       status: "RUNNING",
@@ -150,7 +184,7 @@ export function AutomationsPipelineView({
       stageLogs: {
         step1: {
           logs: [
-            `[DependencySentinel] Pipeline sweep initiated for ${repository.name}.`,
+            `[DependencySentinel] Starting fresh modernization sweep for ${repository.name}...`,
             `[DependencySentinel] Connecting Inngest event loop and auditing package manifests...`,
           ],
           toolCalls: ["read_package_manifest"],
@@ -160,13 +194,19 @@ export function AutomationsPipelineView({
       toolCalls: ["read_package_manifest"],
     });
     setSelectedStageId(1);
+    activeStageStartRef.current = Date.now();
+    setActiveStageElapsed(0);
 
     try {
-      await fetch("/api/modernize/trigger", {
+      const res = await fetch("/api/modernize/trigger", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repositoryId: repository.id }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (data?.scanJobId) {
+        connectSse(data.scanJobId);
+      }
     } catch {
       // ignore
     } finally {
@@ -177,6 +217,31 @@ export function AutomationsPipelineView({
   const isJobRunning = scanJob?.status === "RUNNING";
   const currentRunningStage = scanJob?.stage || 0;
   const stageLogsData = scanJob?.stageLogs || {};
+
+  // Live ticking timer for currently active running stage
+  const [activeStageElapsed, setActiveStageElapsed] = React.useState<number>(0);
+  const activeStageStartRef = React.useRef<number>(Date.now());
+  const prevRunningStageRef = React.useRef<number>(0);
+
+  React.useEffect(() => {
+    if (!isJobRunning) {
+      setActiveStageElapsed(0);
+      return;
+    }
+
+    if (prevRunningStageRef.current !== currentRunningStage) {
+      prevRunningStageRef.current = currentRunningStage;
+      activeStageStartRef.current = Date.now();
+      setActiveStageElapsed(0);
+    }
+
+    const timer = setInterval(() => {
+      const seconds = (Date.now() - activeStageStartRef.current) / 1000;
+      setActiveStageElapsed(Number(seconds.toFixed(1)));
+    }, 100);
+
+    return () => clearInterval(timer);
+  }, [isJobRunning, currentRunningStage]);
 
   const selectedStageDef =
     STAGE_DEFINITIONS.find((s) => s.id === selectedStageId) || STAGE_DEFINITIONS[0];
@@ -230,6 +295,44 @@ export function AutomationsPipelineView({
             </button>
           </div>
         </div>
+
+        {/* Completion / Error Toast Banner */}
+        {pipelineToast && (
+          <div
+            className={`rounded-2xl p-4 text-xs font-mono flex items-center justify-between gap-3 shadow-lg transition-all ${
+              pipelineToast.type === "SUCCESS"
+                ? "border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+                : "border border-red-500/40 bg-red-950/40 text-red-300 shadow-[0_0_20px_rgba(239,68,68,0.2)]"
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {pipelineToast.type === "SUCCESS" ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertTriangle className="h-5 w-5 text-red-400 shrink-0" />
+              )}
+              <span className="font-semibold text-sm">{pipelineToast.message}</span>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              {pipelineToast.actionUrl && (
+                <Link
+                  href={pipelineToast.actionUrl}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 text-white font-bold text-xs hover:bg-emerald-600 transition-all shadow-md"
+                >
+                  Review Staged Diffs →
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setPipelineToast(null)}
+                className="text-zinc-500 hover:text-white transition-colors"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Repository Identity Card */}
         <div className="p-4 rounded-2xl border border-[#28192D] bg-[#140D18] flex flex-wrap items-center justify-between gap-4">
@@ -370,11 +473,15 @@ export function AutomationsPipelineView({
                       >
                         {isStageActive ? "RUNNING" : isStageCompleted ? "DONE" : "PENDING"}
                       </span>
-                      {stageData?.duration && (
-                        <span className="text-[10px] font-mono text-zinc-500">
+                      {isStageActive ? (
+                        <span className="text-[10px] font-mono font-bold text-[#FF2A5F] animate-pulse">
+                          {activeStageElapsed}s
+                        </span>
+                      ) : isStageCompleted && stageData?.duration ? (
+                        <span className="text-[10px] font-mono text-zinc-400">
                           {stageData.duration}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );

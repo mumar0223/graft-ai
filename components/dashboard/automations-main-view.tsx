@@ -197,6 +197,7 @@ export function AutomationsMainView({
           <div className="lg:col-span-5">
             {selectedRepo && (
               <PipelineStagesCard
+                key={selectedRepo.id}
                 selectedRepo={selectedRepo}
                 fullPageViewUrl={`/dashboard/automations/pipeline?repo=${selectedRepo.id}`}
               />
