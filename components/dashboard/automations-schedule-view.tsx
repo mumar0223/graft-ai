@@ -257,28 +257,28 @@ export function AutomationsScheduleView({
   }, [scanEnabled, frequencyMode, targetDate, dayOfWeek, dayOfMonth, customDays, formattedTime, autoPauseAfterRun]);
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-[#09060C]">
+    <div className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-transparent">
       <div className="w-full max-w-7xl mx-auto space-y-6">
         {/* Top Header & Back Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#261829] pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
           <div className="space-y-1">
             <Link
               href="/dashboard/automations"
-              className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400 hover:text-white transition-colors mb-2"
+              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors mb-2"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to Automations</span>
             </Link>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#FF2A5F] shadow-[0_0_8px_#FF2A5F]" />
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#FF2A5F]">
-                Scheduling & Timing Settings
+              <span className="h-2 w-2 rounded-full bg-crimson shadow-crimson-glow" />
+              <span className="text-[11px] font-mono uppercase tracking-wider text-crimson">
+                Scheduling &amp; Timing Settings
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground font-mono">
               Automated Modernization Policy
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 font-sans">
+            <p className="text-xs sm:text-sm text-muted-foreground font-sans">
               Configure precise execution timing, custom intervals, and recurring AST sweeps.
             </p>
           </div>
@@ -288,7 +288,7 @@ export function AutomationsScheduleView({
               type="button"
               onClick={handleSaveSchedule}
               disabled={isSaving}
-              className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(255,42,95,0.4)] transition-all hover:bg-[#E11D48] disabled:opacity-50"
+              className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90 disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
               <span>{isSaving ? "Saving..." : "Save Policy"}</span>
@@ -310,12 +310,12 @@ export function AutomationsScheduleView({
           {/* ========================================================= */}
           <div className="lg:col-span-7 space-y-6">
             {/* 1. Target Repository Picker (Searchable Custom Dropdown, Zero Card Expansion) */}
-            <div className="rounded-2xl border border-[#28192D] bg-[#140D18] p-5 shadow-xl space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-[#261829]">
-                <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
+            <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 shadow-xl space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                <span className="text-xs font-bold text-foreground uppercase tracking-wider font-mono">
                   Target Repository
                 </span>
-                <span className="text-[11px] font-mono text-zinc-400">
+                <span className="text-[11px] font-mono text-muted-foreground">
                   {repositories.length} connected
                 </span>
               </div>
@@ -330,25 +330,25 @@ export function AutomationsScheduleView({
             </div>
 
             {/* 2. Scheduling Policy Configuration Card */}
-            <div className="rounded-2xl border border-[#28192D] bg-[#140D18] p-6 shadow-xl space-y-6">
+            <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-6 shadow-xl space-y-6">
               {/* Header & Master Toggle */}
-              <div className="flex items-center justify-between pb-4 border-b border-[#261829]">
+              <div className="flex items-center justify-between pb-4 border-b border-border/60">
                 <div className="space-y-0.5">
-                  <h3 className="text-sm font-bold text-white">Modernization Execution Policy</h3>
-                  <p className="text-xs text-zinc-400">
+                  <h3 className="text-sm font-bold text-foreground font-mono">Modernization Execution Policy</h3>
+                  <p className="text-xs text-muted-foreground">
                     Control automatic trigger cadence for AST sweeps and resurrection PRs.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono font-medium text-zinc-300">
+                  <span className="text-xs font-mono font-medium text-muted-foreground">
                     {scanEnabled ? "Automations Active" : "Automations Paused"}
                   </span>
                   <button
                     type="button"
                     onClick={() => setScanEnabled(!scanEnabled)}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      scanEnabled ? "bg-[#FF2A5F]" : "bg-zinc-800"
+                      scanEnabled ? "bg-crimson" : "bg-neutral-800"
                     }`}
                   >
                     <span
@@ -362,8 +362,8 @@ export function AutomationsScheduleView({
 
               {/* Frequency Selector with CustomDropdown (Zero Card Expansion) */}
               <div className="space-y-2">
-                <label className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-300 block">
-                  Scan Frequency & Recurrence Mode
+                <label className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground block">
+                  Scan Frequency &amp; Recurrence Mode
                 </label>
 
                 <CustomDropdown
@@ -375,8 +375,8 @@ export function AutomationsScheduleView({
 
                 {/* Conditional Field: Weekly -> Day of the Week Selector */}
                 {frequencyMode === "weekly" && (
-                  <div className="mt-3 p-3.5 rounded-xl border border-[#28192D] bg-[#0E0812] space-y-2 animate-in fade-in duration-200">
-                    <span className="text-[11px] font-mono text-zinc-300 block">
+                  <div className="mt-3 p-3.5 rounded-xl border border-border/60 bg-secondary/50 space-y-2 animate-in fade-in duration-200">
+                    <span className="text-[11px] font-mono text-foreground block">
                       Select Day of the Week to Audit:
                     </span>
                     <CustomDropdown
@@ -390,8 +390,8 @@ export function AutomationsScheduleView({
 
                 {/* Conditional Field: Monthly -> Day of the Month Selector */}
                 {frequencyMode === "monthly" && (
-                  <div className="mt-3 p-3.5 rounded-xl border border-[#28192D] bg-[#0E0812] space-y-2 animate-in fade-in duration-200">
-                    <span className="text-[11px] font-mono text-zinc-300 block">
+                  <div className="mt-3 p-3.5 rounded-xl border border-border/60 bg-secondary/50 space-y-2 animate-in fade-in duration-200">
+                    <span className="text-[11px] font-mono text-foreground block">
                       Select Day of the Month to Audit:
                     </span>
                     <CustomDropdown
@@ -405,8 +405,8 @@ export function AutomationsScheduleView({
 
                 {/* Conditional Field: Custom Interval -> Exact Days Input (No Fixed Jumps) */}
                 {frequencyMode === "custom" && (
-                  <div className="mt-3 p-3.5 rounded-xl border border-[#28192D] bg-[#0E0812] space-y-2 animate-in fade-in duration-200">
-                    <span className="text-[11px] font-mono text-zinc-300 block">
+                  <div className="mt-3 p-3.5 rounded-xl border border-border/60 bg-secondary/50 space-y-2 animate-in fade-in duration-200">
+                    <span className="text-[11px] font-mono text-foreground block">
                       Recur Every (Exact Number of Days):
                     </span>
                     <div className="flex items-center gap-3">
@@ -416,31 +416,31 @@ export function AutomationsScheduleView({
                         max={365}
                         value={customDays}
                         onChange={(e) => setCustomDays(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                        className="w-32 h-10 rounded-lg border border-[#28192D] bg-[#140D18] px-3 font-mono text-sm text-white focus:border-[#FF2A5F]/60 focus:outline-none"
+                        className="w-32 h-10 rounded-lg border border-border/80 bg-card/75 px-3 font-mono text-sm text-foreground focus:border-crimson focus:outline-none"
                       />
-                      <span className="text-xs font-mono text-zinc-400">days interval</span>
+                      <span className="text-xs font-mono text-muted-foreground">days interval</span>
                     </div>
                   </div>
                 )}
 
                 {/* Conditional Field: Target Calendar Date + Auto-Pause Toggle */}
                 {frequencyMode === "date" && (
-                  <div className="mt-3 p-3.5 rounded-xl border border-[#28192D] bg-[#0E0812] space-y-4 animate-in fade-in duration-200">
+                  <div className="mt-3 p-3.5 rounded-xl border border-border/60 bg-secondary/50 space-y-4 animate-in fade-in duration-200">
                     <div className="space-y-2">
-                      <span className="text-[11px] font-mono text-zinc-300 block">
+                      <span className="text-[11px] font-mono text-foreground block">
                         Target Calendar Date:
                       </span>
                       <Popover>
                         <PopoverTrigger
                           type="button"
-                          className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-[#28192D] bg-[#140D18] text-xs font-mono text-white hover:border-[#FF2A5F]/40 cursor-pointer"
+                          className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-border/80 bg-card/75 text-xs font-mono text-foreground hover:border-crimson/50 cursor-pointer"
                         >
-                          <CalendarIcon className="h-4 w-4 text-[#FF2A5F]" />
+                          <CalendarIcon className="h-4 w-4 text-crimson" />
                           <span>{targetDate}</span>
                         </PopoverTrigger>
                         <PopoverContent
                           align="start"
-                          className="p-0 border border-[#28192D] bg-[#110B14] rounded-xl shadow-2xl z-50"
+                          className="p-0 border border-border/80 bg-card rounded-xl shadow-2xl z-50"
                         >
                           <Calendar
                             mode="single"
@@ -448,19 +448,19 @@ export function AutomationsScheduleView({
                             onSelect={(day) => {
                               if (day) setTargetDate(format(day, "yyyy-MM-dd"));
                             }}
-                            className="bg-[#110B14] text-white"
+                            className="bg-card text-foreground"
                           />
                         </PopoverContent>
                       </Popover>
                     </div>
 
                     {/* Auto-pause after run toggle */}
-                    <div className="flex items-center justify-between pt-2 border-t border-[#261829]">
+                    <div className="flex items-center justify-between pt-2 border-t border-border/60">
                       <div className="space-y-0.5">
-                        <span className="text-xs font-mono font-bold text-white block">
+                        <span className="text-xs font-mono font-bold text-foreground block">
                           Auto-Pause After Execution
                         </span>
-                        <span className="text-[10.5px] text-zinc-400 block">
+                        <span className="text-[10.5px] text-muted-foreground block">
                           Automatically pause automations once this one-time sweep completes.
                         </span>
                       </div>
@@ -468,7 +468,7 @@ export function AutomationsScheduleView({
                         type="button"
                         onClick={() => setAutoPauseAfterRun(!autoPauseAfterRun)}
                         className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                          autoPauseAfterRun ? "bg-[#FF2A5F]" : "bg-zinc-800"
+                          autoPauseAfterRun ? "bg-crimson" : "bg-neutral-800"
                         }`}
                       >
                         <span
@@ -485,19 +485,19 @@ export function AutomationsScheduleView({
               {/* 3. Exact Custom Time Fields (Hour, Minute, Second, AM/PM) */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-300 block">
+                  <label className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground block">
                     Exact Execution Time
                   </label>
-                  <span className="text-xs font-mono font-bold text-[#FF2A5F] px-2.5 py-0.5 rounded-md border border-[#FF2A5F]/30 bg-[#FF2A5F]/10">
+                  <span className="text-xs font-mono font-bold text-crimson px-2.5 py-0.5 rounded-md border border-crimson/30 bg-crimson/10">
                     {formattedTime}
                   </span>
                 </div>
 
-                <div className="p-4 rounded-xl border border-[#28192D] bg-[#0E0812] space-y-3">
+                <div className="p-4 rounded-xl border border-border/60 bg-secondary/40 space-y-3">
                   <div className="grid grid-cols-4 gap-3 items-end">
                     {/* Hour (1 - 12) */}
                     <div className="space-y-1">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase">Hour (1-12)</span>
+                      <span className="text-[10px] font-mono text-muted-foreground uppercase">Hour (1-12)</span>
                       <input
                         type="number"
                         min={1}
@@ -507,13 +507,13 @@ export function AutomationsScheduleView({
                           const val = parseInt(e.target.value, 10);
                           setHour(isNaN(val) ? 1 : Math.min(12, Math.max(1, val)));
                         }}
-                        className="w-full h-10 rounded-lg border border-[#28192D] bg-[#140D18] px-3 font-mono text-sm text-center text-white focus:border-[#FF2A5F]/60 focus:outline-none"
+                        className="w-full h-10 rounded-lg border border-border/80 bg-card/75 px-3 font-mono text-sm text-center text-foreground focus:border-crimson focus:outline-none"
                       />
                     </div>
 
                     {/* Minute (00 - 59) */}
                     <div className="space-y-1">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase">Minute (0-59)</span>
+                      <span className="text-[10px] font-mono text-muted-foreground uppercase">Minute (0-59)</span>
                       <input
                         type="number"
                         min={0}
@@ -523,13 +523,13 @@ export function AutomationsScheduleView({
                           const val = parseInt(e.target.value, 10);
                           setMinute(isNaN(val) ? 0 : Math.min(59, Math.max(0, val)));
                         }}
-                        className="w-full h-10 rounded-lg border border-[#28192D] bg-[#140D18] px-3 font-mono text-sm text-center text-white focus:border-[#FF2A5F]/60 focus:outline-none"
+                        className="w-full h-10 rounded-lg border border-border/80 bg-card/75 px-3 font-mono text-sm text-center text-foreground focus:border-crimson focus:outline-none"
                       />
                     </div>
 
                     {/* Second (00 - 59) */}
                     <div className="space-y-1">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase">Second (0-59)</span>
+                      <span className="text-[10px] font-mono text-muted-foreground uppercase">Second (0-59)</span>
                       <input
                         type="number"
                         min={0}
@@ -539,21 +539,21 @@ export function AutomationsScheduleView({
                           const val = parseInt(e.target.value, 10);
                           setSecond(isNaN(val) ? 0 : Math.min(59, Math.max(0, val)));
                         }}
-                        className="w-full h-10 rounded-lg border border-[#28192D] bg-[#140D18] px-3 font-mono text-sm text-center text-white focus:border-[#FF2A5F]/60 focus:outline-none"
+                        className="w-full h-10 rounded-lg border border-border/80 bg-card/75 px-3 font-mono text-sm text-center text-foreground focus:border-crimson focus:outline-none"
                       />
                     </div>
 
                     {/* AM / PM Toggle */}
                     <div className="space-y-1">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase">Period</span>
-                      <div className="grid grid-cols-2 gap-1 h-10 p-1 rounded-lg border border-[#28192D] bg-[#140D18]">
+                      <span className="text-[10px] font-mono text-muted-foreground uppercase">Period</span>
+                      <div className="grid grid-cols-2 gap-1 h-10 p-1 rounded-lg border border-border/80 bg-card/75">
                         <button
                           type="button"
                           onClick={() => setAmPm("AM")}
                           className={`cursor-pointer rounded font-mono text-xs font-bold transition-all ${
                             amPm === "AM"
-                              ? "bg-[#FF2A5F] text-white shadow-sm"
-                              : "text-zinc-400 hover:text-white"
+                              ? "bg-crimson text-white shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
                           }`}
                         >
                           AM
@@ -563,8 +563,8 @@ export function AutomationsScheduleView({
                           onClick={() => setAmPm("PM")}
                           className={`cursor-pointer rounded font-mono text-xs font-bold transition-all ${
                             amPm === "PM"
-                              ? "bg-[#FF2A5F] text-white shadow-sm"
-                              : "text-zinc-400 hover:text-white"
+                              ? "bg-crimson text-white shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
                           }`}
                         >
                           PM
@@ -572,15 +572,15 @@ export function AutomationsScheduleView({
                       </div>
                     </div>
                   </div>
-                  <p className="text-[10.5px] text-zinc-500 font-sans">
+                  <p className="text-[10.5px] text-muted-foreground font-sans">
                     Exact execution precision down to seconds. Saved schedule will recur daily or weekly at this exact second.
                   </p>
                 </div>
               </div>
 
               {/* Dynamic Next Run Badge */}
-              <div className="p-3.5 rounded-xl border border-[#261829] bg-[#0E0812] flex items-center justify-between text-xs font-mono">
-                <span className="text-zinc-400">Next Calculated Run:</span>
+              <div className="p-3.5 rounded-xl border border-border/60 bg-secondary/40 flex items-center justify-between text-xs font-mono">
+                <span className="text-muted-foreground">Next Calculated Run:</span>
                 <span className="text-emerald-400 font-bold">{nextRunFormatted}</span>
               </div>
             </div>

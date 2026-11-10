@@ -248,28 +248,28 @@ export function AutomationsPipelineView({
   const selectedStageRunData = stageLogsData[selectedStageDef.key];
 
   return (
-    <div className="flex-1 w-full overflow-y-auto px-6 lg:px-10 py-8 select-none bg-[#09060C]">
+    <div className="flex-1 w-full overflow-y-auto px-6 lg:px-10 py-8 select-none bg-transparent">
       <div className="w-full max-w-7xl mx-auto space-y-6">
         {/* Top Header & Back Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#261829] pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
           <div className="space-y-1">
             <Link
               href="/dashboard/automations"
-              className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400 hover:text-white transition-colors mb-2"
+              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors mb-2"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to Automations</span>
             </Link>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#FF2A5F] shadow-[0_0_8px_#FF2A5F]" />
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#FF2A5F]">
+              <span className="h-2 w-2 rounded-full bg-crimson shadow-crimson-glow" />
+              <span className="text-[11px] font-mono uppercase tracking-wider text-crimson">
                 Pipeline Cockpit
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground font-mono">
               Autonomous Modernization Pipeline Cockpit
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 font-sans">
+            <p className="text-xs sm:text-sm text-muted-foreground font-sans">
               Autonomous AST deprecation sweep, AI Agents tool calling, and Docker sandbox verification.
             </p>
           </div>
@@ -279,7 +279,7 @@ export function AutomationsPipelineView({
               type="button"
               onClick={handleTriggerSweep}
               disabled={isJobRunning || isTriggering}
-              className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(255,42,95,0.4)] transition-all hover:bg-[#E11D48] disabled:opacity-50"
+              className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90 disabled:opacity-50"
             >
               {isJobRunning || isTriggering ? (
                 <>
@@ -326,7 +326,7 @@ export function AutomationsPipelineView({
               <button
                 type="button"
                 onClick={() => setPipelineToast(null)}
-                className="text-zinc-500 hover:text-white transition-colors"
+                className="text-muted-foreground hover:text-foreground transition-colors"
               >
                 ✕
               </button>
@@ -335,16 +335,16 @@ export function AutomationsPipelineView({
         )}
 
         {/* Repository Identity Card */}
-        <div className="p-4 rounded-2xl border border-[#28192D] bg-[#140D18] flex flex-wrap items-center justify-between gap-4">
+        <div className="p-4 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl flex flex-wrap items-center justify-between gap-4 shadow-xl">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl border border-[#FF2A5F]/40 bg-[#FF2A5F]/10 text-[#FF2A5F] flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-xl border border-crimson/40 bg-crimson/15 text-crimson flex items-center justify-center shrink-0">
               <FolderGit2 className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">{repository.fullName}</h2>
-              <div className="flex items-center gap-2 text-xs text-zinc-400 font-mono">
+              <h2 className="text-sm font-bold text-foreground font-mono">{repository.fullName}</h2>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
                 <span className="flex items-center gap-1">
-                  <GitBranch className="h-3 w-3 text-zinc-500" />
+                  <GitBranch className="h-3 w-3 text-muted-foreground" />
                   {repository.defaultBranch}
                 </span>
                 <span>•</span>
@@ -357,10 +357,10 @@ export function AutomationsPipelineView({
             <span
               className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
                 isJobRunning
-                  ? "bg-[#FF2A5F]/20 text-[#FF2A5F] border-[#FF2A5F]/40 animate-pulse"
+                  ? "bg-crimson/20 text-crimson border-crimson/40 animate-pulse"
                   : scanJob?.status === "COMPLETED"
                   ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                  : "bg-zinc-800 text-zinc-400 border-zinc-700"
+                  : "bg-secondary text-muted-foreground border-border/60"
               }`}
             >
               {isJobRunning
@@ -374,18 +374,18 @@ export function AutomationsPipelineView({
 
         {/* Real Data Empty State Check */}
         {!scanJob && !isJobRunning ? (
-          <div className="rounded-2xl border border-[#28192D] bg-[#140D18] p-12 text-center space-y-4">
-            <Layers className="h-10 w-10 text-zinc-600 mx-auto" />
+          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center space-y-4 shadow-xl">
+            <Layers className="h-10 w-10 text-muted-foreground mx-auto" />
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-white font-mono">No Modernization Runs Found</h3>
-              <p className="text-xs text-zinc-500 font-sans max-w-md mx-auto leading-relaxed">
+              <h3 className="text-sm font-bold text-foreground font-mono">No Modernization Runs Found</h3>
+              <p className="text-xs text-muted-foreground font-sans max-w-md mx-auto leading-relaxed">
                 No previous AST runs found for this repository. Trigger a sweep to execute the real 5-stage Inngest durable pipeline.
               </p>
             </div>
             <button
               type="button"
               onClick={handleTriggerSweep}
-              className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-white text-xs font-bold shadow-[0_0_20px_rgba(255,42,95,0.4)] hover:bg-[#E11D48]"
+              className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-crimson bg-crimson text-white text-xs font-bold shadow-crimson-glow hover:bg-crimson/90"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Run Pipeline Manually Once</span>
@@ -396,7 +396,7 @@ export function AutomationsPipelineView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left: 5 Pipeline Execution Stages */}
             <div className="lg:col-span-5 space-y-3">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-400 block pb-1">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground block pb-1">
                 Pipeline Execution Stages
               </span>
 
@@ -419,24 +419,24 @@ export function AutomationsPipelineView({
                     }}
                     className={`rounded-2xl border p-4 transition-all flex items-center justify-between gap-3 ${
                       isLocked
-                        ? "opacity-40 cursor-not-allowed border-[#261829] bg-[#0A060D]"
+                        ? "opacity-40 cursor-not-allowed border-border/40 bg-secondary/20"
                         : isSelected
-                        ? "cursor-pointer border-[#FF2A5F] bg-[#1F0E20] shadow-[0_0_20px_rgba(255,42,95,0.25)]"
-                        : "cursor-pointer border-[#261829] bg-[#140D18] hover:border-zinc-700"
+                        ? "cursor-pointer border-crimson/70 bg-crimson/15 shadow-crimson-glow"
+                        : "cursor-pointer border-border/70 bg-card/75 hover:border-crimson/40 hover:bg-card/90"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 text-xs font-mono font-bold ${
                           isStageActive
-                            ? "border-[#FF2A5F] bg-[#FF2A5F]/20 text-[#FF2A5F] animate-pulse"
+                            ? "border-crimson bg-crimson/20 text-crimson animate-pulse"
                             : isStageCompleted
                             ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-400"
                             : isLocked
-                            ? "border-zinc-800 bg-[#09060C] text-zinc-600"
+                            ? "border-border/60 bg-secondary/30 text-muted-foreground"
                             : isSelected
-                            ? "border-[#FF2A5F]/40 bg-[#140D18] text-[#FF2A5F]"
-                            : "border-[#28192D] bg-[#0E0812] text-zinc-500"
+                            ? "border-crimson/40 bg-secondary/80 text-crimson"
+                            : "border-border/60 bg-secondary/50 text-muted-foreground"
                         }`}
                       >
                         {isStageActive ? (
@@ -451,13 +451,13 @@ export function AutomationsPipelineView({
                       </div>
 
                       <div className="min-w-0 space-y-0.5">
-                        <span className="text-[10px] font-mono text-zinc-500 uppercase">
+                        <span className="text-[10px] font-mono text-muted-foreground uppercase">
                           Stage {stage.id}
                         </span>
-                        <h4 className="text-xs sm:text-sm font-bold text-white truncate">
+                        <h4 className="text-xs sm:text-sm font-bold text-foreground font-mono truncate">
                           {stage.name}
                         </h4>
-                        <p className="text-[11px] text-zinc-400 truncate">{stage.subtitle}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">{stage.subtitle}</p>
                       </div>
                     </div>
 
@@ -465,20 +465,20 @@ export function AutomationsPipelineView({
                       <span
                         className={`text-[9.5px] font-mono uppercase px-2 py-0.5 rounded-full ${
                           isStageActive
-                            ? "bg-[#FF2A5F]/20 text-[#FF2A5F] border border-[#FF2A5F]/40 font-bold"
+                            ? "bg-crimson/20 text-crimson border border-crimson/40 font-bold"
                             : isStageCompleted
                             ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                            : "bg-zinc-800 text-zinc-500"
+                            : "bg-secondary text-muted-foreground"
                         }`}
                       >
                         {isStageActive ? "RUNNING" : isStageCompleted ? "DONE" : "PENDING"}
                       </span>
                       {isStageActive ? (
-                        <span className="text-[10px] font-mono font-bold text-[#FF2A5F] animate-pulse">
+                        <span className="text-[10px] font-mono font-bold text-crimson animate-pulse">
                           {activeStageElapsed}s
                         </span>
                       ) : isStageCompleted && stageData?.duration ? (
-                        <span className="text-[10px] font-mono text-zinc-400">
+                        <span className="text-[10px] font-mono text-muted-foreground">
                           {stageData.duration}
                         </span>
                       ) : null}
@@ -490,31 +490,31 @@ export function AutomationsPipelineView({
 
             {/* Right: Deep Stage Diagnostics, Tool Calls & Real Terminal Logs */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="rounded-2xl border border-[#28192D] bg-[#140D18] p-6 shadow-2xl space-y-6">
+              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-6 shadow-2xl space-y-6">
                 {/* Stage Header */}
-                <div className="space-y-1 border-b border-[#261829] pb-4">
-                  <span className="text-[10.5px] font-mono uppercase tracking-wider text-[#FF2A5F]">
+                <div className="space-y-1 border-b border-border/60 pb-4">
+                  <span className="text-[10.5px] font-mono uppercase tracking-wider text-crimson font-bold">
                     Deep Stage Diagnostics
                   </span>
-                  <h3 className="text-lg font-black text-white">
+                  <h3 className="text-lg font-black text-foreground font-mono">
                     Stage {selectedStageDef.id}: {selectedStageDef.name}
                   </h3>
-                  <p className="text-xs text-zinc-400">{selectedStageDef.details}</p>
+                  <p className="text-xs text-muted-foreground">{selectedStageDef.details}</p>
                 </div>
 
                 {/* 3 Metrics Cards */}
                 <div className="grid grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-[#28192D] bg-[#0E0812] p-3 space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">
+                  <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
                       Stage Duration
                     </span>
-                    <p className="text-base font-bold text-white font-mono">
+                    <p className="text-base font-bold text-foreground font-mono">
                       {selectedStageRunData?.duration || (isJobRunning ? "In progress..." : "—")}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-[#28192D] bg-[#0E0812] p-3 space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">
+                  <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
                       Auto-Retries
                     </span>
                     <p className="text-base font-bold text-emerald-400 font-mono">
@@ -522,27 +522,27 @@ export function AutomationsPipelineView({
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-[#28192D] bg-[#0E0812] p-3 space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">
+                  <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
                       AI Concurrency
                     </span>
-                    <p className="text-base font-bold text-[#38BDF8] font-mono">Limit 5</p>
+                    <p className="text-base font-bold text-sky-400 font-mono">Limit 5</p>
                   </div>
                 </div>
 
                 {/* AI Agent Tool Calls */}
                 <div className="space-y-2">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-400 block">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground block">
                     AI Agent Tool Calls
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {(selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).length === 0 ? (
-                      <span className="text-xs font-mono text-zinc-600">Pending execution</span>
+                      <span className="text-xs font-mono text-muted-foreground/70">Pending execution</span>
                     ) : (
                       (selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).map((tool: string) => (
                         <span
                           key={tool}
-                          className="px-2.5 py-1 rounded-lg border border-[#28192D] bg-[#0E0812] text-xs font-mono text-zinc-300 shadow-sm"
+                          className="px-2.5 py-1 rounded-lg border border-border/70 bg-card/75 text-xs font-mono text-foreground shadow-sm"
                         >
                           {tool}
                         </span>
@@ -554,25 +554,25 @@ export function AutomationsPipelineView({
                 {/* Real Terminal Logs */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                      <Terminal className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Terminal className="h-3.5 w-3.5 text-crimson" />
                       <span>Real-Time Inngest Execution Logs</span>
                     </span>
-                    <span className="text-[10px] font-mono text-zinc-500">
+                    <span className="text-[10px] font-mono text-muted-foreground/70">
                       {isJobRunning ? "Streaming..." : "Persisted"}
                     </span>
                   </div>
 
-                  <div className="p-4 rounded-xl border border-[#261829] bg-[#09060C] text-xs font-mono text-zinc-300 space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar">
+                  <div className="p-4 rounded-xl border border-border/70 bg-background/80 text-xs font-mono text-foreground space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar">
                     {selectedStageRunData?.logs && selectedStageRunData.logs.length > 0 ? (
                       selectedStageRunData.logs.map((log: string, i: number) => (
                         <div key={i} className="flex items-start gap-2">
-                          <span className="text-[#FF2A5F] shrink-0">{">"}</span>
+                          <span className="text-crimson shrink-0">{">"}</span>
                           <span className="leading-relaxed">{log}</span>
                         </div>
                       ))
                     ) : (
-                      <div className="text-zinc-600 italic">No logs recorded for this stage yet.</div>
+                      <div className="text-muted-foreground italic">No logs recorded for this stage yet.</div>
                     )}
                   </div>
                 </div>
@@ -580,8 +580,8 @@ export function AutomationsPipelineView({
                 {/* Action Button: View Synthesized Codemod Diffs */}
                 <div className="pt-2">
                   <Link
-                    href="/dashboard/migrations"
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-white text-xs font-bold shadow-[0_0_20px_rgba(255,42,95,0.4)] hover:bg-[#E11D48] transition-all"
+                    href={`/dashboard/migration-studio?repo=${repository.id}`}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-crimson bg-crimson text-white text-xs font-bold shadow-crimson-glow hover:bg-crimson/90 transition-all"
                   >
                     <span>View Synthesized Codemod Diffs</span>
                     <ExternalLink className="h-4 w-4" />

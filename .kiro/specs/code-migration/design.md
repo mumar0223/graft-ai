@@ -195,7 +195,7 @@ sequenceDiagram
 
 ### Protected Routes and Metrics
 
-`/dashboard/migrations` is an SSR overview that queries repositories with the verified user ID, computes finding status counts for PATCHED/PENDING/PR_OPENED, loads recent ScanJobs, and returns null health for never-scanned repositories. `/dashboard/migrations/review` accepts `repo`, `file`, and `job` query state, verifies repository ownership, loads findings and historical jobs, and passes them to the review client.
+`/dashboard/migration-studio` is an SSR overview that queries repositories with the verified user ID, computes finding status counts for PATCHED/PENDING/PR_OPENED, loads recent ScanJobs, and returns null health for never-scanned repositories. `/dashboard/migration-studio/review` accepts `repo`, `file`, and `job` query state, verifies repository ownership, loads findings and historical jobs, and passes them to the review client.
 
 ### Review Diff Mechanics
 
@@ -222,8 +222,8 @@ Stages 1–5 update ScanJob stage/status before execution and persist stage-spec
 ```mermaid
 sequenceDiagram
     actor Reviewer
-    participant Studio as /dashboard/migrations
-    participant Review as /dashboard/migrations/review
+    participant Studio as /dashboard/migration-studio
+    participant Review as /dashboard/migration-studio/review
     participant Prisma
     participant AI as Vertex AI
     participant GitHub
@@ -241,3 +241,23 @@ sequenceDiagram
     Review->>Notifications: Create SUCCESS notification
     Notifications-->>Reviewer: Bell refresh and review link
 ```
+
+## Route Namespace and Cockpit Infrastructure
+
+The active route contract is:
+
+- `/dashboard/codebase-map` for the Codebase Map explorer.
+- `/dashboard/migration-studio` for the Migration Studio overview.
+- `/dashboard/migration-studio/review?repo=<id>&file=<path>&job=<id>` for the PR Diff Studio.
+- `/dashboard/profile` for developer identity and profile image management.
+- `/dashboard/settings` for persistent sandbox and PR policy controls.
+
+Retired `/dashboard/map`, `/dashboard/migrations`, and `/dashboard/migrations/review` paths must not be used in navigation, notifications, map migration handoffs, automation completion toasts, or command-search navigation.
+
+`CommandSearchDialog` opens from the 64px navbar with Cmd/Ctrl+K or click, debounces `/api/search`, and returns authenticated repositories, deprecation findings, and quick-navigation destinations. UploadThing's authenticated `profileImage` route handles image CDN persistence. `User.settings` stores `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` preferences.
+
+## Dark Theme and Layout Contract
+
+The root layout uses a static dark html class and no dynamic theme provider. Global CSS defines Deep Obsidian, Hyper Crimson, dark color-scheme, six-pixel crimson scrollbars, Geist system sans typography, and the shared 32px `pb-8` dashboard breathing room.
+
+The Migration Studio uses permanent dark mode with Hyper Crimson accents, global crimson scrollbars, and standardized `pb-8` dashboard spacing.

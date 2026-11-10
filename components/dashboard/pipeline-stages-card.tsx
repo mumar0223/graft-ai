@@ -244,27 +244,27 @@ export function PipelineStagesCard({
   const selectedStageRunData = stageLogsData[selectedStageDef.key];
 
   return (
-    <div className="sticky top-6 rounded-2xl border border-[#28192D] bg-[#140D18] p-5 shadow-2xl space-y-5 select-none">
+    <div className="sticky top-6 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 shadow-2xl space-y-5 select-none">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-[#261829]">
+      <div className="flex items-center justify-between pb-3 border-b border-border/60">
         <div className="space-y-0.5 min-w-0">
           <div className="flex items-center gap-2">
             <span
               className={`h-2 w-2 rounded-full ${
                 isJobRunning
-                  ? "bg-[#FF2A5F] animate-ping"
+                  ? "bg-crimson animate-ping"
                   : scanJob?.status === "COMPLETED"
-                  ? "bg-[#10B981]"
-                  : "bg-zinc-500"
+                  ? "bg-emerald-400"
+                  : "bg-muted-foreground"
               }`}
             />
             <span
               className={`text-[10px] font-mono uppercase tracking-wider font-bold ${
                 isJobRunning
-                  ? "text-[#FF2A5F]"
+                  ? "text-crimson"
                   : scanJob?.status === "COMPLETED"
                   ? "text-emerald-400"
-                  : "text-zinc-500"
+                  : "text-muted-foreground"
               }`}
             >
               {isJobRunning
@@ -274,7 +274,7 @@ export function PipelineStagesCard({
                 : "5-Stage Modernization Pipeline"}
             </span>
           </div>
-          <p className="text-xs font-bold text-white truncate max-w-[220px]">
+          <p className="text-xs font-bold text-foreground font-mono truncate max-w-[220px]">
             {selectedRepo?.fullName || "Selected Repository"}
           </p>
         </div>
@@ -283,7 +283,7 @@ export function PipelineStagesCard({
           {/* Button to Dedicated Pipeline Full Subpage */}
           <Link
             href={fullPageViewUrl}
-            className="p-1.5 rounded-lg border border-[#28192D] bg-[#0E0812] text-zinc-400 hover:text-white hover:border-[#FF2A5F]/40 transition-colors"
+            className="p-1.5 rounded-lg border border-border/70 bg-secondary/60 text-muted-foreground hover:text-foreground hover:border-crimson/50 transition-colors"
             title="Open Full Pipeline Page"
           >
             <Maximize2 className="h-3.5 w-3.5" />
@@ -294,7 +294,7 @@ export function PipelineStagesCard({
             type="button"
             onClick={handleTriggerSweep}
             disabled={isJobRunning || isTriggering}
-            className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-white text-[11px] font-bold shadow-[0_0_15px_rgba(255,42,95,0.35)] hover:bg-[#E11D48] transition-all disabled:opacity-50"
+            className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-crimson bg-crimson text-white text-[11px] font-bold shadow-crimson-glow hover:bg-crimson/90 transition-all disabled:opacity-50"
           >
             {isJobRunning || isTriggering ? (
               <>
@@ -351,18 +351,18 @@ export function PipelineStagesCard({
 
       {/* Real Data Empty State Check */}
       {!scanJob && !isJobRunning ? (
-        <div className="rounded-xl border border-[#28192D] bg-[#0E0812] p-8 text-center space-y-3">
-          <Layers className="h-8 w-8 text-zinc-600 mx-auto" />
+        <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-8 text-center space-y-3">
+          <Layers className="h-8 w-8 text-muted-foreground mx-auto" />
           <div className="space-y-1">
-            <h4 className="text-xs font-bold text-white font-mono">No Modernization Runs Found</h4>
-            <p className="text-[11px] text-zinc-500 font-sans leading-relaxed max-w-xs mx-auto">
+            <h4 className="text-xs font-bold text-foreground font-mono">No Modernization Runs Found</h4>
+            <p className="text-[11px] text-muted-foreground font-sans leading-relaxed max-w-xs mx-auto">
               No previous AST runs recorded for this repository. Trigger a sweep to execute the real 5-stage Inngest pipeline.
             </p>
           </div>
           <button
             type="button"
             onClick={handleTriggerSweep}
-            className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-white text-xs font-bold shadow-[0_0_15px_rgba(255,42,95,0.3)] hover:bg-[#E11D48]"
+            className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-crimson bg-crimson text-white text-xs font-bold shadow-crimson-glow hover:bg-crimson/90"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             <span>Run Pipeline Manually Once</span>
@@ -391,24 +391,24 @@ export function PipelineStagesCard({
                   }}
                   className={`rounded-xl border p-2.5 transition-all flex items-center justify-between gap-3 ${
                     isLocked
-                      ? "opacity-40 cursor-not-allowed border-[#261829] bg-[#0A060D]"
+                      ? "opacity-40 cursor-not-allowed border-border/40 bg-secondary/20"
                       : isSelected
-                      ? "cursor-pointer border-[#FF2A5F] bg-[#1F0E20] shadow-[0_0_15px_rgba(255,42,95,0.2)]"
-                      : "cursor-pointer border-[#261829] bg-[#0E0812] hover:border-zinc-700"
+                      ? "cursor-pointer border-crimson/70 bg-crimson/15 shadow-crimson-glow"
+                      : "cursor-pointer border-border/70 bg-secondary/40 hover:border-crimson/40 hover:bg-secondary/60"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
                       className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 text-xs font-mono font-bold ${
                         isStageActive
-                          ? "border-[#FF2A5F] bg-[#FF2A5F]/20 text-[#FF2A5F] animate-pulse"
+                          ? "border-crimson bg-crimson/20 text-crimson animate-pulse"
                           : isStageCompleted
                           ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-400"
                           : isLocked
-                          ? "border-zinc-800 bg-[#09060C] text-zinc-600"
+                          ? "border-border/60 bg-secondary/30 text-muted-foreground"
                           : isSelected
-                          ? "border-[#FF2A5F]/40 bg-[#140D18] text-[#FF2A5F]"
-                          : "border-[#28192D] bg-[#140D18] text-zinc-500"
+                          ? "border-crimson/40 bg-secondary/80 text-crimson"
+                          : "border-border/60 bg-secondary/50 text-muted-foreground"
                       }`}
                     >
                       {isStageActive ? (
@@ -423,28 +423,28 @@ export function PipelineStagesCard({
                     </div>
 
                     <div className="min-w-0 space-y-0.5">
-                      <h5 className="text-xs font-bold text-white truncate">{stage.name}</h5>
-                      <p className="text-[10px] text-zinc-500 truncate">{stage.subtitle}</p>
+                      <h5 className="text-xs font-bold text-foreground font-mono truncate">{stage.name}</h5>
+                      <p className="text-[10px] text-muted-foreground truncate">{stage.subtitle}</p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     {isStageActive ? (
-                      <span className="text-[10px] font-mono font-bold text-[#FF2A5F] animate-pulse">
+                      <span className="text-[10px] font-mono font-bold text-crimson animate-pulse">
                         {activeStageElapsed}s
                       </span>
                     ) : isStageCompleted && stageLogsData[stage.key]?.duration ? (
-                      <span className="text-[10px] font-mono text-zinc-400">
+                      <span className="text-[10px] font-mono text-muted-foreground">
                         {stageLogsData[stage.key].duration}
                       </span>
                     ) : null}
                     <span
                       className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full ${
                         isStageActive
-                          ? "bg-[#FF2A5F]/20 text-[#FF2A5F] border border-[#FF2A5F]/40 font-bold"
+                          ? "bg-crimson/20 text-crimson border border-crimson/40 font-bold"
                           : isStageCompleted
                           ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                          : "bg-zinc-800 text-zinc-500"
+                          : "bg-secondary text-muted-foreground border border-border/50"
                       }`}
                     >
                       {isStageActive ? "RUNNING" : isStageCompleted ? "DONE" : "PENDING"}
@@ -456,11 +456,11 @@ export function PipelineStagesCard({
           </div>
 
           {/* Selected Stage Detail Inspector */}
-          <div className="rounded-xl border border-[#261829] bg-[#0E0812] p-3 space-y-2.5">
+          <div className="rounded-xl border border-border/70 bg-secondary/40 p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
-                <Cpu className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                <span className="text-[11px] font-mono font-bold text-white">
+                <Cpu className="h-3.5 w-3.5 text-crimson" />
+                <span className="text-[11px] font-mono font-bold text-foreground">
                   Stage {selectedStageDef.id}: {selectedStageDef.name}
                 </span>
               </div>
@@ -475,17 +475,17 @@ export function PipelineStagesCard({
 
             {/* AI Agent Tool Calls */}
             <div className="space-y-1">
-              <span className="text-[9.5px] font-mono text-zinc-500 uppercase tracking-wider block">
+              <span className="text-[9.5px] font-mono text-muted-foreground uppercase tracking-wider block">
                 AI Agent Tool Calls
               </span>
               <div className="flex flex-wrap gap-1">
                 {(selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).length === 0 ? (
-                  <span className="text-[10px] font-mono text-zinc-600">Pending execution</span>
+                  <span className="text-[10px] font-mono text-muted-foreground/70">Pending execution</span>
                 ) : (
                   (selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).map((tool: string) => (
                     <span
                       key={tool}
-                      className="px-2 py-0.5 rounded-md border border-[#28192D] bg-[#140D18] text-[9.5px] font-mono text-zinc-300"
+                      className="px-2 py-0.5 rounded-md border border-border/70 bg-card/75 text-[9.5px] font-mono text-foreground"
                     >
                       {tool}
                     </span>
@@ -497,15 +497,15 @@ export function PipelineStagesCard({
             {/* Real-time Terminal Execution Logs */}
             <div className="space-y-1 pt-1">
               <div className="flex items-center justify-between">
-                <span className="text-[9.5px] font-mono text-zinc-500 uppercase tracking-wider flex items-center gap-1">
-                  <Terminal className="h-3 w-3 text-zinc-400" />
+                <span className="text-[9.5px] font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                  <Terminal className="h-3 w-3 text-muted-foreground" />
                   <span>Real Terminal Execution Logs</span>
                 </span>
-                <span className="text-[9.5px] font-mono text-zinc-600">
+                <span className="text-[9.5px] font-mono text-muted-foreground/70">
                   {isJobRunning ? "Streaming..." : "Stored"}
                 </span>
               </div>
-              <div className="p-2 rounded-lg border border-[#261829] bg-[#09060C] text-[10px] font-mono text-zinc-400 space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
+              <div className="p-2 rounded-lg border border-border/70 bg-background/80 text-[10px] font-mono text-foreground space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
                 {selectedStageRunData?.logs && selectedStageRunData.logs.length > 0 ? (
                   selectedStageRunData.logs.map((log: string, i: number) => (
                     <div key={i} className="truncate">
@@ -513,7 +513,7 @@ export function PipelineStagesCard({
                     </div>
                   ))
                 ) : (
-                  <div className="text-zinc-600 italic">No logs recorded for this stage yet.</div>
+                  <div className="text-muted-foreground italic">No logs recorded for this stage yet.</div>
                 )}
               </div>
             </div>
@@ -522,10 +522,10 @@ export function PipelineStagesCard({
             <div className="pt-1">
               <Link
                 href={fullPageViewUrl}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-[#28192D] bg-[#140D18] text-[11px] font-mono font-bold text-zinc-300 hover:text-white hover:border-[#FF2A5F]/40 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-border/70 bg-card/75 text-[11px] font-mono font-bold text-muted-foreground hover:text-foreground hover:border-crimson/50 transition-colors"
               >
                 <span>View Fullscreen Pipeline Page</span>
-                <Maximize2 className="h-3 w-3 text-[#FF2A5F]" />
+                <Maximize2 className="h-3 w-3 text-crimson" />
               </Link>
             </div>
           </div>

@@ -14,6 +14,8 @@ model User {
   avatarUrl         String?
   githubUsername    String?
   githubAccessToken String?
+  bio               String?
+  settings          Json?
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 

@@ -109,8 +109,8 @@ The runtime foundation now hardens the Prisma 7 adapter connection and session-a
 The current protected shell is a two-panel operations cockpit:
 
 - `app/(app)/dashboard/layout.tsx` calls `getVerifiedSession()`, redirects unauthenticated users to `/login`, renders the fixed `DashboardSidebar`, and gives the remaining viewport width to the main panel.
-- `DashboardSidebar` is fixed at 250px with the `#0B070E` surface, `#261829` border, Workspace and Manage navigation groups, Worker Engine Ready state, user profile card, and sign-out action.
-- `DashboardNavbar` is 64px high with a frosted obsidian surface, command search, connected-repository badge, Run AST Sweep action, and avatar chip. It intentionally has no Neon or Inngest status badges.
+- `DashboardSidebar` is fixed at 250px with the Deep Obsidian surface and `#261829` border, current Workspace links for Codebase Map and Migration Studio, Manage links for Profile and Settings, a user profile card, and sign-out action. It intentionally has no Worker Engine status pill.
+- `DashboardNavbar` is 64px high with a frosted obsidian surface, clickable Cmd/Ctrl+K command search, notification popover, connected-repository badge, and current repository action. It intentionally has no avatar chip, Neon badge, or Inngest badge.
 - `DashboardCockpit` renders global health, four telemetry cards, seven-day analytics, stack distribution, connected repositories, and discovered deprecations audit data across the full remaining width.
 
 ## GitHub OAuth and Repository Management
@@ -165,7 +165,7 @@ sequenceDiagram
 
 ### Architecture and Component Hierarchy
 
-The protected map feature is mounted at `/dashboard/map` inside the persistent dashboard shell:
+The protected map feature is mounted at `/dashboard/codebase-map` inside the persistent dashboard shell:
 
 - `CodebaseMapPage` verifies the session, resolves `repo` from Next.js search params, queries the selected user's repository metadata, and passes the initial repository state to `CodebaseMapCockpit`.
 - `CodebaseMapCockpit` owns the two-phase experience. Without `?repo=`, it renders the connected-repository intelligence grid with a two-column search/list and inspection card. With `?repo=<id>`, it renders the full-height direct-background map canvas, graph/file tabs, repository footer, and `AiChatSidebar`.
@@ -230,7 +230,7 @@ Login and signup classify Prisma `P1000`, `P1001`, `P1002`, `P1003`, and databas
 ```mermaid
 sequenceDiagram
     actor User
-    participant Map as /dashboard/map
+    participant Map as /dashboard/codebase-map
     participant API as /api/repositories/:id/map
     participant Scanner as repo-tree-scanner
     participant Graph as Three.js ArchitectureNodeGraph
@@ -259,3 +259,11 @@ sequenceDiagram
 Repository Intelligence now feeds a durable `repo/modernize.requested` workflow. Stage 1 audits the repository's ecosystem manifest, Stage 2 traverses real source structure and updates graph/file-tree state, and ScanJob stage logs preserve per-stage duration and tool calls for the Automation Console. The authenticated repository ID remains the ownership boundary for every trigger and stream request.
 
 `/api/modernize/stream` provides a user-scoped SSE projection of ScanJob stage changes. The automation views consume that stream for the repository overview, schedule page, and full pipeline diagnostics without browser-side interval polling. The pipeline can surface dependency audit output, AST/Doctor findings, Vertex codemod output, syntax-invariant verification, and GitHub branch-head metadata while future branch mutation and PR reconciliation remain separate gates.
+
+## Current Cockpit Route and Account Architecture
+
+The active cockpit route hierarchy uses `/dashboard/codebase-map`, `/dashboard/migration-studio`, `/dashboard/migration-studio/review`, `/dashboard/profile`, and `/dashboard/settings`. Retired map/migrations route directories are not part of the current architecture.
+
+The persistent dashboard shell mounts the fixed sidebar and navbar for every current sub-route. Profile and settings remain user-scoped server-rendered entry points. `/api/search` provides authenticated repository/finding/navigation discovery, and UploadThing's profile image router binds CDN uploads to the verified user.
+
+The Prisma `User` model currently stores `bio` and JSON `settings` in addition to identity and OAuth fields. Settings contain `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` with dark/crimson defaults. The root layout and globals enforce permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and view-level `pb-8` breathing room.

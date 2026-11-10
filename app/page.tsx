@@ -1,4 +1,4 @@
-import { Flame, Sparkles } from "lucide-react";
+import { Flame, Terminal } from "lucide-react";
 import { LandingNavbar } from "@/components/navigation/landing-navbar";
 import { DualWindowShowcase } from "@/components/landing/dual-window-showcase";
 import { CapabilityCards } from "@/components/landing/capability-cards";
@@ -101,7 +101,7 @@ export default async function LandingPage() {
 
             <div className="relative z-10 mx-auto max-w-2xl space-y-6">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3 py-1 text-xs font-medium text-[#FF2A5F]">
-                <Sparkles className="h-3 w-3" />
+                <Terminal className="h-3 w-3" />
                 <span>Zero Manual Refactoring</span>
               </div>
 

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, CheckCircle2, ArrowRight, Layers, FileCode, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ArrowRight, Layers, FileCode, Code2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface DiffSample {
@@ -246,7 +246,7 @@ export function ModernizationSlider() {
       {/* Diff Metrics Bar */}
       <div className="mt-5 pt-4 border-t border-[#261829] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-mono text-zinc-400">
         <div className="flex items-center gap-2 text-emerald-400">
-          <Sparkles className="h-3.5 w-3.5 text-[#FF2A5F]" />
+          <Code2 className="h-3.5 w-3.5 text-[#FF2A5F]" />
           <span>{currentSample.diffSummary}</span>
         </div>
         <span className="text-zinc-500">Dual-layer cache verified</span>

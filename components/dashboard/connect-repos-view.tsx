@@ -91,10 +91,10 @@ export function ConnectReposView({
   // =========================================================================
   if (!isGitHubConnected) {
     return (
-      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-16 select-none flex items-center justify-center bg-[#09060C]">
+      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-16 select-none flex items-center justify-center bg-transparent">
         <div className="flex flex-col sm:flex-row items-center gap-8 max-w-2xl w-full">
           {/* LEFT SIDE: Glowing Crimson GitHub Icon */}
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_35px_rgba(255,42,95,0.45)]">
+          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border border-crimson/40 bg-crimson/15 text-crimson shadow-crimson-glow">
             <svg
               className="h-12 w-12 fill-current"
               viewBox="0 0 24 24"
@@ -106,24 +106,24 @@ export function ConnectReposView({
 
           {/* RIGHT SIDE: Text & Connect Button (NO CARD) */}
           <div className="flex-1 text-center sm:text-left space-y-3">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground font-mono">
               Connect Your GitHub Account
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-sans">
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
               Authorize Graft to discover repositories, run automated AST deprecation scans, and open verified modernization pull requests at 02:00 AM.
             </p>
 
             <div className="pt-2">
               <a
                 href="/api/auth/github"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] px-7 text-sm font-bold text-white shadow-[0_0_25px_rgba(255,42,95,0.45)] transition-all hover:bg-[#E11D48] hover:shadow-[0_0_35px_rgba(255,42,95,0.7)]"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-crimson bg-crimson px-7 text-sm font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
               >
                 <span>Connect GitHub Account</span>
                 <ArrowRight className="h-4 w-4" />
               </a>
             </div>
 
-            <div className="pt-1 flex items-center justify-center sm:justify-start gap-2 text-[11px] text-zinc-500 font-mono">
+            <div className="pt-1 flex items-center justify-center sm:justify-start gap-2 text-[11px] text-muted-foreground font-mono">
               <span>Client ID: Active</span>
               <span>•</span>
               <span className="text-emerald-400">Direct OAuth 2.0</span>
@@ -138,131 +138,131 @@ export function ConnectReposView({
   // STATE B: GITHUB CONNECTED -> REAL REPOSITORIES (ZERO MOCK DATA)
   // =========================================================================
   return (
-    <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-[#09060C]">
+    <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-transparent">
       <div className="w-full max-w-6xl mx-auto space-y-6">
         {/* Top Header (NO BACK BUTTON, NO SEPARATOR LINE) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight text-white">
-            Connected Repositories
-          </h1>
-          <p className="text-xs text-zinc-400 font-mono">
-            <strong className="text-emerald-400">{activeCount} active</strong> ·{" "}
-            {repositories.length} imported into Graft · GitHub: @{user.githubUsername || "connected"}
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground font-mono">
+              Connected Repositories
+            </h1>
+            <p className="text-xs text-muted-foreground font-mono">
+              <strong className="text-emerald-400">{activeCount} active</strong> ·{" "}
+              {repositories.length} imported into Graft · GitHub: @{user.githubUsername || "connected"}
+            </p>
+          </div>
+
+          {/* Sub-page Link for Importing Repositories */}
+          <Link
+            href="/dashboard/connect/import"
+            className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
+          >
+            <span>+ Import Repositories</span>
+          </Link>
         </div>
 
-        {/* Sub-page Link for Importing Repositories */}
-        <Link
-          href="/dashboard/connect/import"
-          className="inline-flex items-center gap-2 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(255,42,95,0.4)] transition-all hover:bg-[#E11D48] hover:shadow-[0_0_25px_rgba(255,42,95,0.6)]"
-        >
-          <span>+ Import Repositories</span>
-        </Link>
-      </div>
+        {/* Full-Width Repository Container */}
+        <div className="space-y-4 w-full">
+          {/* Rounded Search Bar */}
+          <div className="relative w-full">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search installed repositories..."
+              className="w-full h-12 rounded-2xl border border-border/80 bg-card/75 backdrop-blur-md pl-11 pr-4 text-xs text-foreground placeholder:text-muted-foreground focus:border-crimson focus:outline-none focus:ring-1 focus:ring-crimson transition-colors"
+            />
+          </div>
 
-      {/* Full-Width Repository Container */}
-      <div className="space-y-4 w-full">
-        {/* Rounded Search Bar */}
-        <div className="relative w-full">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search installed repositories..."
-            className="w-full h-12 rounded-2xl border border-[#28192D] bg-[#140D18] pl-11 pr-4 text-xs text-white placeholder:text-zinc-500 focus:border-[#FF2A5F]/60 focus:outline-none focus:ring-1 focus:ring-[#FF2A5F]/40 transition-colors"
-          />
-        </div>
-
-        {/* Repository Cards List */}
-        <div className="space-y-3 w-full">
-          {filteredRepositories.length === 0 ? (
-            <div className="rounded-2xl border border-[#28192D] bg-[#140D18] p-12 text-center text-zinc-400 text-xs space-y-3">
-              <p>No repositories connected yet.</p>
-              <Link
-                href="/dashboard/connect/import"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF2A5F] hover:underline"
-              >
-                <span>Click here to import from your GitHub account →</span>
-              </Link>
-            </div>
-          ) : (
-            filteredRepositories.map((repo) => (
-              <div
-                key={repo.id}
-                className="rounded-2xl border border-[#28192D] bg-[#140D18] p-4.5 transition-all hover:border-zinc-700 hover:bg-[#180F1E] flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full"
-              >
-                {/* Left: Framework Icon Badge + Details */}
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#28192D] bg-[#0E0812] text-white">
-                    <FolderGit2 className="h-5 w-5 text-[#FF2A5F]" />
-                  </div>
-
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-white truncate">
-                        {repo.name}
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-500 truncate bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded">
-                        {repo.defaultBranch}
-                      </span>
-                      {repo.language && (
-                        <span className="text-[10px] font-mono text-zinc-400">
-                          • {repo.language}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-zinc-400 font-mono truncate">
-                      {repo.fullName}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Status Pill, Map Link & Smooth Crimson Switch Toggle */}
-                <div className="flex items-center gap-3 shrink-0">
-                  <Link
-                    href={`/dashboard/map?repo=${repo.id}`}
-                    className="p-1.5 px-2.5 rounded-xl border border-[#28192D] bg-[#0E0812] text-zinc-400 hover:text-white hover:border-[#FF2A5F]/40 transition-colors inline-flex items-center gap-1.5 text-xs font-mono"
-                    title="Explore Architecture Map"
-                  >
-                    <Network className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                    <span className="hidden sm:inline">Map</span>
-                  </Link>
-
-                  <span
-                    className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded ${
-                      repo.scanEnabled
-                        ? "bg-[#FF2A5F]/15 text-[#FF2A5F] border border-[#FF2A5F]/30"
-                        : "bg-zinc-900 text-zinc-500 border border-zinc-800"
-                    }`}
-                  >
-                    {repo.scanEnabled ? "MONITORING" : "PAUSED"}
-                  </span>
-
-                  {/* Smooth Toggle Switch */}
-                  <button
-                    type="button"
-                    onClick={(e) => handleToggleScan(repo, e)}
-                    disabled={updatingId === repo.id}
-                    title={repo.scanEnabled ? "Pause automated scans" : "Enable automated scans"}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      repo.scanEnabled ? "bg-[#FF2A5F]" : "bg-zinc-800"
-                    } ${updatingId === repo.id ? "opacity-50" : ""}`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                        repo.scanEnabled ? "translate-x-5" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
-                </div>
+          {/* Repository Cards List */}
+          <div className="space-y-3 w-full">
+            {filteredRepositories.length === 0 ? (
+              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center text-muted-foreground text-xs space-y-3 shadow-lg">
+                <p>No repositories connected yet.</p>
+                <Link
+                  href="/dashboard/connect/import"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-crimson hover:underline"
+                >
+                  <span>Click here to import from your GitHub account →</span>
+                </Link>
               </div>
-            ))
-          )}
+            ) : (
+              filteredRepositories.map((repo) => (
+                <div
+                  key={repo.id}
+                  className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-4.5 transition-all hover:border-crimson/40 hover:bg-card/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full shadow-md"
+                >
+                  {/* Left: Framework Icon Badge + Details */}
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-secondary/60 text-foreground">
+                      <FolderGit2 className="h-5 w-5 text-crimson" />
+                    </div>
+
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-foreground truncate font-mono">
+                          {repo.name}
+                        </span>
+                        <span className="text-[10px] font-mono text-muted-foreground truncate bg-secondary/80 border border-border/60 px-1.5 py-0.5 rounded">
+                          {repo.defaultBranch}
+                        </span>
+                        {repo.language && (
+                          <span className="text-[10px] font-mono text-muted-foreground">
+                            • {repo.language}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground font-mono truncate">
+                        {repo.fullName}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Status Pill, Map Link & Smooth Crimson Switch Toggle */}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <Link
+                      href={`/dashboard/codebase-map?repo=${repo.id}`}
+                      className="p-1.5 px-2.5 rounded-xl border border-border/70 bg-secondary/60 text-muted-foreground hover:text-foreground hover:border-crimson/40 transition-colors inline-flex items-center gap-1.5 text-xs font-mono"
+                      title="Explore Architecture Map"
+                    >
+                      <Network className="h-3.5 w-3.5 text-crimson" />
+                      <span className="hidden sm:inline">Map</span>
+                    </Link>
+
+                    <span
+                      className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded ${
+                        repo.scanEnabled
+                          ? "bg-crimson/15 text-crimson border border-crimson/30"
+                          : "bg-secondary text-muted-foreground border border-border/60"
+                      }`}
+                    >
+                      {repo.scanEnabled ? "MONITORING" : "PAUSED"}
+                    </span>
+
+                    {/* Smooth Toggle Switch */}
+                    <button
+                      type="button"
+                      onClick={(e) => handleToggleScan(repo, e)}
+                      disabled={updatingId === repo.id}
+                      title={repo.scanEnabled ? "Pause automated scans" : "Enable automated scans"}
+                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        repo.scanEnabled ? "bg-crimson" : "bg-neutral-800"
+                      } ${updatingId === repo.id ? "opacity-50" : ""}`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          repo.scanEnabled ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
-    </div>
-  </main>
-);
+    </main>
+  );
 }

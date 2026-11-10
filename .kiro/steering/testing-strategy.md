@@ -48,3 +48,11 @@ inclusion: always
 - Test E2B success/failure/fallback, `/home/user/repo` and `/home/user/patch.*` paths, cleanup, exit codes, stage logs, and ERROR notifications.
 - Test targeted SSE `scanJobId` ownership, stale-job recovery, terminal done events, abort cleanup, and repository switch resets.
 - Test NotificationPopover mount/event refresh, unread/read/delete/clear flows, and the absence of interval polling.
+
+## Cockpit Architecture Validation
+
+- Assert that legacy `/dashboard/map`, `/dashboard/migrations`, and `/dashboard/migrations/review` paths are absent from active navigation and that `/dashboard/codebase-map`, `/dashboard/migration-studio`, and `/dashboard/migration-studio/review` resolve through the protected shell.
+- Test profile GET/PATCH ownership, read-only email/GitHub identity, avatar upload metadata, crop/upload persistence, and telemetry counts.
+- Test settings defaults, boolean validation, 600ms debounced persistence, Reset Defaults, and the three sandbox controls.
+- Test command search with Cmd/Ctrl+K, click open, Escape, debounce, repository/finding/navigation results, user isolation, and route selection.
+- Test dark-only theme invariants, global six-pixel scrollbars, 32px `pb-8` dashboard spacing, and absence of `next-themes` imports/providers.

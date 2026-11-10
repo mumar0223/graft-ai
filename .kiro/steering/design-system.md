@@ -16,8 +16,8 @@ inclusion: always
 
 - `components/dashboard/dashboard-sidebar.tsx` owns the persistent left navigation and uses `w-[250px]`, `min-w-[250px]`, `max-w-[250px]`, `#0B070E` surface, and `#261829` right border.
 - The brand header uses the glowing crimson icon, `GRAFT AI`, and `Modernization Ops` label.
-- The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/map`), `Nightly Automations` (`/dashboard/automations`), `Migration Studio` (`/dashboard/migrations`), and `Activity Logs` (`/dashboard/activity`).
-- The `MANAGE` group contains `Profile` (`/dashboard/profile`), `Security & Tokens` (`/dashboard/security`), and `Settings` (`/dashboard/settings`).
+- The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/codebase-map`), `Nightly Automations` (`/dashboard/automations`), and `Migration Studio` (`/dashboard/migration-studio`).
+- The `MANAGE` group contains `Profile` (`/dashboard/profile`) and `Settings` (`/dashboard/settings`).
 - The bottom section contains a user card with avatar or initials, display name, email, and one-click sign out. Do not restore the removed Worker Engine status pill.
 - Active navigation uses the current pathname and the existing crimson highlight treatment. Keep all sub-route links inside the protected route group even when their page implementations are added later.
 
@@ -57,7 +57,7 @@ inclusion: always
 
 ## Codebase Map Explorer
 
-- `/dashboard/map` has two modes: repository intelligence grid without `?repo=`, and direct-background exploration canvas with `?repo=<id>`.
+- `/dashboard/codebase-map` has two modes: repository intelligence grid without `?repo=`, and direct-background exploration canvas with `?repo=<id>`.
 - Keep the map canvas on `#09060C` with a radial neon dotted grid, no breadcrumb bar, no wrapper card border, and full available height and width.
 - Use floating top-left graph/file controls, a bottom-left collapsible legend, and a responsive repository footer. The footer uses `min-h-11 max-h-24 overflow-y-auto` and `flex-wrap`.
 - The legend uses `Layers`, `Legend`, `max-h-48 overflow-y-auto`, and the six graph state definitions documented in the Repository Intelligence design.
@@ -109,3 +109,19 @@ inclusion: always
 - The Changed Files explorer is a 300px collapsible corner sidebar with crimson folder/file icons, single-line truncated file rows, `+N -N` badges, selected crimson glow, nested overflow-x/y, and only Repository/Branch in its footer.
 - Use a glowing crimson `Approve & Push to GitHub ↗` action and switch to emerald `View GitHub PR ↗` after a successful push. Completion and failure toasts must link to review or diagnostics.
 - Notification popovers use the existing bell and Hyper Crimson surfaces. Refresh only on mount or the `graft:fetch-notifications` event; never poll on an interval.
+
+## Profile, Settings, and Command Search Views
+
+- `/dashboard/profile` uses the standard protected cockpit with profile identity fields, read-only email/GitHub identity, editable display name and bio, circular avatar crop/upload, repository/finding/sweep telemetry, Modernization Lead badge, and GitHub OAuth status.
+- `/dashboard/settings` uses `pb-8` content breathing room, a Reset Defaults action, floating feedback toast, and three persistent sandbox controls: `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript`. Sync changes to `/api/user/settings` after a 600ms debounce.
+- The dashboard navbar command search opens `CommandSearchDialog` through click or `Cmd/Ctrl+K`, searches repositories, deprecation findings, and quick navigation through `/api/search`, and closes with Escape or backdrop click.
+- UploadThing profile images use a circular crop workflow and CDN URL persistence. The upload control must preserve the dark-only cockpit and crimson focus treatment.
+
+## Permanent Dark Theme and Layout Rhythm
+
+- The application is permanently dark. Use `html { color-scheme: dark; }`, `bg-[#09060C]`, `text-[#F8FAFC]`, and the Hyper Crimson `#FF2A5F` accent. Do not restore `next-themes`, light mode, theme scripts, or accent-palette switchers.
+- Keep the global slim crimson scrollbar: `scrollbar-width: thin`, `scrollbar-color: rgba(255, 42, 95, 0.3) transparent`, six-pixel WebKit tracks/thumbs, and transparent tracks.
+- Standardize dashboard content breathing room with `pb-8` / 32px bottom padding. Do not add artificial spacer blocks or page-level footers that create unnecessary scrolling.
+- Preserve the 3D graph dotted overlay `radial-gradient(#261829 1.2px, transparent 1.2px)` with `background-size: 100% 100%, 28px 28px`.
+
+Permanent dark mode is mandatory across the cockpit; there is no light-mode or accent-switcher UI.

@@ -56,13 +56,13 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 4. WHEN a client session consumer mounts or regains focus THE SYSTEM SHALL revalidate `/api/auth/session` and expose a callable `mutate()` refresh operation.
 
 ### Requirement 7
-**User Story:** As a migration operator, I want a persistent operations sidebar and clean command header, so that I can move between modernization workflows without losing telemetry context.
+**User Story:** As a migration operator, I want a persistent operations sidebar and clean command header, so that I can move between current modernization workflows without losing telemetry context.
 
 #### Acceptance Criteria
-1. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide the Workspace links for Dashboard, Connect Repos, Codebase Map, Nightly Automations, Migration Studio, and Activity Logs.
-2. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide the Manage links for Profile, Security & Tokens, and Settings.
-3. WHEN the dashboard header renders THE SYSTEM SHALL show command search, connected repository count, Run AST Sweep, and the user avatar chip in a 64px frosted navbar.
-4. WHEN the sidebar renders THE SYSTEM SHALL show Worker Engine Ready, the authenticated user's profile card, and one-click sign out.
+1. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide current Workspace links for Dashboard, Connect Repos, Codebase Map at `/dashboard/codebase-map`, Nightly Automations, and Migration Studio at `/dashboard/migration-studio`.
+2. WHEN the protected dashboard shell renders THE SYSTEM SHALL provide Manage links for Profile at `/dashboard/profile` and Settings at `/dashboard/settings`.
+3. WHEN the dashboard header renders THE SYSTEM SHALL show command search, connected repository count, notifications, and the current primary repository action in the 64px frosted navbar.
+4. WHEN a user opens Profile or Settings THE SYSTEM SHALL keep the view inside the authenticated two-panel cockpit and preserve the permanent dark Hyper Crimson theme.
 
 ### Requirement 8
 **User Story:** As a modernization operator, I want a durable five-stage pipeline with live progress, so that I can follow dependency auditing through PR preparation without client polling loops.
@@ -80,8 +80,8 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 **User Story:** As a maintainer, I want a protected Migration Studio and reviewable PR diff, so that I can inspect staged changes before pushing them to GitHub.
 
 #### Acceptance Criteria
-1. WHEN an authenticated user opens `/dashboard/migrations` THE SYSTEM SHALL show user-owned repositories with PATCHED, PENDING, PR_OPENED, historical ScanJob, health, and review metrics.
-2. WHEN an authenticated user opens `/dashboard/migrations/review?repo=<id>&file=<path>&job=<id>` THE SYSTEM SHALL load only owned findings and historical jobs and select the requested repository/file/job state.
+1. WHEN an authenticated user opens `/dashboard/migration-studio` THE SYSTEM SHALL show user-owned repositories with PATCHED, PENDING, PR_OPENED, historical ScanJob, health, and review metrics.
+2. WHEN an authenticated user opens `/dashboard/migration-studio/review?repo=<id>&file=<path>&job=<id>` THE SYSTEM SHALL load only owned findings and historical jobs and select the requested repository/file/job state.
 3. WHEN the review studio renders a file THE SYSTEM SHALL provide Split and Unified views in one shared vertical scroll container with full context, line numbers, syntax colors, and code search matches.
 4. WHEN the changed-files explorer is open THE SYSTEM SHALL provide a collapsible hierarchical tree with horizontal/vertical overflow and Repository/Branch footer metadata.
 5. WHEN an approved migration is pushed THE SYSTEM SHALL call the authenticated GitHub API, update findings to `PR_OPENED`, update the ScanJob summary, and create a user-owned SUCCESS notification.
@@ -94,3 +94,25 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN the SSE stream emits `done` THE SYSTEM SHALL dispatch `graft:fetch-notifications` and show a dismissible completion or error toast.
 3. WHEN the navbar notification popover mounts THE SYSTEM SHALL fetch once and refresh only on `graft:fetch-notifications`, never on an interval.
 4. WHEN a notification is read, deleted, or cleared THE SYSTEM SHALL mutate only notifications owned by the verified session user.
+
+### Requirement 11
+**User Story:** As a maintainer, I want the renamed Migration Studio routes and related cockpit APIs to stay coherent, so that review links and navigation never target retired paths.
+
+#### Acceptance Criteria
+1. WHEN a user opens Migration Studio THE SYSTEM SHALL use `/dashboard/migration-studio` and redirect review links to `/dashboard/migration-studio/review`.
+2. WHEN a user opens a migration review with `repo`, `file`, or `job` query state THE SYSTEM SHALL preserve those parameters without using the retired `/dashboard/migrations` namespace.
+3. WHEN the dashboard navigation or command search lists Migration Studio THE SYSTEM SHALL link to `/dashboard/migration-studio`.
+4. WHEN legacy migration route files are absent THE SYSTEM SHALL not generate links to them from notifications, map handoffs, automation toasts, or review actions.
+
+### Requirement 12
+**User Story:** As a developer, I want my profile, settings, search, and uploads to work inside the dark cockpit, so that operational controls stay consistent and user-scoped.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user opens `/dashboard/profile` THE SYSTEM SHALL provide editable name/bio, read-only email/GitHub identity, avatar crop/upload, telemetry, and integration status.
+2. WHEN an authenticated user opens `/dashboard/settings` THE SYSTEM SHALL provide `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` controls with debounced persistence.
+3. WHEN a user presses Cmd/Ctrl+K or clicks the navbar search THE SYSTEM SHALL open a command dialog backed by user-scoped `/api/search` results.
+4. WHEN a profile image is uploaded THE SYSTEM SHALL authorize the UploadThing request and persist only the returned CDN URL for the verified user.
+5. WHEN the application renders THE SYSTEM SHALL remain permanently dark with Hyper Crimson tokens, global crimson scrollbars, and standardized `pb-8` dashboard spacing.
+6. WHEN a developer edits their profile role THE SYSTEM SHALL persist the role through the canonical User profile field without allowing email or OAuth-bound GitHub identity changes.
+
+The Developer role is an editable profile field, while email and OAuth-bound GitHub identity remain read-only.

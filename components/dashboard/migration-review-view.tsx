@@ -421,46 +421,45 @@ export function MigrationReviewView({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#09060C] select-none">
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent select-none">
       {/* ========================================================= */}
       {/* DIRECTLY ABOVE THE CODE BOX: Sleek Inline Action Bar */}
-      {/* (Sitting directly on #09060C canvas, NO outer card, NO border) */}
       {/* ========================================================= */}
-      <div className="px-6 pt-4 pb-3 flex flex-wrap items-center justify-between gap-4 shrink-0 bg-[#09060C]">
-        {/* Top-Left: Sleek ChevronLeft Icon Button + Breadcrumbs (No "Migrations" text) */}
+      <div className="px-6 pt-4 pb-3 flex flex-wrap items-center justify-between gap-4 shrink-0 bg-transparent">
+        {/* Top-Left: Sleek ChevronLeft Icon Button + Breadcrumbs */}
         <div className="flex items-center gap-2 text-xs font-mono">
           <Link
-            href="/dashboard/migrations"
-            className="cursor-pointer inline-flex items-center justify-center h-8 w-8 rounded-lg border border-[#28192D] bg-[#140D18] text-zinc-300 hover:text-white hover:border-[#FF2A5F]/60 transition-all shadow-sm"
-            title="Back to Migrations"
+            href="/dashboard/migration-studio"
+            className="cursor-pointer inline-flex items-center justify-center h-8 w-8 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md text-foreground hover:border-crimson/60 transition-all shadow-sm"
+            title="Back to Migration Studio"
           >
-            <ChevronLeft className="h-4 w-4 text-[#FF2A5F]" />
+            <ChevronLeft className="h-4 w-4 text-crimson" />
           </Link>
 
-          <span className="text-zinc-600">/</span>
+          <span className="text-muted-foreground">/</span>
 
-          <span className="text-zinc-400 font-semibold truncate max-w-[200px] sm:max-w-xs">
+          <span className="text-muted-foreground font-semibold truncate max-w-[200px] sm:max-w-xs">
             {repository.fullName}
           </span>
 
-          <span className="text-zinc-600">/</span>
+          <span className="text-muted-foreground">/</span>
 
-          <span className="text-white font-bold truncate max-w-[160px] sm:max-w-xs">
+          <span className="text-foreground font-bold truncate max-w-[160px] sm:max-w-xs">
             {selectedFilePath}
           </span>
         </div>
 
         {/* Top-Center: Live Search Within Code with matches counter */}
         <div className="relative flex-1 max-w-sm hidden md:block">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <input
             type="text"
             value={codeSearch}
             onChange={(e) => setCodeSearch(e.target.value)}
             placeholder="Search within code..."
-            className="w-full h-8.5 rounded-lg border border-[#28192D] bg-[#140D18] pl-9 pr-16 text-xs text-white placeholder:text-zinc-500 focus:border-[#FF2A5F]/60 focus:outline-none"
+            className="w-full h-8.5 rounded-lg border border-border/80 bg-card/75 backdrop-blur-md pl-9 pr-16 text-xs text-foreground placeholder:text-muted-foreground focus:border-crimson focus:outline-none"
           />
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[10px] font-mono text-zinc-500">
+          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground">
             {codeSearch.trim() && (
               <span className="text-amber-400 font-bold">
                 {matchCount} matches
@@ -472,14 +471,14 @@ export function MigrationReviewView({
 
         {/* Top-Right: [ Split | Unified ] Toggle + Primary Crimson Push Button */}
         <div className="flex items-center gap-3 shrink-0">
-          <div className="flex items-center p-0.5 rounded-lg border border-[#28192D] bg-[#140D18]">
+          <div className="flex items-center p-0.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md">
             <button
               type="button"
               onClick={() => setViewMode("split")}
               className={`cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-all ${
                 viewMode === "split"
-                  ? "bg-[#FF2A5F] text-white shadow-[0_0_8px_rgba(255,42,95,0.4)]"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-crimson text-white shadow-crimson-glow font-bold"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <Columns className="h-3 w-3" />
@@ -491,8 +490,8 @@ export function MigrationReviewView({
               onClick={() => setViewMode("unified")}
               className={`cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-all ${
                 viewMode === "unified"
-                  ? "bg-[#FF2A5F] text-white shadow-[0_0_8px_rgba(255,42,95,0.4)]"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-crimson text-white shadow-crimson-glow font-bold"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <Rows className="h-3 w-3" />
@@ -516,7 +515,7 @@ export function MigrationReviewView({
               type="button"
               onClick={handleApproveAndPush}
               disabled={isPushing}
-              className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[#FF2A5F] bg-[#FF2A5F] text-white text-xs font-mono font-bold shadow-[0_0_15px_rgba(255,42,95,0.35)] hover:bg-[#E11D48] transition-all disabled:opacity-50"
+              className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-crimson bg-crimson text-white text-xs font-mono font-bold shadow-crimson-glow hover:bg-crimson/90 transition-all disabled:opacity-50"
             >
               {isPushing ? (
                 <>
@@ -525,7 +524,7 @@ export function MigrationReviewView({
                 </>
               ) : (
                 <>
-                  <span>Approve & Push to GitHub</span>
+                  <span>Approve &amp; Push to GitHub</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </>
               )}
@@ -544,7 +543,7 @@ export function MigrationReviewView({
           <button
             type="button"
             onClick={() => setPushError(null)}
-            className="text-zinc-400 hover:text-white"
+            className="text-muted-foreground hover:text-foreground"
           >
             ✕
           </button>
@@ -557,12 +556,12 @@ export function MigrationReviewView({
       {/* ========================================================= */}
       <div className="flex-1 flex overflow-hidden px-6 pb-4 relative min-h-0">
         {/* MAIN FULL-HEIGHT CODE BOX */}
-        <div className="flex-1 flex flex-col h-full overflow-hidden rounded-lg border border-[#261829] bg-[#0A050D] shadow-2xl min-w-0">
+        <div className="flex-1 flex flex-col h-full overflow-hidden rounded-lg border border-border/70 bg-card/85 backdrop-blur-xl shadow-2xl min-w-0">
           {/* SLIM FILE HEADER (h-10 / 40px, GitHub Style, NO nested wrapper) */}
-          <div className="h-10 border-b border-[#261829] bg-[#120A15] px-4 flex items-center justify-between gap-3 shrink-0 text-xs font-mono">
+          <div className="h-10 border-b border-border/70 bg-secondary/50 px-4 flex items-center justify-between gap-3 shrink-0 text-xs font-mono">
             <div className="flex items-center gap-2 min-w-0">
-              <FileCode className="h-3.5 w-3.5 text-[#FF2A5F] shrink-0" />
-              <span className="font-bold text-white truncate max-w-md">
+              <FileCode className="h-3.5 w-3.5 text-crimson shrink-0" />
+              <span className="font-bold text-foreground truncate max-w-md">
                 {selectedFilePath}
               </span>
               <button

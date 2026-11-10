@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { GitPullRequest, Check, Terminal, Clock, ShieldCheck, Sparkles, FileCode, CheckCircle2 } from "lucide-react";
+import { GitPullRequest, Check, Terminal, Clock, ShieldCheck, Code2, FileCode, CheckCircle2 } from "lucide-react";
 
 export function DualWindowShowcase() {
   const [typedText, setTypedText] = React.useState("");
@@ -120,7 +120,7 @@ export function DualWindowShowcase() {
             {/* Bottom Status strip */}
             <div className="flex h-9 items-center justify-between border-t border-[#261829] bg-[#130D16] px-4 text-xs font-mono text-zinc-400">
               <span className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                <Code2 className="h-3.5 w-3.5 text-[#FF2A5F]" />
                 <span>Compiler: Babel &amp; TypeScript 5.8 AST Engine</span>
               </span>
               <span className="text-[#38BDF8]">UTF-8 • TSX</span>

@@ -88,3 +88,13 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 3. WHEN a cached graph is absent, contains fewer than 15 nodes, contains `.gitignore` or `checkout.tsx`, or has a node without `z` THE SYSTEM SHALL invalidate the cache and regenerate the graph.
 4. WHEN a repository has `lastScanAt === null` THE SYSTEM SHALL display `Unscanned`, `Pending First AST Scan`, `Scan Queued`, or `—` instead of default health, flag, fixed, or timestamp values.
 5. WHEN login or signup encounters Prisma `P1000`, `P1001`, `P1002`, `P1003`, or a database-reachability error THE SYSTEM SHALL return a human-friendly sanitized response without internal traces, paths, hostnames, or raw credentials.
+
+### Requirement 10
+**User Story:** As a dashboard developer, I want stable route namespaces and account controls, so that repository intelligence remains reachable through the current cockpit architecture.
+
+#### Acceptance Criteria
+1. WHEN a user selects Codebase Map THE SYSTEM SHALL navigate to `/dashboard/codebase-map` and never the retired `/dashboard/map` path.
+2. WHEN a user selects Migration Studio THE SYSTEM SHALL navigate to `/dashboard/migration-studio` and review links SHALL use `/dashboard/migration-studio/review`.
+3. WHEN an authenticated user opens Profile or Settings THE SYSTEM SHALL render those views inside the persistent protected dashboard shell.
+4. WHEN the command search returns navigation results THE SYSTEM SHALL include current cockpit paths and user-scoped repository/finding results only.
+5. WHEN the root application renders THE SYSTEM SHALL use permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and standardized dashboard bottom padding.

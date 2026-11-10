@@ -84,7 +84,7 @@ export function ImportReposView({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-[#09060C]">
+    <div className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-transparent">
       <div className="w-full max-w-6xl mx-auto space-y-6">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -92,23 +92,23 @@ export function ImportReposView({
             <div className="flex items-center gap-2">
               <Link
                 href="/dashboard/connect"
-                className="text-zinc-400 hover:text-white transition-colors inline-flex items-center"
+                className="text-muted-foreground hover:text-foreground transition-colors inline-flex items-center"
                 title="Back to Connected Repositories"
               >
                 <ChevronLeft className="h-6 w-6" />
               </Link>
-              <h1 className="text-2xl font-extrabold tracking-tight text-white">
+              <h1 className="text-2xl font-extrabold tracking-tight text-foreground font-mono">
                 Import Repositories from GitHub
               </h1>
             </div>
-            <p className="text-xs text-zinc-400 font-mono">
-              Showing real repositories for <strong className="text-white">@{githubUsername}</strong> · Select repositories to monitor for nightly AST modernization
+            <p className="text-xs text-muted-foreground font-mono">
+              Showing real repositories for <strong className="text-foreground">@{githubUsername}</strong> · Select repositories to monitor for nightly AST modernization
             </p>
           </div>
 
           <Link
             href="/dashboard/connect"
-            className="text-xs font-semibold text-zinc-400 hover:text-white px-3 py-1.5 rounded-lg border border-[#261829] bg-[#140D18]"
+            className="text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md"
           >
             Done Importing →
           </Link>
@@ -116,20 +116,20 @@ export function ImportReposView({
 
         {/* Rounded Search Bar */}
         <div className="relative w-full">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter discovered repositories..."
-            className="w-full h-12 rounded-2xl border border-[#28192D] bg-[#140D18] pl-11 pr-4 text-xs text-white placeholder:text-zinc-500 focus:border-[#FF2A5F]/60 focus:outline-none focus:ring-1 focus:ring-[#FF2A5F]/40 transition-colors"
+            className="w-full h-12 rounded-2xl border border-border/80 bg-card/75 backdrop-blur-md pl-11 pr-4 text-xs text-foreground placeholder:text-muted-foreground focus:border-crimson focus:outline-none focus:ring-1 focus:ring-crimson transition-colors"
           />
         </div>
 
         {/* Repository List */}
         <div className="space-y-3 w-full">
         {filteredRepos.length === 0 ? (
-          <div className="rounded-2xl border border-[#28192D] bg-[#140D18] p-12 text-center text-zinc-500 text-xs">
+          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center text-muted-foreground text-xs shadow-lg">
             No repositories found matching "{searchQuery}".
           </div>
         ) : (
@@ -140,37 +140,37 @@ export function ImportReposView({
             return (
               <div
                 key={repo.id}
-                className="rounded-2xl border border-[#28192D] bg-[#140D18] p-4.5 transition-all hover:border-zinc-700 hover:bg-[#180F1E] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-4.5 transition-all hover:border-crimson/40 hover:bg-card/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md"
               >
                 {/* Details */}
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#28192D] bg-[#0E0812] text-white mt-0.5">
-                    <FolderGit2 className="h-5 w-5 text-[#FF2A5F]" />
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-secondary/60 text-foreground mt-0.5">
+                    <FolderGit2 className="h-5 w-5 text-crimson" />
                   </div>
 
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-white truncate">
+                      <span className="font-bold text-sm text-foreground truncate font-mono">
                         {repo.name}
                       </span>
                       {repo.private ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-zinc-400 bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-muted-foreground bg-secondary/80 border border-border/60 px-1.5 py-0.5 rounded">
                           <Lock className="h-2.5 w-2.5" />
                           <span>Private</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-zinc-400 bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-muted-foreground bg-secondary/80 border border-border/60 px-1.5 py-0.5 rounded">
                           <Globe className="h-2.5 w-2.5" />
                           <span>Public</span>
                         </span>
                       )}
                     </div>
 
-                    <div className="text-xs text-zinc-400 line-clamp-1 font-sans">
+                    <div className="text-xs text-muted-foreground line-clamp-1 font-sans">
                       {repo.description || "No repository description provided."}
                     </div>
 
-                    <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-500 pt-0.5">
+                    <div className="flex items-center gap-3 text-[11px] font-mono text-muted-foreground pt-0.5">
                       <span>{repo.fullName}</span>
                       <span>•</span>
                       <span>{repo.language || "TypeScript"}</span>
@@ -192,7 +192,7 @@ export function ImportReposView({
                       type="button"
                       disabled={isImporting}
                       onClick={() => handleImport(repo)}
-                      className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] px-4 py-2 text-xs font-bold text-white shadow-[0_0_15px_rgba(255,42,95,0.35)] transition-all hover:bg-[#E11D48] hover:shadow-[0_0_20px_rgba(255,42,95,0.6)] disabled:opacity-50"
+                      className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90 disabled:opacity-50"
                     >
                       {isImporting ? (
                         <>

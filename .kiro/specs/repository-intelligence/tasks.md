@@ -78,3 +78,10 @@
   - [x] 15.1 Expose real user-owned findings, ScanJobs, health state, and PR statuses to Migration Studio.
   - [x] 15.2 Persist architecture/scan completion and failure notifications for the authenticated repository owner.
   - [x] 15.3 Stream targeted ScanJob progress without exposing another user's job by repository or job identifier.
+
+- [x] 16. Implement profile, settings, global search, upload, and finalized cockpit infrastructure.
+  - [x] 16.1 Synchronize the active Codebase Map and Migration Studio route namespaces and retire legacy route references.
+  - [x] 16.2 Add protected Developer Profile view with editable identity/role, read-only OAuth fields, telemetry, crop, and UploadThing CDN avatar flow.
+  - [x] 16.3 Add protected Settings view with debounced `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` persistence.
+  - [x] 16.4 Add Cmd/Ctrl+K and click-open command search across user-owned repositories, findings, and navigation.
+  - [x] 16.5 Lock the application to permanent dark Hyper Crimson mode with global crimson scrollbars and standardized `pb-8` dashboard rhythm.

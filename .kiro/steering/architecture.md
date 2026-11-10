@@ -82,7 +82,7 @@ inclusion: always
 
 ## Codebase Map and Vertex AI Explorer
 
-- Keep `/dashboard/map` inside the protected dashboard route group and preserve the parent sidebar/navbar shell.
+- Keep `/dashboard/codebase-map` inside the protected dashboard route group and preserve the parent sidebar/navbar shell.
 - Use the two-phase map flow: no `repo` query renders the repository intelligence grid; `?repo=<id>` renders the full direct-background architecture canvas without a page reload.
 - Synchronize map and chat state with `?repo=<id>&chatId=<id>` using `history.pushState()` and `history.replaceState()`, never hash fragments or forced reloads.
 - Keep `CodebaseMapCockpit`, `ArchitectureNodeGraph`, `CodebaseFileTree`, `AiChatSidebar`, and `MarkdownRenderer` as separate component boundaries.
@@ -96,7 +96,7 @@ inclusion: always
 - Never create synthetic or virtual symbol nodes. Every graph node must map to a whitelisted repository path and carry a 3D coordinate.
 - Generate spherical coordinates `(x, y, z)` with core community hubs near `r ≈ 100` and outer modules in domain shells around `r ≈ 170–290` to reduce two-dimensional edge crossing.
 - Treat `z` as required graph data. The renderer may normalize legacy records only while invalidating them; it must not silently accept missing coordinates as a valid cached graph.
-- Use the cache invalidation contract in `/api/repositories/[id]/map/route.ts` and `app/(app)/dashboard/map/page.tsx`. `isOldMock` must invalidate absent/short graphs, graphs containing `.gitignore` or `checkout.tsx`, and graphs with any node missing `z`.
+- Use the cache invalidation contract in `/api/repositories/[id]/map/route.ts` and `app/(app)/dashboard/codebase-map/page.tsx`. `isOldMock` must invalidate absent/short graphs, graphs containing `.gitignore` or `checkout.tsx`, and graphs with any node missing `z`.
 - If `lastScanAt === null`, never show a fake health score, flag count, fixed count, or scan timestamp. Use `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders until an AST sweep persists a scan.
 - Auth boundaries in `app/api/auth/login/route.ts`, `app/api/auth/signup/route.ts`, and auth pages must sanitize Prisma `P1000`, `P1001`, `P1002`, `P1003`, and database-reachability errors. Suppress Turbopack traces, filesystem paths, database hostnames, raw Prisma messages, and credentials from logs and client responses.
 
@@ -124,8 +124,8 @@ inclusion: always
 
 ## Migration Studio and PR Diff Architecture
 
-- Keep `/dashboard/migrations` as the protected SSR Migration Studio overview. It queries user-owned repositories, derives `PATCHED`, `PENDING`, and `PR_OPENED` counts, summarizes ScanJobs, and suppresses health metrics for repositories without `lastScanAt`.
-- Keep `/dashboard/migrations/review?repo=<id>&file=<path>&job=<id>` as the protected review studio entry point. Every repository, finding, and historical ScanJob query must remain scoped to the verified user.
+- Keep `/dashboard/migration-studio` as the protected SSR Migration Studio overview. It queries user-owned repositories, derives `PATCHED`, `PENDING`, and `PR_OPENED` counts, summarizes ScanJobs, and suppresses health metrics for repositories without `lastScanAt`.
+- Keep `/dashboard/migration-studio/review?repo=<id>&file=<path>&job=<id>` as the protected review studio entry point. Every repository, finding, and historical ScanJob query must remain scoped to the verified user.
 - Use `migration-review-view.tsx` as a read-only GitHub-style diff viewer. It must support Split and Unified modes, a single shared vertical scroll container for both columns, complete file context, line-number gutters, syntax-colored tokens, live code search, and match highlighting.
 - Keep the review action bar directly on the `#09060C` canvas with a single ChevronLeft control, repository/file breadcrumbs, Split/Unified toggle, copy controls, and the crimson `Approve & Push to GitHub` action that changes to `View GitHub PR` after success.
 - Keep the changed-files explorer corner-attached from below the action bar to the bottom edge. It must be collapsible, support nested folder/file navigation with horizontal and vertical overflow, and show only Repository and Branch in its footer.
@@ -138,3 +138,18 @@ inclusion: always
 - `/api/modernize/stream` accepts `repositoryId` or targeted `scanJobId`, emits initial and changed ScanJob snapshots over SSE, recovers RUNNING jobs older than three minutes to FAILED, and emits `done` on terminal state or abort.
 - Store SUCCESS and ERROR pipeline outcomes in the user-owned `Notification` model. Notification reads, writes, updates, and deletes must remain user-scoped.
 - Use the `graft:fetch-notifications` browser event for on-demand navbar refresh. Do not add interval polling for notifications or pipeline progress.
+
+## Profile, Settings, Search, and Upload Infrastructure
+
+- Keep `/dashboard/profile` and `/dashboard/settings` as protected cockpit views under the persistent sidebar/navbar shell. Profile reads and writes must remain user-scoped through `/api/user/profile`; settings persist through `/api/user/settings`.
+- The profile API may edit display name, bio, and avatar URL, but must keep email and GitHub identity OAuth-bound and read-only. Profile image uploads use the authenticated UploadThing `profileImage` route and persist only the returned CDN URL.
+- Store user preferences in the Prisma `User.settings` JSON field. The supported sandbox controls are `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript`; dark/crimson values are the only accepted theme baseline.
+- `components/dashboard/command-search-dialog.tsx` is opened from the dashboard navbar or `Cmd/Ctrl+K`. It searches user-owned repositories and deprecation findings through `/api/search` and exposes quick navigation to `/dashboard/codebase-map`, `/dashboard/migration-studio`, `/dashboard/profile`, and `/dashboard/settings`.
+- Keep `/api/uploadthing`, `lib/uploadthing.ts`, and `lib/uploadthing-client.ts` server/client boundaries separate. Upload middleware must verify the session and bind uploaded profile images to the authenticated user.
+
+## User Data Model Additions
+
+- `User` owns optional `bio` and JSON `settings` fields in addition to OAuth/profile fields. Any future role field must be added through a Prisma migration and typed API contract; do not infer a role from free-form bio text.
+- Never pass `githubAccessToken` or other server-only session fields through profile client props, search results, or browser-visible JSON.
+
+- The canonical User profile contract includes an optional `role: String?` developer role and `settings: Json?` preferences. Persist role through Prisma rather than overloading `bio`; if a deployment has only the legacy `bio` field, keep role migration work explicit instead of silently treating biography text as a role.

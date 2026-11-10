@@ -55,3 +55,12 @@ inclusion: always
 - Keep GitHub and Vertex credentials server-side. Do not return raw GitHub response bodies, Vertex errors, E2B traces, database paths, or stack traces to the browser or notification details.
 - Treat E2B as a non-root micro-VM. Use `/home/user/repo` and `/home/user/patch.*`, destroy the sandbox after verification, and record only redacted exit-code and invariant receipts.
 - GitHub push must verify the base branch head, write only to an authorized repository, and record the resulting PR URL and finding status under the same user boundary.
+
+## Profile, Settings, Search, and Upload Security
+
+- Protect `/api/user/profile`, `/api/user/settings`, `/api/search`, and UploadThing profile-image middleware with `getVerifiedSession()` and the authenticated user ID.
+- Profile updates may change display name, bio, and avatar URL only. Email and GitHub username remain OAuth-bound and cannot be edited through the profile API.
+- Persist only the three approved sandbox settings: `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript`. Validate boolean types and merge settings within the authenticated user's JSON field.
+- Search results must query only repositories and findings owned by the verified session user. Never include GitHub tokens, password hashes, or internal database fields in command-search results.
+- UploadThing profile image middleware must authorize the user before accepting files, limit image size/count, and persist the resulting CDN URL only to that user's avatar field.
+- Sanitize profile/settings/upload/search errors. Do not return raw Prisma errors, filesystem paths, UploadThing credentials, or provider tokens.
