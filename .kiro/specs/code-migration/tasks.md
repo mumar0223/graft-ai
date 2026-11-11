@@ -56,8 +56,8 @@
 - [x] 12. Implement Agent Studio and autonomous swarm orchestration.
   - [x] 12.1 Add protected `/dashboard/agent-studio` with `?chatId=<id>` server hydration and parent shell placement.
   - [x] 12.2 Add AgentStudioConversation and AgentStudioMessage persistence with user-owned chat history.
-  - [x] 12.3 Add Vertex AI AI SDK 7 SSE streaming with `stopWhen: isStepCount(5)` and continuation events.
-  - [x] 12.4 Add the 11 operational tools, parallel sub-agent dispatch, and 60ms `makeTabStreamer` deltas.
+  - [x] 12.3 Add Vertex AI AI SDK 7 SSE streaming with `stopWhen: isStepCount(8)` and continuation events.
+  - [x] 12.4 Add the 17 operational tools, parallel sub-agent dispatch, and 60ms `createTabStreamer` deltas.
   - [x] 12.5 Add SwarmTabs, Executive Briefing, tool-only ThinkingAccordion, and in-chat repository selection.
   - [x] 12.6 Add local scroll lock, scroll-to-bottom pill, typeable textarea, history rail, dark-rose retry, and same-bubble continuation behavior.
 
@@ -67,3 +67,12 @@
   - [x] 13.3 Stabilize Mermaid loading/render/source/error states at fixed 320px height with cache, debounce, and DOM-error suppression.
   - [x] 13.4 Add Thinking shimmer, tool-only accordion behavior, Copy/Read Aloud assistant actions, local scroll controls, and collapsed history pill.
   - [x] 13.5 Make notification popover clear/dismiss presentation-only with local cutoff and dismissed-ID persistence.
+
+- [x] 14. Implement shared grounded AI tools, rendering parity, and safe write boundaries.
+  - [x] 14.1 Add chunked real GitHub file listing, search, parallel reads, and grounded sub-agent context.
+  - [x] 14.2 Split eight shared archaeology tools from nine Agent Studio-only tools for 17 total Studio tools.
+  - [x] 14.3 Add grounded citation/formatting rules and raw 15-turn conversation history.
+  - [x] 14.4 Extract `createTabStreamer`, `normalizeInspectedFiles`, and `isFilePathMatch` with file tracking and error states.
+  - [x] 14.5 Add Shiki Tokyo Night highlighting, shared Copy/Speak actions, and parallel graph/tree inspection highlights.
+  - [x] 14.6 Add shared GitHub blob/tree/commit/PR push engine with explicit-only push permission and sanitized failures.
+  - [x] 14.7 Add workspace search, code/general/docs/news web modes, and sanitized provider/worker errors.

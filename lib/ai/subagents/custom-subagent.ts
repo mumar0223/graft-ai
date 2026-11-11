@@ -1,11 +1,13 @@
 import { streamText } from "ai";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
+import { buildGroundedRulesBlock } from "./grounding";
 
 export interface CustomSubAgentParams {
   repoName: string;
   topic: string;
   query: string;
+  groundedContext?: string;
   onChunk?: (delta: string) => void;
 }
 
@@ -18,10 +20,14 @@ export async function runCustomArchaeologistSubAgent(
 Repository: "${params.repoName}".
 Specialized Research Topic: "${params.topic}".
 Inquiry: "${params.query}".
+${buildGroundedRulesBlock(params.groundedContext)}
 
 TASK:
-Provide an in-depth codebase audit dossier.
-Include architectural observations, exact file path references, code examples, and actionable modernization recommendations in GitHub Flavored Markdown.`;
+Provide a strictly verified, evidence-backed codebase audit dossier using ONLY the real repository metadata, graph edges, and retrieved source files above.
+- State the exact real dependencies/SDKs found in the codebase.
+- Cite real file paths and line numbers for every observation and bug/risk found.
+- Include real language-tagged code excerpts or \`\`\`diff fixes derived from the actual source lines, and use GFM Markdown tables (never ASCII box tables).
+- Clearly distinguish verified facts from anything not yet retrieved.`;
 
   const result = streamText({
     model,

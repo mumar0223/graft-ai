@@ -267,3 +267,9 @@ The active cockpit route hierarchy uses `/dashboard/codebase-map`, `/dashboard/m
 The persistent dashboard shell mounts the fixed sidebar and navbar for every current sub-route. Profile and settings remain user-scoped server-rendered entry points. `/api/search` provides authenticated repository/finding/navigation discovery, and UploadThing's profile image router binds CDN uploads to the verified user.
 
 The Prisma `User` model currently stores `bio` and JSON `settings` in addition to identity and OAuth fields. Settings contain `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` with dark/crimson defaults. The root layout and globals enforce permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and view-level `pb-8` breathing room.
+
+## Shared Real-Code Inspection and AI Grounding
+
+Repository intelligence now shares `repo-file-tools` with Agent Studio and Sidebar Archaeologist. The boundary resolves owned repositories, lists verified paths, searches real source lines and findings, reads GitHub files in bounded ranges/batches, and constructs grounded context from package.json, graph edges, findings, and retrieved files. AI-inspected file lists are normalized by `tab-streamer` and drive simultaneous graph halos and file-tree expansion/highlighting.
+
+The Sidebar Archaeologist receives eight shared codebase tools through `createSharedArchaeologyTools`; Agent Studio composes those with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.

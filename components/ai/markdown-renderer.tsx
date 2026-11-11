@@ -7,6 +7,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { Check, Copy, Terminal, Network, Loader2, AlertTriangle } from "lucide-react";
+import { loadHighlighter, resolveHighlighterLanguage } from "@/lib/highlighter";
 
 interface MarkdownRendererProps {
   content: string;
@@ -62,7 +63,7 @@ function cleanMermaidDomErrors() {
 
 export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps) {
   return (
-    <div className="w-full text-zinc-200 text-xs sm:text-[13px] leading-relaxed font-sans space-y-3 break-words">
+    <div className="w-full text-zinc-200 text-xs sm:text-[13px] leading-relaxed font-sans space-y-3 break-words select-text">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
@@ -71,37 +72,24 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
             return <>{children}</>;
           },
           code({ node, className, children, ...props }: any) {
-            const match = /language-(\w+)/.exec(className || "");
+            const match = /language-([\w+-]+)/.exec(className || "");
             const language = match ? match[1] : "";
             const rawCode = String(children).replace(/\n$/, "");
             const isInline = !match && !rawCode.includes("\n");
 
             if (isInline) {
               return (
-                <code className="rounded bg-[#1A0E1B] border border-[#28192D] px-1.5 py-0.5 font-mono text-[11.5px] text-[#FF2A5F]">
+                <code className="rounded bg-[#1A0E1B] border border-[#28192D] px-1.5 py-0.5 font-mono text-[11.5px] text-[#FF2A5F] select-text">
                   {children}
                 </code>
               );
             }
 
-            if (language === "mermaid") {
+            if (language.toLowerCase() === "mermaid") {
               return <MermaidBlock chart={rawCode} isStreaming={isStreaming} />;
             }
 
-            return (
-              <div className="my-3 rounded-xl border border-[#28192D] bg-[#0E0812] overflow-hidden text-xs">
-                <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#28192D] bg-[#140D18] text-[11px] text-zinc-400 font-mono">
-                  <div className="flex items-center gap-1.5">
-                    <Terminal className="h-3 w-3 text-[#FF2A5F]" />
-                    <span>{language || "code"}</span>
-                  </div>
-                  <CopyButton text={rawCode} />
-                </div>
-                <pre className="p-3.5 overflow-x-auto font-mono text-[11.5px] leading-relaxed text-zinc-300">
-                  <code>{children}</code>
-                </pre>
-              </div>
-            );
+            return <ShikiCodeBlock code={rawCode} language={language} isStreaming={isStreaming} />;
           },
           table({ children }: any) {
             return (
@@ -154,6 +142,134 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
   );
 }
 
+const shikiLineCache = new Map<string, React.ReactNode[][]>();
+
+function setShikiCache(key: string, lines: React.ReactNode[][]) {
+  if (shikiLineCache.size > 250) {
+    const oldestKey = shikiLineCache.keys().next().value;
+    if (oldestKey) shikiLineCache.delete(oldestKey);
+  }
+  shikiLineCache.set(key, lines);
+}
+
+function ShikiCodeBlock({
+  code,
+  language,
+  isStreaming,
+}: {
+  code: string;
+  language: string;
+  isStreaming?: boolean;
+}) {
+  const normalizedLang = (language || "").toLowerCase().trim();
+  const resolvedLang = React.useMemo(
+    () => resolveHighlighterLanguage(normalizedLang),
+    [normalizedLang]
+  );
+  const cacheKey = resolvedLang ? `${resolvedLang}::${code}` : "";
+  const [asyncResult, setAsyncResult] = React.useState<{
+    key: string;
+    lines: React.ReactNode[][];
+  } | null>(() => {
+    const cached = cacheKey ? shikiLineCache.get(cacheKey) : undefined;
+    return cached ? { key: cacheKey, lines: cached } : null;
+  });
+
+  const highlightedLines = cacheKey
+    ? shikiLineCache.get(cacheKey) ?? (asyncResult?.key === cacheKey ? asyncResult.lines : null)
+    : null;
+
+  React.useEffect(() => {
+    if (!resolvedLang || !code || shikiLineCache.has(cacheKey)) {
+      return;
+    }
+
+    let cancelled = false;
+    const runHighlight = async () => {
+      try {
+        const highlighter = await loadHighlighter(resolvedLang);
+        if (!highlighter || cancelled) return;
+        const result = highlighter.highlight(code);
+        if (cancelled) return;
+        setShikiCache(cacheKey, result.lines);
+        setAsyncResult({ key: cacheKey, lines: result.lines });
+      } catch {
+        // Fallback to plain monospace lines cleanly
+      }
+    };
+
+    if (isStreaming) {
+      const timer = setTimeout(runHighlight, 45);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+
+    runHighlight();
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, code, resolvedLang, isStreaming]);
+
+  const rawLines = React.useMemo(() => code.split("\n"), [code]);
+  const isDiff =
+    normalizedLang === "diff" || normalizedLang === "patch" || normalizedLang === "udiff";
+
+  return (
+    <div className="my-3 rounded-xl border border-[#28192D] bg-[#0B0710] overflow-hidden text-xs shadow-inner">
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#28192D] bg-[#140D18] text-[11px] text-zinc-400 font-mono select-none">
+        <div className="flex items-center gap-1.5">
+          <Terminal className="h-3 w-3 text-[#FF2A5F]" />
+          <span className="lowercase">{resolvedLang || normalizedLang || "code"}</span>
+        </div>
+        <CopyButton text={code} />
+      </div>
+      <pre className="py-3 overflow-x-auto font-mono text-[11.5px] leading-relaxed text-[#A9B1D6] select-text">
+        <code className="block min-w-max">
+          {(highlightedLines ?? rawLines).map((lineItem, idx) => {
+            const rawLine = rawLines[idx] ?? "";
+            let diffRowClass = "";
+            let fallbackTextColor = "";
+
+            if (isDiff) {
+              if (rawLine.startsWith("+") && !rawLine.startsWith("+++")) {
+                diffRowClass = "bg-emerald-500/10 border-l-2 border-emerald-400/70";
+                fallbackTextColor = "text-emerald-300";
+              } else if (rawLine.startsWith("-") && !rawLine.startsWith("---")) {
+                diffRowClass = "bg-[#FF2A5F]/12 border-l-2 border-[#FF2A5F]/80";
+                fallbackTextColor = "text-[#FF6B8E]";
+              } else if (rawLine.startsWith("@@")) {
+                diffRowClass = "bg-[#28192D]/50";
+                fallbackTextColor = "text-sky-300";
+              }
+            }
+
+            const renderedLine = Array.isArray(lineItem) ? (
+              lineItem.length > 0 ? (
+                lineItem
+              ) : (
+                <span>{" "}</span>
+              )
+            ) : (
+              <span className={fallbackTextColor}>{lineItem || " "}</span>
+            );
+
+            return (
+              <span
+                key={idx}
+                className={`block px-3.5 min-h-[18.5px] ${diffRowClass}`}
+              >
+                {renderedLine}
+              </span>
+            );
+          })}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = React.useState(false);
 
@@ -167,7 +283,7 @@ function CopyButton({ text }: { text: string }) {
     <button
       onClick={handleCopy}
       type="button"
-      className="cursor-pointer inline-flex items-center gap-1 text-zinc-400 hover:text-white transition-colors"
+      className="cursor-pointer select-none inline-flex items-center gap-1 text-zinc-400 hover:text-white transition-colors"
       title="Copy to clipboard"
     >
       {copied ? (

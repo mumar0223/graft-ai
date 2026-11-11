@@ -81,3 +81,12 @@ inclusion: always
 - Sanitize Agent Studio stream and chat API errors. Do not send raw Vertex, Prisma, filesystem, or provider messages in SSE `error` events or JSON responses.
 - Mermaid diagrams are model-generated content. Keep error rendering suppressed, clean injected DOM nodes, and treat `securityLevel: loose` as a contained client renderer boundary with no trusted HTML or credential access.
 - NotificationPopover dismissal is presentation-only. Never issue destructive notification deletes from popover clear actions, and isolate local-storage keys by authenticated user where shared-browser use is possible.
+
+## Shared AI and GitHub Error Hygiene
+
+- Grounded file tools must resolve repositories from `where: { userId }` and never fall back to another repository when a supplied repository ID is invalid. Enforce the same source-path whitelist before reading or writing.
+- `conversation-history` may pass the last 15 raw turns without summarization, but conversation and assistant-message IDs must remain same-user and same-conversation scoped.
+- `push_to_github_pr` is an explicit-only write gate. It must never run as a post-audit or post-scan side effect. Sanitize GitHub 401/403/404/422 failures and never return raw provider bodies or tokens.
+- `dispatchScanJobToWorker` must delete orphaned ScanJobs when Inngest dispatch fails and return a brief retry-safe message. Exa, SerpApi, Studio SSE, and generic API failures must use sanitized user-facing messages.
+- Shared file tools and AI results must not expose credentials, provider keys, raw stack traces, or untrusted arbitrary paths.
+- `buildRawConversationMessages` passes only the latest raw 15 persisted conversation turns into model context; never expose older context, credentials, or raw provider failures beyond the user boundary.

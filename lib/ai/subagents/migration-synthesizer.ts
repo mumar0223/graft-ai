@@ -1,11 +1,13 @@
 import { streamText } from "ai";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
+import { buildGroundedRulesBlock } from "./grounding";
 
 export interface MigrationSynthParams {
   repoName: string;
   targetFramework?: string;
   filesToMigrate?: string[];
+  groundedContext?: string;
   onChunk?: (delta: string) => void;
 }
 
@@ -14,13 +16,14 @@ export async function runMigrationSynthesizerSubAgent(params: MigrationSynthPara
 
   const prompt = `You are the Specialized Migration Synthesizer Sub-Agent in Graft Modernization Engine.
 Target Repository: "${params.repoName}".
-Target Framework Upgrade: "${params.targetFramework || "Next.js 16 App Router & React 19"}".
-Files to Modernize: ${params.filesToMigrate?.join(", ") || "Key flagged files"}.
+Target Upgrade / Goal: "${params.targetFramework || "Modernize retrieved files to current stable patterns"}".
+Files in Scope: ${params.filesToMigrate?.join(", ") || "Retrieved repository files"}.
+${buildGroundedRulesBlock(params.groundedContext)}
 
 TASK:
-1. Synthesize verified code replacements and AST migration recipes.
-2. Provide unified Git diff blocks \`\`\`diff ready for automated PR creation.
-3. Include package.json dependency bumps and migration verification steps.`;
+1. Synthesize concrete code fixes or modernization patches grounded strictly in the retrieved source code and real \`package.json\` versions above.
+2. Provide clean unified Git diff blocks \`\`\`diff derived directly from the real file lines shown above.
+3. Summarize any real \`package.json\` dependency updates and exact verification steps in a GFM Markdown table.`;
 
   const result = streamText({
     model,

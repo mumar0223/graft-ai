@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { isFilePathMatch } from "@/lib/ai/tab-streamer";
 import {
   ZoomIn,
   ZoomOut,
@@ -251,27 +252,45 @@ export function ArchitectureNodeGraph({
       edgesLinesRef.current = null;
     }
 
-    const activeTargetId = selectedNode?.id || hoveredNode?.id;
-    const connectedIds = activeTargetId ? adjacencyMap.get(activeTargetId) : null;
+    // Collect all nodes actively inspected by AI (supports parallel multi-file highlighting)
+    const reviewedNodeIds = new Set<string>();
+    filteredNodes.forEach((node) => {
+      if (isFilePathMatch(node.path, reviewedFiles)) {
+        reviewedNodeIds.add(node.id);
+      }
+    });
+
+    const manualFocusId = selectedNode?.id || hoveredNode?.id || null;
+    const activeFocusIds = new Set<string>(reviewedNodeIds);
+    if (manualFocusId) {
+      activeFocusIds.add(manualFocusId);
+    }
+
+    const hasActiveSpotlight = activeFocusIds.size > 0;
+    const connectedToFocus = new Set<string>();
+    activeFocusIds.forEach((focusId) => {
+      adjacencyMap.get(focusId)?.forEach((neighborId) => connectedToFocus.add(neighborId));
+    });
 
     // 1. Build 3D Node Meshes
     filteredNodes.forEach((node) => {
       const isSelected = selectedNode?.id === node.id;
       const isHovered = hoveredNode?.id === node.id;
-      const isDimmed = activeTargetId && activeTargetId !== node.id && !connectedIds?.has(node.id);
+      const isActivelyReviewed = reviewedNodeIds.has(node.id);
+      const isFocused = isSelected || isHovered || isActivelyReviewed;
+      const isNeighbor = connectedToFocus.has(node.id);
+      const isDimmed = hasActiveSpotlight && !isFocused && !isNeighbor;
       const isDeprecated = node.category === "deprecated";
-      const isActivelyReviewed = reviewedFiles.some(
-        (f) => f === node.path || node.path.endsWith(f)
-      );
 
       const colorHex = isDeprecated ? "#FC5C65" : node.communityColor || "#5B8FF9";
-      const radius = (isSelected || isHovered ? node.size * 1.3 : node.size) || 5;
+      const radiusScale = isSelected || isHovered ? 1.35 : isActivelyReviewed ? 1.3 : 1;
+      const radius = (node.size || 5) * radiusScale;
 
       const geometry = new THREE.SphereGeometry(radius, 28, 28);
       const material = new THREE.MeshStandardMaterial({
         color: new THREE.Color(colorHex),
-        emissive: new THREE.Color(colorHex),
-        emissiveIntensity: isSelected || isHovered ? 0.95 : isDeprecated ? 0.75 : 0.35,
+        emissive: new THREE.Color(isActivelyReviewed && !isDeprecated ? "#FF2A5F" : colorHex),
+        emissiveIntensity: isFocused ? 0.95 : isDeprecated ? 0.75 : 0.35,
         roughness: 0.25,
         metalness: 0.3,
         transparent: true,
@@ -285,14 +304,14 @@ export function ArchitectureNodeGraph({
       scene.add(mesh);
       meshesMapRef.current.set(node.id, mesh);
 
-      // Glowing Outer Ring for Deprecated or Active AST review files
+      // Glowing Outer Ring for Deprecated or Active AST review / Focused nodes
       if (isDeprecated || isActivelyReviewed) {
-        const ringGeo = new THREE.RingGeometry(radius + 3, radius + 5, 32);
+        const ringGeo = new THREE.RingGeometry(radius + 3, radius + 5.2, 32);
         const ringMat = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(isDeprecated ? "#FC5C65" : "#FF2A5F"),
+          color: new THREE.Color(isActivelyReviewed ? "#FF2A5F" : "#FC5C65"),
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: isDimmed ? 0.1 : 0.85,
+          opacity: isDimmed ? 0.1 : isActivelyReviewed ? 0.95 : 0.85,
         });
         const halo = new THREE.Mesh(ringGeo, ringMat);
         halo.position.set(node.x, node.y, node.z || 0);
@@ -312,8 +331,9 @@ export function ArchitectureNodeGraph({
       if (!sourceNode || !targetNode) return;
 
       const isConnectedToActive =
-        activeTargetId && (e.source === activeTargetId || e.target === activeTargetId);
-      const isDimmed = activeTargetId && !isConnectedToActive;
+        hasActiveSpotlight &&
+        (activeFocusIds.has(e.source) || activeFocusIds.has(e.target));
+      const isDimmed = hasActiveSpotlight && !isConnectedToActive;
 
       edgeCoords.push(sourceNode.x, sourceNode.y, sourceNode.z || 0);
       edgeCoords.push(targetNode.x, targetNode.y, targetNode.z || 0);
@@ -322,7 +342,7 @@ export function ArchitectureNodeGraph({
         isConnectedToActive ? "#FF2A5F" : sourceNode.communityColor || "#5B8FF9"
       );
 
-      const alpha = isConnectedToActive ? 0.9 : isDimmed ? 0.03 : 0.25;
+      const alpha = isConnectedToActive ? 0.92 : isDimmed ? 0.03 : 0.25;
       baseColor.multiplyScalar(alpha);
 
       edgeColors.push(baseColor.r, baseColor.g, baseColor.b);

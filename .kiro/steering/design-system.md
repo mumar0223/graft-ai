@@ -147,3 +147,11 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - Keep the sticky Agent Studio input on a transparent-to-background gradient without backdrop blur. The collapsed history rail is a rounded-full pill containing New Studio Session and Open History actions.
 - NotificationPopover clear and dismiss controls remove items from the popover only. Persist `graft_popover_cleared_at` and `graft_popover_dismissed_ids` locally, fetch up to 20 rows, filter locally, and display the top five without deleting PostgreSQL history.
 - SwarmTabs renders a maximum of ten content-bearing tabs.
+
+## Grounded AI Rendering and Code Inspection
+
+- Render code blocks through Shiki Core with `createJavaScriptRegexEngine`, Tokyo Night, lazy language/alias loading, and a bounded 250-entry line cache. Preserve `select-text` on assistant messages and code blocks.
+- Use shared `CopyMessageButton` and `SpeakMessageButton` for Agent Studio and Sidebar Archaeologist assistant actions. Speech synthesis must strip Markdown and cancel on unmount.
+- The 3D graph and Codebase File Tree use normalized `ToolCallItem.files` and `isFilePathMatch` to highlight multiple inspected files. Graph nodes/edges not connected to inspected/selected paths dim; inspected nodes glow crimson; reviewed tree folders auto-expand and files show AI Inspecting badges.
+- Grounded sub-agent output must cite only retrieved repository paths/symbols/packages and use clean GFM, Shiki code blocks, and quoted Mermaid labels.
+- Use the shared `CopyMessageButton` and `SpeakMessageButton`, `createTabStreamer`, `codebase_doctor` tab, and explicit-only `push_to_github_pr` presentation. Syntax-highlighted Markdown uses Shiki Core Tokyo Night with selectable text.

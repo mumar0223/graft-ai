@@ -1,11 +1,13 @@
 import { streamText } from "ai";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
+import { buildGroundedRulesBlock } from "./grounding";
 
 export interface AstScanParams {
   repoName: string;
   targetFiles?: string[];
   focusPackage?: string;
+  groundedContext?: string;
   onChunk?: (delta: string) => void;
 }
 
@@ -14,20 +16,19 @@ export async function runAstDeprecationSubAgent(params: AstScanParams): Promise<
 
   const prompt = `You are the Specialized AST Deprecation Auditor Sub-Agent in Graft Modernization Engine.
 Target Repository: "${params.repoName}".
-Target Files/Scope: ${params.targetFiles?.join(", ") || "Full Codebase Syntax Tree"}.
-Focus Framework/Package: ${params.focusPackage || "Next.js 15/16, React 19, Node.js modern APIs"}.
+Target Files/Scope: ${params.targetFiles?.join(", ") || "Inspected Repository Files"}.
+Focus Area: ${params.focusPackage || "Actual frameworks and packages detected in package.json and source files"}.
+${buildGroundedRulesBlock(params.groundedContext)}
 
 TASK:
-Perform a deep AST deprecation audit. 
-1. Identify deprecated patterns (e.g., deprecated router methods, React 19 forwardRef removal, outdated lifecycle hooks, deprecated Node.js buffers/crypto, Prisma 7 breaking changes).
-2. For each finding, provide:
-   - File Path & Line Numbers
-   - Deprecated Symbol vs. Modern Replacement
-   - Severity: CRITICAL | WARNING | INFO
-   - Code Diff block: \`\`\`diff with - (removed) and + (added)
-3. Include an executive summary and recommended modernization order.
-
-Produce structured, professional GitHub-flavored Markdown.`;
+Perform a strictly factual AST and API deprecation audit based ONLY on the retrieved files and findings above.
+1. Inspect the actual stack in \`package.json\` and the real imports/APIs in the retrieved files.
+2. For each real issue or verified deprecation finding discovered, provide:
+   - Exact File Path & Line Numbers observed
+   - Actual Symbol / API & Modern Replacement (with severity: \`CRITICAL\` | \`WARNING\` | \`INFO\`)
+   - Concrete \`\`\`diff block using \`-\` and \`+\` lines based on real code from the file
+3. If the inspected files show clean, modern usage with no deprecations, state that truthfully and summarize verified versions and code health instead of fabricating bugs.
+4. End with a GFM Markdown summary table and prioritized action list.`;
 
   const result = streamText({
     model,

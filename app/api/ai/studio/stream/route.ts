@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { streamText, isStepCount } from "ai";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getStudioTools, type StudioInteractiveUi } from "@/lib/ai/studio-tools";
+import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 
 export const dynamic = "force-dynamic";
@@ -25,18 +26,32 @@ export async function POST(req: NextRequest) {
 
     const isToolContinuation = Boolean(toolResponse && toolResponse.selection);
 
-    if (!isToolContinuation && (!prompt || typeof prompt !== "string")) {
+    if (!isToolContinuation && (!prompt || typeof prompt !== "string" || !prompt.trim())) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
 
     // Determine the actual model prompt
     const modelPrompt = isToolContinuation
-      ? `[Tool Response] Target repository selected: "${toolResponse.selection.repoName}" (branch: "main"). Proceed directly with the autonomous inspection and modernization.`
+      ? `[Tool Response] Target repository selected: "${toolResponse.selection.repoName}" (branch: "${
+          toolResponse.selection.branch || "main"
+        }"). Proceed directly with the autonomous inspection and modernization.`
       : prompt.trim();
 
-    // 1. Find or create studio conversation
-    let convId = existingConversationId;
-    if (!convId) {
+    // 1. Find & verify ownership, or create studio conversation
+    let convId = existingConversationId as string | undefined;
+    if (convId) {
+      const ownedConv = await prisma.agentStudioConversation.findFirst({
+        where: { id: convId, userId: session.user.id },
+        select: { id: true },
+      });
+      if (!ownedConv) {
+        return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+      }
+      await prisma.agentStudioConversation.update({
+        where: { id: convId },
+        data: { updatedAt: new Date() },
+      });
+    } else {
       const title = modelPrompt.slice(0, 36) + (modelPrompt.length > 36 ? "..." : "");
       const created = await prisma.agentStudioConversation.create({
         data: {
@@ -45,11 +60,6 @@ export async function POST(req: NextRequest) {
         },
       });
       convId = created.id;
-    } else {
-      await prisma.agentStudioConversation.update({
-        where: { id: convId },
-        data: { updatedAt: new Date() },
-      });
     }
 
     // 2. Persist user message ONLY when this is a real user prompt (NOT a tool continuation)
@@ -58,10 +68,19 @@ export async function POST(req: NextRequest) {
         data: {
           conversationId: convId,
           role: "user",
-          content: prompt,
+          content: modelPrompt,
         },
       });
     }
+
+    // 2b. Load last 15 raw messages in conversation (no summarization or compaction)
+    const recentRows = await prisma.agentStudioMessage.findMany({
+      where: { conversationId: convId },
+      orderBy: { createdAt: "desc" },
+      take: 15,
+      select: { role: true, content: true },
+    });
+    const rawMessages = buildRawConversationMessages(recentRows, modelPrompt);
 
     // 3. Track tool calls, sub-agent tabs, and interactive UI states
     const toolCallsMap = new Map<string, ToolCallItem>();
@@ -76,8 +95,8 @@ export async function POST(req: NextRequest) {
 
     if (isToolContinuation) {
       if (assistantMessageId) {
-        existingAssistantMessage = await prisma.agentStudioMessage.findUnique({
-          where: { id: assistantMessageId },
+        existingAssistantMessage = await prisma.agentStudioMessage.findFirst({
+          where: { id: assistantMessageId, conversationId: convId },
         });
       }
       // If not found by ID (e.g. temporary client ID), find the latest assistant message in this conversation
@@ -134,9 +153,14 @@ export async function POST(req: NextRequest) {
     const stream = new ReadableStream({
       async start(controller) {
         const sendEvent = (event: string, data: any) => {
-          controller.enqueue(
-            encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-          );
+          if (req.signal.aborted) return;
+          try {
+            controller.enqueue(
+              encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+            );
+          } catch {
+            // Stream closed by client
+          }
         };
 
         // Notify client of conversationId and message continuation target
@@ -176,40 +200,49 @@ export async function POST(req: NextRequest) {
           });
 
           const systemPrompt = `You are the Lead Modernization Architect of the Graft Agent Studio.
-You orchestrate specialized sub-agents and pipeline execution to inspect codebases, calculate breaking blast radii, synthesize PR recipes, and modernize legacy software.
+You orchestrate real codebase inspection, specialized sub-agents, and pipeline execution to inspect codebases, calculate breaking blast radii, synthesize PR recipes, and modernize legacy software.
 
 AVAILABLE OPERATIONAL TOOLS:
-1. ask_repository_selection: When the user asks to inspect, modernize, audit, or sweep a repository and has NOT specified which connected repository to target, or when multiple matches exist, you MUST call this tool. It renders an inline searchable dropdown in the chat with real-time health scores and locked default branch (main).
-2. run_ast_deprecation_subagent: Dispatches the AST Deprecation Auditor. Analyzes syntax trees for deprecated Next.js / React 19 / Node.js APIs and generates diff blocks.
-3. run_dependency_tracer_subagent: Dispatches the Dependency Graph Tracer. Analyzes caller-callee trees, blast radius, and Mermaid diagrams.
-4. run_migration_synthesizer_subagent: Synthesizes automated PR patch recipes and package.json upgrades.
-5. universal_codebase_web_search: Grounded web search across Exa and SerpApi for real migration docs and GitHub issues.
-6. run_codebase_doctor: Audits codebase architecture, calculates 0-100% health score, and updates 3D map nodes.
-7. run_pipeline_stage: Awakens ANY specific stage (1=Dependency Sentinel, 2=AST Deprecation Auditor, 3=Blast Radius Tracer, 4=Migration Synthesizer, 5=PR Dispatcher) or runs the full pipeline.
-8. trigger_repository_sweep: Launches an autonomous 5-stage sweep across a repository.
-9. set_repository_schedule: Configures automated nightly/weekly sweep timing.
-10. get_staged_diffs: Retrieves pending deprecation findings and staged patches.
-11. run_custom_subagent: Deep-dive custom codebase archaeologist for any domain topic.
+1. ask_repository_selection: When the user asks to inspect, modernize, audit, or sweep a repository and has NOT specified which connected repository to target, or when multiple matches exist, call this tool. It renders an inline searchable selector with health scores.
+2. list_repo_files: Lists verified file paths in the target repository. Always discover exact filenames before claiming stack or path details.
+3. search_code: Searches real source lines, filenames, symbols, and recorded AST findings across the repository.
+4. read_repo_file: Reads real GitHub file contents! Supports reading one file (\`path\`), multiple files IN PARALLEL (\`paths: [...]\` or \`ranges: [...]\`), and smart line-window slicing (\`startLine\` / \`endLine\`, max 350 lines per call). Large files >450 lines automatically return lines 1-250 + a symbol outline so you only inspect relevant lines.
+5. run_ast_deprecation_subagent: Dispatches the AST Deprecation Auditor grounded in real repository files & findings.
+6. run_dependency_tracer_subagent: Dispatches the Dependency Graph Tracer grounded in verified graph edges & source imports.
+7. run_migration_synthesizer_subagent: Synthesizes automated PR patch diffs grounded in real source files & package.json.
+8. search_workspace: Searches across ALL connected repositories, flagged AST symbols, recent scan jobs, and workspace pages when exploring broadly before targeting one repo.
+9. universal_codebase_web_search: Searches technical library docs & migration guides for code upgrades.
+10. web_search: Searches the live web for tech news, recent announcements, CVE advisories, release notes, non-code docs, and general web articles.
+11. run_codebase_doctor: Audits codebase architecture, computes health score, and updates 3D map nodes.
+12. run_pipeline_stage: Launches ANY specific stage (1-5) or full pipeline via background worker.
+13. trigger_repository_sweep: Triggers a full 5-stage background sweep.
+14. set_repository_schedule: Configures automated nightly/weekly sweep timing.
+15. get_staged_diffs: Retrieves pending deprecation findings and staged patches.
+16. run_custom_subagent: Deep-dive custom codebase archaeologist grounded in real repository files.
+17. push_to_github_pr: Commits real code changes / staged patches to a new branch and opens a Pull Request on GitHub.
 
-CRITICAL PARALLEL EXECUTION & HEAD AI OUTPUT RULES:
-- PARALLEL SUB-AGENT DISPATCH: When the user request involves multiple facets (e.g. audit syntax deprecations AND trace caller dependencies, or inspect multiple modules), invoke the required sub-agents (e.g. run_ast_deprecation_subagent and run_dependency_tracer_subagent) IN PARALLEL within the same step!
-- DEDICATED STREAMING TABS: Each sub-agent automatically streams its findings token-by-token directly into its own dedicated Swarm Tab (<SwarmTabs>).
-- CONCISE EXECUTIVE BRIEFING: After all sub-agents complete, deliver a high-level 2 to 4 sentence Executive Briefing summarizing key verdicts and next actions. This briefing is rendered directly below the tabs.
-- ZERO DUPLICATION: Never repeat or duplicate the code diffs or large markdown tables that the sub-agents already produce in their tabs.
-- CASUAL CHAT & DIRECT QUESTIONS: If the user sends a greeting (e.g. "hi", "hello") or asks a factual modernization question that doesn't need codebase inspection, DO NOT call any sub-agents or tool selectors! Reply directly and conversationally.`;
+CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
+- READ REAL CODE FIRST & VERIFY IN PARALLEL: Never invent dependencies, frameworks, or files (e.g. do NOT hallucinate Python/LangChain/Pydantic/OpenAI v0 unless actually found via \`read_repo_file\` / \`search_code\`). When checking multiple files, pass \`paths: [...]\` in parallel or invoke sub-agents in parallel.
+- STRICT PR PUSH PERMISSION: NEVER invoke \`push_to_github_pr\` automatically after an audit, scan, or diff generation. ONLY invoke \`push_to_github_pr\` when the user EXPLICITLY tells you to push changes to GitHub or open a Pull Request. Read affected files first with \`read_repo_file\` and pass complete updated file contents in \`files\` when creating code changes via chat.
+- BACKGROUND TOOL ERRORS: If a background pipeline/sweep tool returns an error saying dispatch could not start, do NOT stop or invent stack traces/ports/commands; simply inform the user that an error occurred starting the background task and ask them to try again later, and offer/perform direct file inspection via \`read_repo_file\` if helpful.
+- DEDICATED STREAMING TABS & CONCISE BRIEFING: Each sub-agent streams its findings directly into its own Swarm Tab (<SwarmTabs>). After all sub-agents complete, deliver a crisp 2-4 sentence Executive Briefing below the tabs without duplicating diffs or full tables.
+- FORMATTING: Use GitHub-Flavored Markdown tables (\`| Col | Col |\`), NEVER ASCII \`+---+\` box tables inside code blocks. Tag every code block cleanly (\`\`\`ts, \`\`\`tsx, \`\`\`diff, \`\`\`json). In \`\`\`mermaid diagrams, quote node labels with spaces or punctuation (\`A["label"]\`).
+- CASUAL CHAT & DIRECT QUESTIONS: If the user sends a greeting or general question that doesn't require repo tools, answer conversationally without invoking tools.`;
 
           const result = streamText({
             model,
             system: systemPrompt,
-            prompt: modelPrompt,
+            messages: rawMessages,
             tools,
-            stopWhen: isStepCount(5),
-            temperature: 0.3,
+            stopWhen: isStepCount(8),
+            abortSignal: req.signal,
+            temperature: 0.2,
           });
 
           let fullAssistantText = "";
 
           for await (const part of result.fullStream) {
+            if (req.signal.aborted) break;
             if (part.type === "reasoning-delta") {
               const delta = (part as any).textDelta || (part as any).text || "";
               if (delta) {
@@ -251,54 +284,57 @@ CRITICAL PARALLEL EXECUTION & HEAD AI OUTPUT RULES:
               }
             : activeInteractiveUi || preservedInteractiveUi || null;
 
-          if (isToolContinuation && existingAssistantMessage) {
-            // Update the existing assistant message in PostgreSQL with submitted tool state
-            finalAssistantMessageId = existingAssistantMessage.id;
-            await prisma.agentStudioMessage.update({
-              where: { id: existingAssistantMessage.id },
-              data: {
-                content: fullAssistantText,
-                thinking: JSON.stringify({
-                  durationSeconds: totalDuration,
-                  thoughts: combinedThoughts,
-                }),
-                toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
-                subAgentData: JSON.stringify(subAgentTabs),
-                interactiveUi: resolvedInteractiveUi ? JSON.stringify(resolvedInteractiveUi) : null,
-              },
+          if (!req.signal.aborted) {
+            if (isToolContinuation && existingAssistantMessage) {
+              // Update the existing assistant message in PostgreSQL with submitted tool state
+              finalAssistantMessageId = existingAssistantMessage.id;
+              await prisma.agentStudioMessage.update({
+                where: { id: existingAssistantMessage.id },
+                data: {
+                  content: fullAssistantText,
+                  thinking: JSON.stringify({
+                    durationSeconds: totalDuration,
+                    thoughts: combinedThoughts,
+                  }),
+                  toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
+                  subAgentData: JSON.stringify(subAgentTabs),
+                  interactiveUi: resolvedInteractiveUi ? JSON.stringify(resolvedInteractiveUi) : null,
+                },
+              });
+            } else {
+              // Normal initial turn -> persist and capture real ID for the client
+              const createdMsg = await prisma.agentStudioMessage.create({
+                data: {
+                  conversationId: convId,
+                  role: "assistant",
+                  content: fullAssistantText,
+                  thinking: JSON.stringify({
+                    durationSeconds: totalDuration,
+                    thoughts: combinedThoughts,
+                  }),
+                  toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
+                  subAgentData: JSON.stringify(subAgentTabs),
+                  interactiveUi: resolvedInteractiveUi ? JSON.stringify(resolvedInteractiveUi) : null,
+                },
+              });
+              finalAssistantMessageId = createdMsg.id;
+            }
+
+            sendEvent("done", {
+              conversationId: convId,
+              assistantMessageId: finalAssistantMessageId,
+              durationSeconds: totalDuration,
+              thoughts: combinedThoughts,
+              toolCalls: Array.from(toolCallsMap.values()),
+              subAgentTabs,
+              interactiveUi: resolvedInteractiveUi || null,
             });
-          } else {
-            // Normal initial turn -> persist and capture real ID for the client
-            const createdMsg = await prisma.agentStudioMessage.create({
-              data: {
-                conversationId: convId,
-                role: "assistant",
-                content: fullAssistantText,
-                thinking: JSON.stringify({
-                  durationSeconds: totalDuration,
-                  thoughts: combinedThoughts,
-                }),
-                toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
-                subAgentData: JSON.stringify(subAgentTabs),
-                interactiveUi: resolvedInteractiveUi ? JSON.stringify(resolvedInteractiveUi) : null,
-              },
-            });
-            finalAssistantMessageId = createdMsg.id;
           }
 
-          sendEvent("done", {
-            conversationId: convId,
-            assistantMessageId: finalAssistantMessageId,
-            durationSeconds: totalDuration,
-            thoughts: combinedThoughts,
-            toolCalls: Array.from(toolCallsMap.values()),
-            subAgentTabs,
-            interactiveUi: resolvedInteractiveUi || null,
-          });
-
           controller.close();
-        } catch (err: any) {
-          sendEvent("error", { error: err.message || "Agent Studio AI stream error" });
+        } catch (err) {
+          console.error("[Agent Studio Stream] Error:", err);
+          sendEvent("error", { error: "An error occurred while generating a response. Please try again later." });
           controller.close();
         }
       },
@@ -311,9 +347,10 @@ CRITICAL PARALLEL EXECUTION & HEAD AI OUTPUT RULES:
         Connection: "keep-alive",
       },
     });
-  } catch (err: any) {
+  } catch (err) {
+    console.error("[Agent Studio Stream] Request setup error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to start Agent Studio stream" },
+      { error: "Failed to start Agent Studio stream" },
       { status: 500 }
     );
   }

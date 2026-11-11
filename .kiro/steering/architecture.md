@@ -159,10 +159,10 @@ inclusion: always
 - Keep `/dashboard/agent-studio` inside the protected dashboard route group under the persistent 250px `DashboardSidebar` and 64px `DashboardNavbar` shell. Enforce `getVerifiedSession()` on the page and every `/api/ai/studio/*` route.
 - Accept `?chatId=<id>` in the server page and pass it as `initialChatId` so direct session links hydrate messages server-side without flashing the welcome hero.
 - Persist Agent Studio sessions with `AgentStudioConversation` (`id`, `userId`, `title`, `pinned`, `createdAt`, `updatedAt`, `messages`) and `AgentStudioMessage` (`id`, `conversationId`, `role`, `content`, `thinking`, `toolCalls`, `subAgentData`, `interactiveUi`, `createdAt`).
-- Use `/api/ai/studio/stream` as the Vertex AI SSE boundary with AI SDK `streamText`, `stopWhen: isStepCount(5)`, `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events.
+- Use `/api/ai/studio/stream` as the Vertex AI SSE boundary with AI SDK `streamText`, `stopWhen: isStepCount(8)`, `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events.
 - Validate supplied `conversationId` and `assistantMessageId` against the verified user's conversation ownership before updating or continuing an existing assistant message. Tool confirmations must update the same assistant row and never create duplicate user or assistant bubbles.
 - When a request has multiple facets, the Lead Architect dispatches `run_ast_deprecation_subagent`, `run_dependency_tracer_subagent`, `run_migration_synthesizer_subagent`, and `run_custom_subagent` concurrently through the operational tool suite.
-- All sub-agents use Vertex `streamText` with `onChunk`. `makeTabStreamer` throttles tab deltas to 60ms, emits live `SwarmTabs`, and finalizes each tab independently. The Lead Architect executive briefing is 2–4 sentences below the tabs.
+- All sub-agents use Vertex `streamText` with `onChunk`. `createTabStreamer` throttles tab deltas to 60ms, emits live `SwarmTabs`, and finalizes each tab independently. The Lead Architect executive briefing is 2–4 sentences below the tabs.
 - `ThinkingAccordion` renders only tool action logs and returns `null` when no tools were called. It must never render raw reasoning paragraphs.
 - Keep Agent Studio chat and history state user-scoped, sanitize stream errors, and close/clean up stream resources on client abort.
 
@@ -175,3 +175,19 @@ inclusion: always
 - Keep ThinkingAccordion's shimmer visible while streaming before tools arrive, then hide it after completion if no tools were called. Completed assistant messages expose Copy and browser Read Aloud actions with cleanup on unmount.
 - Keep NotificationPopover clearing non-destructive: localStorage cutoff/dismissal state controls the popover while PostgreSQL notification history remains available on `/dashboard/notifications`.
 - NotificationPopover presentation state uses `graft_popover_cleared_at` and `graft_popover_dismissed_ids`; it never deletes historical Notification rows.
+
+## Shared Repository Grounding and AI Tool Boundaries
+
+- Use `lib/github/repo-file-tools.ts` for user-scoped repository context, real GitHub file listing, source/symbol search, parallel batch reads, and grounded sub-agent context. Large files over 450 lines return lines 1–250 plus a symbol outline; explicit ranges cap at 350 lines; batch reads cap at 12 files; grounded sub-agent context caps at 10 files.
+- Use `lib/ai/tools/shared-repo-tools.ts` and `createSharedArchaeologyTools` for the eight shared tools: `list_repo_files`, `search_code`, `read_repo_file`, the four grounded sub-agent dispatches, and `universal_codebase_web_search`.
+- Keep `lib/ai/orchestrator.ts` scoped to the eight shared archaeology/code-search tools. It must not expose Studio workspace, pipeline, schedule, or GitHub push tools to the Sidebar Archaeologist.
+- Keep `getStudioTools` as the Agent Studio superset: eight shared tools plus `ask_repository_selection`, `run_pipeline_stage`, `trigger_repository_sweep`, `set_repository_schedule`, `get_staged_diffs`, `run_codebase_doctor`, `search_workspace`, `web_search`, and explicit-only `push_to_github_pr` for 17 total tools.
+- Use `lib/ai/subagents/grounding.ts` to enforce real-file/symbol/package citations, GFM tables, language-tagged code blocks, and quoted Mermaid labels. Use `lib/ai/conversation-history.ts` for the last 15 raw persisted turns without summarization or compaction.
+- Use `lib/search/workspace-search.ts` for user-scoped repositories, findings, scan jobs, and navigation. Use `lib/ai/tools/universal-search.ts` for code, docs, general, and news modes with provider timeouts and sanitized failures.
+- Centralize sub-agent tab behavior in `lib/ai/tab-streamer.ts`: `createTabStreamer`, `normalizeInspectedFiles`, `isFilePathMatch`, `.setFiles()`, `.finalize()`, and `.fail()` are shared by Agent Studio, Sidebar Archaeologist, 3D graph, and code tree.
+
+## Explicit GitHub Push Boundary
+
+- `push_to_github_pr` and `pushGitHubMigrationPr` may run only after the user explicitly asks to push changes or open a Pull Request. Audits, scans, diffs, pipeline completion, and AI recommendations must never trigger a GitHub write automatically.
+- The shared push engine resolves authorized repositories/tokens, creates blobs/tree/commit/branch/PR, updates matched findings, updates an optional owned ScanJob, and creates a SUCCESS notification. Map or finding paths must be explicit and normalized before writes.
+- `buildGroundedRulesBlock`, `buildRawConversationMessages`, and `searchWorkspaceEntities` are the canonical grounding/history/workspace-search helpers. `pushGitHubMigrationPr` is the canonical shared PR write engine and requires explicit-only user intent.

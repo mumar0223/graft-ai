@@ -2,15 +2,15 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, RotateCcw, AlertCircle, Loader2, Copy, Check, Volume2, VolumeX } from "lucide-react";
+import { ArrowDown, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
 import { StudioHistorySidebar, type StudioSessionSummary } from "./studio-history-sidebar";
 import { StudioInput } from "./studio-input";
 import { InChatRepoSelector, type RepoItem } from "./in-chat-repo-selector";
 import { ThinkingAccordion } from "@/components/ai/thinking-accordion";
 import { SwarmTabs } from "@/components/ai/swarm-tabs";
+import { CopyMessageButton, SpeakMessageButton } from "@/components/ai/message-actions";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 import type { StudioInteractiveUi } from "@/lib/ai/studio-tools";
-import { cn } from "@/lib/utils";
 
 export interface StudioMessageItem {
   id: string;
@@ -711,8 +711,8 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                             {/* Assistant Action Bar: Copy & Speak Aloud (only for fully completed turns, never while awaiting user input) */}
                             {!isThisMsgContinuing && msg.interactiveUi?.status !== "pending" && effectiveContent?.trim()?.length > 0 && (
                               <div className="mt-2.5 flex items-center gap-1.5 text-muted-foreground select-none">
-                                <CopyButton text={effectiveContent} />
-                                <SpeakButton
+                                <CopyMessageButton text={effectiveContent} />
+                                <SpeakMessageButton
                                   isSpeaking={speakingMessageId === msg.id}
                                   onToggle={() => handleToggleSpeak(msg.id, effectiveContent)}
                                 />
@@ -820,62 +820,5 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         onTogglePin={handleTogglePin}
       />
     </div>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = React.useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.error("Copy failed:", e);
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      title={copied ? "Copied" : "Copy"}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors cursor-pointer"
-    >
-      {copied ? (
-        <Check className="h-4 w-4 text-crimson" />
-      ) : (
-        <Copy className="h-4 w-4" />
-      )}
-    </button>
-  );
-}
-
-function SpeakButton({
-  isSpeaking,
-  onToggle,
-}: {
-  isSpeaking: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      title={isSpeaking ? "Stop reading" : "Read aloud"}
-      className={cn(
-        "inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer",
-        isSpeaking
-          ? "text-crimson bg-crimson/15 hover:bg-crimson/25"
-          : "text-muted-foreground hover:text-foreground hover:bg-white/10"
-      )}
-    >
-      {isSpeaking ? (
-        <VolumeX className="h-4 w-4 text-crimson animate-pulse" />
-      ) : (
-        <Volume2 className="h-4 w-4" />
-      )}
-    </button>
   );
 }

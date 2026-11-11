@@ -90,3 +90,8 @@
   - [x] 17.1 Persist in-chat repository confirmation and reload-safe target detail telemetry.
   - [x] 17.2 Stream Codebase Doctor topology and health into a dedicated architecture Swarm Tab.
   - [x] 17.3 Preserve user-owned conversation, repository selector, and notification presentation boundaries.
+
+- [x] 18. Integrate grounded shared repository inspection into Repository Intelligence.
+  - [x] 18.1 Ground sub-agents with real file reads, source searches, findings, graph edges, and bounded context ranges.
+  - [x] 18.2 Highlight all AI-inspected graph nodes and file-tree paths through shared normalized file matching.
+  - [x] 18.3 Preserve user-scoped workspace search, raw conversation history, and sanitized background dispatch errors.

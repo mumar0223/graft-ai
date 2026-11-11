@@ -60,8 +60,8 @@ inclusion: always
 ## Agent Studio Validation
 
 - Test direct `/dashboard/agent-studio?chatId=<id>` hydration without a welcome-screen flash and verify conversation/message ownership.
-- Test Agent Studio SSE event ordering, `stopWhen: isStepCount(5)`, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
-- Test parallel sub-agent execution, 60ms `makeTabStreamer` throttling, live SwarmTabs, Executive Briefing placement, and ThinkingAccordion null behavior when no tools are called.
+- Test Agent Studio SSE event ordering, `stopWhen: isStepCount(8)`, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
+- Test parallel sub-agent execution, 60ms `createTabStreamer` throttling, live SwarmTabs, Executive Briefing placement, and ThinkingAccordion null behavior when no tools are called.
 - Test StudioInput typing during streams, send-button disable state, Shift+Enter, scroll lock, scroll-to-bottom pill, retry-in-place error cards, history rail actions, and in-chat repository selection.
 
 ## Agent Studio Refinement Validation
@@ -71,3 +71,12 @@ inclusion: always
 - Test Mermaid fixed-height loading/render/source/error states, cache reuse, 150ms debounce, parse failure fallback, DOM error cleanup, and horizontal overflow suppression.
 - Test ThinkingAccordion shimmer and null-after-completion behavior, Copy/Read Aloud actions, speech cleanup, sticky input typing, scroll-to-bottom control, and collapsed history pill.
 - Test NotificationPopover clear/dismiss behavior without DELETE calls, local cutoff/dismissal filtering after reload, mark-read semantics, user isolation, and preserved full notification history.
+
+## Shared AI and Grounding Validation
+
+- Test both `/api/ai/stream` and `/api/ai/studio/stream` with `stopWhen: isStepCount(8)`, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
+- Test `repo-file-tools` chunking: 450-line preview threshold, 250-line large-file preview, 350-line range cap, 500-character line cap, 12-file batch cap, and ten-file grounded context cap.
+- Test the eight shared archaeology tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
+- Test `createTabStreamer`, inspected-file normalization, path matching, 60ms throttling, `.setFiles()`, `.fail()`, and error-status tab rendering.
+- Test grounded prompts reject invented files/symbols, use GFM tables, language-tagged code, quoted Mermaid labels, and raw provider errors remain sanitized.
+- Test Shiki lazy highlighting, 250-entry cache, language aliases, shared message actions, multi-file graph/tree highlighting, and explicit-only GitHub push behavior.

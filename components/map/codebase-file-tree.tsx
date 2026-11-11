@@ -14,6 +14,7 @@ import {
   Lock,
   ArrowLeft,
 } from "lucide-react";
+import { isFilePathMatch } from "@/lib/ai/tab-streamer";
 
 export interface FileNodeItem {
   id: string;
@@ -96,6 +97,15 @@ export function CodebaseFileTree({
   );
 }
 
+function hasReviewedDescendant(node: FileNodeItem, reviewedFiles: string[]): boolean {
+  if (!reviewedFiles || reviewedFiles.length === 0) return false;
+  if (node.type === "file") {
+    return isFilePathMatch(node.path, reviewedFiles);
+  }
+  if (!node.children || node.children.length === 0) return false;
+  return node.children.some((child) => hasReviewedDescendant(child, reviewedFiles));
+}
+
 function TreeItem({
   node,
   depth,
@@ -111,27 +121,36 @@ function TreeItem({
   onSelectFile: (node: FileNodeItem) => void;
   reviewedFiles: string[];
 }) {
-  const [isOpen, setIsOpen] = React.useState(depth < 2 || Boolean(searchQuery));
-
-  // Auto-expand on search
-  React.useEffect(() => {
-    if (searchQuery) {
-      setIsOpen(true);
-    }
-  }, [searchQuery]);
-
   const isFolder = node.type === "folder";
   const isSelected = selectedFilePath === node.path;
-  const isActivelyReviewed = reviewedFiles.some(
-    (f) => f === node.path || node.path.endsWith(f)
-  );
+  const isActivelyReviewed = !isFolder && isFilePathMatch(node.path, reviewedFiles);
+  const hasReviewedChild = isFolder && hasReviewedDescendant(node, reviewedFiles);
+
+  const activeAutoKey = searchQuery
+    ? `s:${searchQuery}`
+    : hasReviewedChild
+    ? `r:${reviewedFiles.join("|")}`
+    : "";
+
+  const [openState, setOpenState] = React.useState<{
+    autoKey: string;
+    open: boolean;
+  }>({
+    autoKey: activeAutoKey,
+    open: depth < 2 || Boolean(searchQuery) || hasReviewedChild,
+  });
+
+  const isOpen =
+    openState.autoKey !== activeAutoKey
+      ? activeAutoKey.length > 0 || openState.open
+      : openState.open;
 
   return (
     <div className="space-y-0.5">
       <div
         onClick={() => {
           if (isFolder) {
-            setIsOpen(!isOpen);
+            setOpenState({ autoKey: activeAutoKey, open: !isOpen });
           } else {
             onSelectFile(node);
           }
@@ -140,6 +159,8 @@ function TreeItem({
         className={`group cursor-pointer flex items-center justify-between py-1.5 pr-3 rounded-lg text-xs font-mono transition-all ${
           isSelected
             ? "bg-[#1F0E20] text-white border border-[#FF2A5F]/40"
+            : isActivelyReviewed
+            ? "bg-[#FF2A5F]/10 border border-[#FF2A5F]/35 shadow-[0_0_16px_rgba(255,42,95,0.2)]"
             : "text-zinc-300 hover:text-white hover:bg-[#140D18]"
         }`}
       >
@@ -165,15 +186,31 @@ function TreeItem({
               <Folder className="h-4 w-4 text-[#F59E0B] shrink-0" />
             )
           ) : (
-            <FileCode className="h-4 w-4 text-zinc-400 group-hover:text-zinc-200 shrink-0" />
+            <FileCode
+              className={`h-4 w-4 shrink-0 transition-all ${
+                isActivelyReviewed
+                  ? "text-[#FF2A5F] drop-shadow-[0_0_6px_rgba(255,42,95,0.9)]"
+                  : "text-zinc-400 group-hover:text-zinc-200"
+              }`}
+            />
           )}
 
           {/* Name */}
-          <span className="truncate">{node.name}</span>
+          <span
+            className={`truncate transition-all ${
+              isActivelyReviewed
+                ? "text-[#FF2A5F] font-bold drop-shadow-[0_0_8px_rgba(255,42,95,0.9)]"
+                : hasReviewedChild
+                ? "text-[#FF6B8E] font-semibold"
+                : ""
+            }`}
+          >
+            {node.name}
+          </span>
 
           {/* AI Actively Reviewing Badge */}
           {isActivelyReviewed && (
-            <span className="inline-flex items-center gap-1 rounded bg-[#FF2A5F]/15 border border-[#FF2A5F]/30 px-1.5 py-0.2 text-[10px] text-[#FF2A5F] font-mono animate-pulse">
+            <span className="inline-flex items-center gap-1 rounded bg-[#FF2A5F]/20 border border-[#FF2A5F]/45 px-1.5 py-0.2 text-[10px] text-[#FF2A5F] font-mono shadow-[0_0_10px_rgba(255,42,95,0.45)] animate-pulse shrink-0">
               <span className="h-1.5 w-1.5 rounded-full bg-[#FF2A5F]" />
               AI Inspecting
             </span>

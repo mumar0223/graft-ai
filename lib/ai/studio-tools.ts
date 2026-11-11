@@ -2,12 +2,12 @@ import { tool } from "ai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { runAstDeprecationSubAgent } from "./subagents/ast-deprecation";
-import { runDependencyTracerSubAgent } from "./subagents/dependency-tracer";
-import { runMigrationSynthesizerSubAgent } from "./subagents/migration-synthesizer";
-import { runCustomArchaeologistSubAgent } from "./subagents/custom-subagent";
-import { universalSearch } from "./tools/universal-search";
 import { runCodebaseDoctor } from "./codebase-doctor";
+import { createSharedArchaeologyTools } from "./tools/shared-repo-tools";
+import { createTabStreamer } from "./tab-streamer";
+import { universalSearch } from "./tools/universal-search";
+import { searchWorkspaceEntities } from "@/lib/search/workspace-search";
+import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
 import type { ToolCallItem, SubAgentResultTab } from "./types";
 
 export interface StudioInteractiveUi {
@@ -27,57 +27,30 @@ export interface StudioToolContext {
   }) => void;
 }
 
-function makeTabStreamer(
-  ctx: StudioToolContext,
-  initialTab: SubAgentResultTab,
-  initialToolCall: ToolCallItem
-) {
-  let lastEmitTime = 0;
-  let accumulatedMarkdown = "";
-
-  // 1. Initial emit: Mount the tab IMMEDIATELY in the client UI with status: "calling"
-  ctx.onToolDelta?.({
-    toolCall: { ...initialToolCall, status: "calling" },
-    subAgentTab: { ...initialTab, markdown: "", status: "calling" },
-  });
-
-  return {
-    onChunk: (chunk: string) => {
-      accumulatedMarkdown += chunk;
-      const now = Date.now();
-      // Throttle delta emissions to 60ms for smooth live streaming
-      if (now - lastEmitTime >= 60) {
-        lastEmitTime = now;
-        ctx.onToolDelta?.({
-          toolCall: { ...initialToolCall, status: "calling" },
-          subAgentTab: {
-            ...initialTab,
-            markdown: accumulatedMarkdown,
-            status: "calling",
-          },
-        });
-      }
-    },
-    finalize: (finalTab: SubAgentResultTab) => {
-      ctx.onToolDelta?.({
-        toolCall: {
-          ...initialToolCall,
-          status: "completed",
-          summary: finalTab.summary || initialToolCall.summary,
-          result: finalTab,
-        },
-        subAgentTab: {
-          ...finalTab,
-          markdown: finalTab.markdown || accumulatedMarkdown,
-          status: "completed",
-        },
-      });
-    },
-  };
+async function dispatchScanJobToWorker(repositoryId: string, scanJobId: string): Promise<boolean> {
+  try {
+    await inngest.send({
+      name: "repo/modernize.requested",
+      data: {
+        repositoryId,
+        scanJobId,
+      },
+    });
+    return true;
+  } catch (err) {
+    console.warn("[StudioTools] Background pipeline dispatch error:", err);
+    await prisma.scanJob.delete({ where: { id: scanJobId } }).catch(() => {});
+    return false;
+  }
 }
 
 export function getStudioTools(ctx: StudioToolContext) {
   return {
+    ...createSharedArchaeologyTools({
+      userId: ctx.userId,
+      onToolDelta: ctx.onToolDelta,
+    }),
+
     ask_repository_selection: tool({
       description:
         "Invokes the in-chat interactive repository selector. Use this whenever the user wants to audit, modernize, or inspect a codebase but hasn't explicitly specified which connected repository to work on, or when multiple matches exist. Renders an interactive searchable dropdown in the chat stream with live health telemetry.",
@@ -209,281 +182,6 @@ export function getStudioTools(ctx: StudioToolContext) {
       },
     }),
 
-    run_ast_deprecation_subagent: tool({
-      description:
-        "Awakens the Specialized AST Deprecation Auditor Sub-Agent. Traverses syntax trees, flags deprecated framework APIs (Next.js 15/16 App Router, React 19 forwardRef, Node.js buffer methods), and outputs precise code diff blocks.",
-      inputSchema: z.object({
-        repoName: z.string().describe("Target repository name or full name"),
-        targetFiles: z.array(z.string()).optional().describe("Specific files to audit"),
-        focusPackage: z.string().optional().describe("Package focus (e.g. Next.js 16, React 19, Prisma 7)"),
-      }),
-      execute: async ({ repoName, targetFiles, focusPackage }) => {
-        const toolId = `tool-ast-${Date.now()}`;
-        const initialTab: SubAgentResultTab = {
-          id: "tab-ast-deprecation",
-          title: "AST Deprecations",
-          type: "ast_deprecation",
-          icon: "file-code",
-          summary: `Auditing AST syntax trees for ${repoName}...`,
-          markdown: "",
-          status: "calling",
-        };
-        const initialToolCall: ToolCallItem = {
-          id: toolId,
-          toolName: "AST Deprecation Auditor",
-          status: "calling",
-          icon: "file-code",
-          summary: `Auditing AST syntax trees for ${repoName}...`,
-        };
-
-        const streamer = makeTabStreamer(ctx, initialTab, initialToolCall);
-
-        try {
-          const tab = await runAstDeprecationSubAgent({
-            repoName,
-            targetFiles,
-            focusPackage,
-            onChunk: streamer.onChunk,
-          });
-
-          streamer.finalize(tab);
-
-          return {
-            status: "success",
-            repoName,
-            summary: tab.summary,
-            findingsTitle: tab.title,
-          };
-        } catch (err: any) {
-          const errMsg = err?.message || "AST syntax audit execution failed";
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "AST Deprecation Auditor",
-              status: "error",
-              icon: "file-code",
-              summary: `Failed: ${errMsg}`,
-            },
-          });
-
-          return {
-            status: "error",
-            tool: "AST Deprecation Auditor",
-            error: errMsg,
-            canRetry: true,
-          };
-        }
-      },
-    }),
-
-    run_dependency_tracer_subagent: tool({
-      description:
-        "Awakens the Specialized Dependency Tracer Sub-Agent. Generates call graph blast radius, caller/callee trees, and an architectural Mermaid diagram.",
-      inputSchema: z.object({
-        repoName: z.string().describe("Target repository name"),
-        entryFile: z.string().describe("Target file or core module to trace"),
-        depth: z.number().optional().describe("Graph traversal depth (default 3)"),
-      }),
-      execute: async ({ repoName, entryFile, depth = 3 }) => {
-        const toolId = `tool-dep-${Date.now()}`;
-        const initialTab: SubAgentResultTab = {
-          id: "tab-dependency-tracer",
-          title: "Dependency Blast Radius",
-          type: "dependency_tracer",
-          icon: "network",
-          summary: `Tracing call graphs for ${entryFile} in ${repoName}...`,
-          markdown: "",
-          status: "calling",
-        };
-        const initialToolCall: ToolCallItem = {
-          id: toolId,
-          toolName: "Dependency Tracer",
-          status: "calling",
-          icon: "network",
-          summary: `Tracing call graphs for ${entryFile} in ${repoName}...`,
-        };
-
-        const streamer = makeTabStreamer(ctx, initialTab, initialToolCall);
-
-        try {
-          const tab = await runDependencyTracerSubAgent({
-            repoName,
-            entryFile,
-            depth,
-            onChunk: streamer.onChunk,
-          });
-
-          streamer.finalize(tab);
-
-          return {
-            status: "success",
-            repoName,
-            summary: tab.summary,
-          };
-        } catch (err: any) {
-          const errMsg = err?.message || "Dependency blast radius analysis failed";
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "Dependency Tracer",
-              status: "error",
-              icon: "network",
-              summary: `Failed: ${errMsg}`,
-            },
-          });
-
-          return {
-            status: "error",
-            tool: "Dependency Tracer",
-            error: errMsg,
-            canRetry: true,
-          };
-        }
-      },
-    }),
-
-    run_migration_synthesizer_subagent: tool({
-      description:
-        "Awakens the Specialized Migration Synthesizer Sub-Agent. Generates production-ready unified Git diffs and automated PR blueprints for framework modernization.",
-      inputSchema: z.object({
-        repoName: z.string().describe("Target repository name"),
-        targetFramework: z.string().describe("Target framework version (e.g. Next.js 16, React 19)"),
-        filesToMigrate: z.array(z.string()).describe("List of files to synthesize diffs for"),
-      }),
-      execute: async ({ repoName, targetFramework, filesToMigrate }) => {
-        const toolId = `tool-mig-${Date.now()}`;
-        const initialTab: SubAgentResultTab = {
-          id: "tab-migration-synth",
-          title: "Migration Studio PR",
-          type: "migration_synth",
-          icon: "git-pull-request",
-          summary: `Synthesizing PR upgrade diffs for ${targetFramework}...`,
-          markdown: "",
-          status: "calling",
-        };
-        const initialToolCall: ToolCallItem = {
-          id: toolId,
-          toolName: "Migration Synthesizer",
-          status: "calling",
-          icon: "git-pull-request",
-          summary: `Synthesizing PR upgrade diffs for ${targetFramework}...`,
-        };
-
-        const streamer = makeTabStreamer(ctx, initialTab, initialToolCall);
-
-        try {
-          const tab = await runMigrationSynthesizerSubAgent({
-            repoName,
-            targetFramework,
-            filesToMigrate,
-            onChunk: streamer.onChunk,
-          });
-
-          streamer.finalize(tab);
-
-          return {
-            status: "success",
-            repoName,
-            summary: tab.summary,
-          };
-        } catch (err: any) {
-          const errMsg = err?.message || "Migration PR synthesis failed";
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "Migration Synthesizer",
-              status: "error",
-              icon: "git-pull-request",
-              summary: `Failed: ${errMsg}`,
-            },
-          });
-
-          return {
-            status: "error",
-            tool: "Migration Synthesizer",
-            error: errMsg,
-            canRetry: true,
-          };
-        }
-      },
-    }),
-
-    universal_codebase_web_search: tool({
-      description:
-        "Searches official web documentation and GitHub issues via Exa and SerpApi for real-time migration guides, breaking changes, and API replacements.",
-      inputSchema: z.object({
-        query: z.string().describe("Search query (e.g. 'Next.js 16 shallow routing', 'React 19 action state')"),
-      }),
-      execute: async ({ query }) => {
-        const toolId = `tool-search-${Date.now()}`;
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: "Universal Web Search",
-            status: "calling",
-            icon: "compass",
-            summary: `Searching official documentation for "${query}"...`,
-          },
-        });
-
-        try {
-          const searchRes = await universalSearch(query, 5);
-          if (!searchRes.success) {
-            ctx.onToolDelta?.({
-              toolCall: {
-                id: toolId,
-                toolName: "Universal Web Search",
-                status: "error",
-                icon: "compass",
-                summary: `Search failed: ${searchRes.error}`,
-              },
-            });
-
-            return {
-              status: "error",
-              tool: "Universal Web Search",
-              error: searchRes.error,
-              canRetry: true,
-            };
-          }
-
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "Universal Web Search",
-              status: "completed",
-              icon: "compass",
-              summary: `Retrieved ${searchRes.results.length} documentation references for "${query}".`,
-            },
-          });
-
-          return {
-            status: "success",
-            query,
-            results: searchRes.results,
-          };
-        } catch (err: any) {
-          const errMsg = err?.message || "Universal search request failed";
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "Universal Web Search",
-              status: "error",
-              icon: "compass",
-              summary: `Search failed: ${errMsg}`,
-            },
-          });
-
-          return {
-            status: "error",
-            tool: "Universal Web Search",
-            error: errMsg,
-            canRetry: true,
-          };
-        }
-      },
-    }),
-
     run_pipeline_stage: tool({
       description:
         "Awakens ANY specific stage of the Graft Autonomous Modernization Pipeline (Stage 1: Dependency Sentinel, Stage 2: AST Deprecation Auditor, Stage 3: Blast Radius Tracer, Stage 4: Migration Synthesizer, Stage 5: Verification & PR Dispatcher) or executes the complete multi-stage sweep for a target repository.",
@@ -571,41 +269,24 @@ export function getStudioTools(ctx: StudioToolContext) {
             },
           });
 
-          // Send real Inngest durable job event
-          let inngestWarning: string | null = null;
-          try {
-            await inngest.send({
-              name: "repo/modernize.requested",
-              data: {
-                repositoryId: repo.id,
-                scanJobId: scanJob.id,
-              },
-            });
-          } catch (inngestErr: any) {
-            console.warn("[StudioTools] Inngest local trigger warning:", inngestErr);
-            inngestWarning = inngestErr?.message || "ECONNREFUSED 127.0.0.1:8288";
-          }
+          const workerStarted = await dispatchScanJobToWorker(repo.id, scanJob.id);
 
-          if (inngestWarning) {
+          if (!workerStarted) {
             ctx.onToolDelta?.({
               toolCall: {
                 id: toolId,
                 toolName: `Stage ${stageNumber}: ${stageName}`,
-                status: "completed",
+                status: "error",
                 icon: "file-code",
-                summary: `Stage ${stageNumber} (${stageName}) recorded (Job ID: ${scanJob.id.slice(0, 8)}). Notice: Inngest worker offline.`,
+                summary: "An error occurred while starting the background scan. Please try again later.",
               },
             });
 
             return {
-              status: "warning",
-              scanJobId: scanJob.id,
-              repository: repo.fullName,
-              stageNumber,
-              stageName,
-              runFullPipeline,
-              warning: `Inngest modernization worker is offline (${inngestWarning}). The scan job (${scanJob.id.slice(0, 8)}) was recorded in PostgreSQL, but background execution could not be triggered immediately. Run 'npm run inngest' to start the local Inngest dev server.`,
-              summary: `Stage ${stageNumber} (${stageName}) recorded in database for repository ${repo.fullName}, but Inngest worker was unreachable.`,
+              status: "error",
+              message:
+                "An error occurred while starting the background scan. Inform the user simply that an error occurred and ask them to try again later. Continue assisting with direct file inspection if useful.",
+              canRetry: true,
             };
           }
 
@@ -629,21 +310,20 @@ export function getStudioTools(ctx: StudioToolContext) {
             summary: `Stage ${stageNumber} (${stageName}) has been awakened for repository ${repo.fullName}.`,
           };
         } catch (err: any) {
-          const errMsg = err?.message || "Failed to trigger pipeline stage";
+          console.warn("[StudioTools] run_pipeline_stage error:", err);
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
               toolName: `Stage ${stageNumber}: ${stageName}`,
               status: "error",
               icon: "file-code",
-              summary: `Failed: ${errMsg}`,
+              summary: "An error occurred while starting the pipeline stage. Please try again later.",
             },
           });
 
           return {
             status: "error",
-            tool: `Stage ${stageNumber}: ${stageName}`,
-            error: errMsg,
+            message: "An error occurred while starting the pipeline stage. Please ask the user to try again later.",
             canRetry: true,
           };
         }
@@ -709,37 +389,24 @@ export function getStudioTools(ctx: StudioToolContext) {
             },
           });
 
-          let inngestWarning: string | null = null;
-          try {
-            await inngest.send({
-              name: "repo/modernize.requested",
-              data: {
-                repositoryId: repo.id,
-                scanJobId: scanJob.id,
-              },
-            });
-          } catch (inngestErr: any) {
-            console.warn("[StudioTools] Inngest sweep warning:", inngestErr);
-            inngestWarning = inngestErr?.message || "ECONNREFUSED 127.0.0.1:8288";
-          }
+          const workerStarted = await dispatchScanJobToWorker(repo.id, scanJob.id);
 
-          if (inngestWarning) {
+          if (!workerStarted) {
             ctx.onToolDelta?.({
               toolCall: {
                 id: toolId,
                 toolName: "Repository Sweep",
-                status: "completed",
+                status: "error",
                 icon: "file-code",
-                summary: `Autonomous sweep recorded for ${repo.fullName} (Job ID: ${scanJob.id.slice(0, 8)}). Notice: Inngest worker offline.`,
+                summary: "An error occurred while starting the repository sweep. Please try again later.",
               },
             });
 
             return {
-              status: "warning",
-              scanJobId: scanJob.id,
-              repository: repo.fullName,
-              warning: `Inngest modernization worker is offline (${inngestWarning}). The scan job (${scanJob.id.slice(0, 8)}) was recorded in PostgreSQL, but autonomous background stages could not be dispatched. Run 'npm run inngest' to start the local Inngest dev server.`,
-              summary: `Autonomous sweep recorded in database for ${repo.fullName}, but background dispatch is paused because Inngest local worker is offline.`,
+              status: "error",
+              message:
+                "An error occurred while starting the background repository sweep. Tell the user simply that an error occurred and ask them to try again later. Continue assisting with direct file inspection if useful.",
+              canRetry: true,
             };
           }
 
@@ -760,21 +427,20 @@ export function getStudioTools(ctx: StudioToolContext) {
             summary: `Autonomous sweep awakened across ${repo.fullName}. Dependency Sentinel is scanning package manifests.`,
           };
         } catch (err: any) {
-          const errMsg = err?.message || "Failed to trigger sweep";
+          console.warn("[StudioTools] trigger_repository_sweep error:", err);
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
               toolName: "Repository Sweep",
               status: "error",
               icon: "file-code",
-              summary: `Failed: ${errMsg}`,
+              summary: "An error occurred while triggering the sweep. Please try again later.",
             },
           });
 
           return {
             status: "error",
-            tool: "Repository Sweep",
-            error: errMsg,
+            message: "An error occurred while starting the repository sweep. Please ask the user to try again later.",
             canRetry: true,
           };
         }
@@ -1007,7 +673,7 @@ export function getStudioTools(ctx: StudioToolContext) {
           summary: `Diagnosing codebase architecture for ${repositoryName}...`,
         };
 
-        const streamer = makeTabStreamer(ctx, initialTab, initialToolCall);
+        const streamer = createTabStreamer(ctx, initialTab, initialToolCall);
 
         try {
           const repo = await prisma.repository.findFirst({
@@ -1095,88 +761,258 @@ export function getStudioTools(ctx: StudioToolContext) {
             totalNodes: result.nodes.length,
             totalEdges: result.edges.length,
           };
-        } catch (err: any) {
-          const errMsg = err?.message || "Codebase Doctor diagnostic failed";
-          streamer.finalize({
-            ...initialTab,
-            status: "completed",
-            markdown: `### Codebase Architecture Audit\n\n> ⚠️ Diagnostic failed: ${errMsg}`,
-          });
+        } catch (err) {
+          console.warn("[StudioTools] run_codebase_doctor error:", err);
+          streamer.fail("An error occurred during codebase diagnostics. Please try again later.");
 
           return {
             status: "error",
             tool: "Codebase Doctor",
-            error: errMsg,
+            message: "An error occurred while auditing codebase health. Please ask the user to try again later.",
             canRetry: true,
           };
         }
       },
     }),
 
-    run_custom_subagent: tool({
+    search_workspace: tool({
       description:
-        "Spawns an on-demand specialized Codebase Archaeologist Sub-Agent for deep technical exploration or custom migration questions.",
+        "Searches across all connected repositories, flagged AST deprecation findings, recent scan jobs, and workspace pages in Graft.",
       inputSchema: z.object({
-        repoName: z.string().describe("Target repository name"),
-        topic: z.string().describe("Investigation topic"),
-        query: z.string().describe("Detailed inquiry"),
+        query: z.string().describe("Search query (e.g. repo name, deprecated symbol, filename, or empty string to list connected repos)"),
+        limit: z.number().int().min(1).max(15).optional().describe("Maximum matches per category (default 8)"),
       }),
-      execute: async ({ repoName, topic, query }) => {
-        const toolId = `tool-custom-${Date.now()}`;
-        const tabId = `tab-custom-${Date.now()}`;
-        const initialTab: SubAgentResultTab = {
-          id: tabId,
-          title: topic.slice(0, 24),
-          type: "custom",
-          icon: "compass",
-          summary: `Investigating ${topic}...`,
-          markdown: "",
-          status: "calling",
-        };
-        const initialToolCall: ToolCallItem = {
-          id: toolId,
-          toolName: topic.slice(0, 20),
-          status: "calling",
-          icon: "compass",
-          summary: `Investigating ${topic}...`,
-        };
-
-        const streamer = makeTabStreamer(ctx, initialTab, initialToolCall);
+      execute: async ({ query, limit }) => {
+        const toolId = `tool-ws-search-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Workspace Search",
+            status: "calling",
+            icon: "compass",
+            summary: `Searching connected repositories & findings${query ? ` for "${query}"` : ""}...`,
+          },
+        });
 
         try {
-          const tab = await runCustomArchaeologistSubAgent({
-            repoName,
-            topic,
+          const result = await searchWorkspaceEntities({
+            userId: ctx.userId,
             query,
-            onChunk: streamer.onChunk,
+            includeScanJobs: true,
+            limit: limit ?? 8,
           });
 
-          streamer.finalize({
-            ...tab,
-            id: tabId,
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Workspace Search",
+              status: "completed",
+              icon: "compass",
+              summary: `Matched ${result.repositories.length} repo(s), ${result.findings.length} finding(s), and ${result.scanJobs.length} scan job(s).`,
+            },
           });
 
           return {
             status: "success",
-            repoName,
-            summary: tab.summary,
+            query,
+            ...result,
           };
-        } catch (err: any) {
-          const errMsg = err?.message || `Investigation failed for ${topic}`;
+        } catch {
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
-              toolName: topic.slice(0, 20),
+              toolName: "Workspace Search",
               status: "error",
               icon: "compass",
-              summary: `Failed: ${errMsg}`,
+              summary: "Workspace search is currently unavailable.",
             },
           });
 
           return {
             status: "error",
-            tool: topic.slice(0, 20),
-            error: errMsg,
+            message: "An error occurred while searching the workspace. Please ask the user to try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+
+    web_search: tool({
+      description:
+        "Searches the live web for tech news, recent announcements, CVE security advisories, release notes, non-code documentation, and general web articles.",
+      inputSchema: z.object({
+        query: z.string().describe("Web or news search query"),
+        topic: z
+          .enum(["general", "news", "docs"])
+          .optional()
+          .describe("Search mode: 'news' for latest news/releases, 'docs' for general documentation, or 'general' (default)"),
+        limit: z.number().int().min(1).max(10).optional().describe("Maximum web results to return (default 5)"),
+      }),
+      execute: async ({ query, topic = "general", limit }) => {
+        const toolId = `tool-websearch-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: topic === "news" ? "Web News Search" : "Web Search",
+            status: "calling",
+            icon: "compass",
+            summary: `Searching the web for "${query}"...`,
+          },
+        });
+
+        try {
+          const res = await universalSearch(query, limit ?? 5, topic);
+          if (!res.success) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: topic === "news" ? "Web News Search" : "Web Search",
+                status: "error",
+                icon: "compass",
+                summary: "Live web search is currently unavailable.",
+              },
+            });
+
+            return {
+              status: "error",
+              message: res.error || "Live web search failed. Please ask the user to try again later.",
+              canRetry: true,
+            };
+          }
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: topic === "news" ? "Web News Search" : "Web Search",
+              status: "completed",
+              icon: "compass",
+              summary: `Retrieved ${res.results.length} live web result(s) for "${query}".`,
+            },
+          });
+
+          return {
+            status: "success",
+            query,
+            topic,
+            results: res.results,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: topic === "news" ? "Web News Search" : "Web Search",
+              status: "error",
+              icon: "compass",
+              summary: "Web search failed.",
+            },
+          });
+
+          return {
+            status: "error",
+            message: "Unable to reach live web search right now. Please ask the user to try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+
+    push_to_github_pr: tool({
+      description:
+        "Commits updated file contents or staged modernization patches to a new branch on GitHub and opens a real Pull Request. CRITICAL: ONLY call this tool when the user EXPLICITLY asks to push changes to GitHub or create a Pull Request. Never invoke automatically.",
+      inputSchema: z.object({
+        repositoryName: z.string().describe("Target repository name or fullName (e.g. 'owner/repo')"),
+        prTitle: z.string().optional().describe("Concise Pull Request title"),
+        commitMessage: z.string().optional().describe("Git commit message"),
+        prBody: z.string().optional().describe("Markdown summary for the GitHub Pull Request"),
+        branchName: z.string().optional().describe("Optional custom branch name (defaults to graft/modernize-...)"),
+        files: z
+          .array(
+            z.object({
+              path: z.string().describe("Relative file path in the repository"),
+              content: z.string().describe("Complete updated file contents to commit"),
+            })
+          )
+          .optional()
+          .describe("Updated files to commit atomically before creating the PR; omit only when pushing existing staged DB patches"),
+      }),
+      execute: async ({ repositoryName, prTitle, commitMessage, prBody, branchName, files }) => {
+        const toolId = `tool-gh-push-${Date.now()}`;
+        const previewFiles = files?.map((f) => f.path).filter(Boolean);
+
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "GitHub Push & PR",
+            status: "calling",
+            icon: "git-pull-request",
+            files: previewFiles && previewFiles.length > 0 ? previewFiles : undefined,
+            summary: `Preparing branch and Pull Request for ${repositoryName}...`,
+          },
+        });
+
+        try {
+          const result = await pushGitHubMigrationPr({
+            userId: ctx.userId,
+            repositoryName,
+            prTitle,
+            commitMessage,
+            prBody,
+            branchName,
+            files,
+          });
+
+          if (!result.ok) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "GitHub Push & PR",
+                status: "error",
+                icon: "git-pull-request",
+                summary: result.error,
+              },
+            });
+
+            return {
+              status: "error",
+              message: result.error,
+              canRetry: true,
+            };
+          }
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "GitHub Push & PR",
+              status: "completed",
+              icon: "git-pull-request",
+              files: result.committedFiles,
+              summary: `Opened PR #${result.prNumber} on branch ${result.branchName} (${result.committedFiles.length} file${result.committedFiles.length === 1 ? "" : "s"}).`,
+            },
+          });
+
+          return {
+            status: "success",
+            repository: result.repositoryFullName,
+            branchName: result.branchName,
+            prNumber: result.prNumber,
+            prUrl: result.prUrl,
+            prTitle: result.prTitle,
+            committedFiles: result.committedFiles,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "GitHub Push & PR",
+              status: "error",
+              icon: "git-pull-request",
+              summary: "Failed to push changes to GitHub.",
+            },
+          });
+
+          return {
+            status: "error",
+            message: "An error occurred while pushing changes to GitHub. Please ask the user to try again later.",
             canRetry: true,
           };
         }

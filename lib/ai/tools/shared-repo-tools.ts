@@ -1,0 +1,693 @@
+import { tool } from "ai";
+import { z } from "zod";
+import { createTabStreamer, normalizeInspectedFiles, type TabDeltaEmitter } from "../tab-streamer";
+import type { SubAgentResultTab, ToolCallItem } from "../types";
+import { runAstDeprecationSubAgent } from "../subagents/ast-deprecation";
+import { runDependencyTracerSubAgent } from "../subagents/dependency-tracer";
+import { runMigrationSynthesizerSubAgent } from "../subagents/migration-synthesizer";
+import { runCustomArchaeologistSubAgent } from "../subagents/custom-subagent";
+import { universalSearch } from "./universal-search";
+import {
+  buildSubAgentGroundedContext,
+  fetchRealRepoFilesBatch,
+  listRepoFiles,
+  resolveRepoContext,
+  resolveRepoPath,
+  searchRealRepoCode,
+} from "@/lib/github/repo-file-tools";
+
+export interface SharedRepoToolContext extends TabDeltaEmitter {
+  userId: string;
+  repositoryId?: string;
+  defaultRepoName?: string;
+}
+
+/**
+ * Shared real-file exploration and grounded sub-agent tools reused identically
+ * across both Sidebar Archaeologist and Agent Studio.
+ */
+export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
+  const resolveTargetRepo = (repoName?: string) =>
+    resolveRepoContext({
+      userId: ctx.userId,
+      repositoryId: repoName ? undefined : ctx.repositoryId,
+      repoName: repoName || ctx.defaultRepoName,
+    });
+
+  return {
+    list_repo_files: tool({
+      description:
+        "Lists verified file paths in the connected repository tree. Use this first to discover exact file paths before inspecting files or spawning sub-agents.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Optional repository name or fullName"),
+        directory: z.string().optional().describe("Optional folder prefix filter (e.g. 'lib', 'app/api')"),
+        pattern: z.string().optional().describe("Optional keyword or filename filter (e.g. 'ai', 'route', 'package.json')"),
+        limit: z.number().int().min(10).max(250).optional().describe("Maximum files to return (default 120)"),
+      }),
+      execute: async ({ repoName, directory, pattern, limit }) => {
+        const toolId = `tool-list-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "List Repo Files",
+            status: "calling",
+            icon: "file-code",
+            summary: `Listing repository files${directory ? ` in ${directory}` : ""}...`,
+          },
+        });
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          if (!resolved) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "List Repo Files",
+                status: "error",
+                icon: "file-code",
+                summary: "Connected repository could not be resolved.",
+              },
+            });
+            return {
+              status: "error",
+              message: "Connected repository could not be found.",
+            };
+          }
+
+          const listed = listRepoFiles(resolved, { directory, pattern, limit });
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "List Repo Files",
+              status: "completed",
+              icon: "file-code",
+              summary: `Found ${listed.matchedCount} matching files in ${listed.repoFullName}.`,
+            },
+          });
+
+          return {
+            status: "success",
+            ...listed,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "List Repo Files",
+              status: "error",
+              icon: "file-code",
+              summary: "Failed to list repository files.",
+            },
+          });
+          return {
+            status: "error",
+            message: "Unable to list repository files right now. Please try again later.",
+          };
+        }
+      },
+    }),
+
+    search_code: tool({
+      description:
+        "Searches real source files, filenames, symbols, and recorded AST findings in the repository for a query string.",
+      inputSchema: z.object({
+        query: z.string().describe("Symbol, package, import, or text query to search for (e.g. 'generateText', 'openai', 'prisma')"),
+        pathPrefix: z.string().optional().describe("Optional folder prefix to restrict search scope"),
+        repoName: z.string().optional().describe("Optional repository name or fullName"),
+      }),
+      execute: async ({ query, pathPrefix, repoName }) => {
+        const toolId = `tool-search-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Search Code",
+            status: "calling",
+            icon: "compass",
+            summary: `Searching codebase for "${query}"...`,
+          },
+        });
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          if (!resolved) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Search Code",
+                status: "error",
+                icon: "compass",
+                summary: "Connected repository could not be resolved.",
+              },
+            });
+            return {
+              status: "error",
+              message: "Connected repository could not be found.",
+            };
+          }
+
+          const searchResult = await searchRealRepoCode(resolved, { query, pathPrefix });
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Search Code",
+              status: "completed",
+              icon: "compass",
+              files: searchResult.inspectedFiles,
+              summary: `Matched "${query}" across ${searchResult.codeMatches.length} file(s).`,
+            },
+          });
+
+          return {
+            status: "success",
+            ...searchResult,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Search Code",
+              status: "error",
+              icon: "compass",
+              summary: `Search failed for "${query}".`,
+            },
+          });
+          return {
+            status: "error",
+            message: "Unable to search repository code right now. Please try again later.",
+          };
+        }
+      },
+    }),
+
+    read_repo_file: tool({
+      description:
+        "Reads real file contents from GitHub with Antigravity-style smart chunking. Pass either a single `path`, multiple `paths` to inspect in parallel, or `ranges` for targeted line ranges. Files over 450 lines return lines 1-250 plus an extracted symbol outline; pass startLine/endLine (max 350 lines/call) to read specific sections.",
+      inputSchema: z.object({
+        path: z.string().optional().describe("Single file path to read (e.g. 'lib/ai-models.ts')"),
+        paths: z.array(z.string()).optional().describe("Array of multiple file paths to read in parallel"),
+        ranges: z
+          .array(
+            z.object({
+              path: z.string(),
+              startLine: z.number().int().min(1).optional(),
+              endLine: z.number().int().min(1).optional(),
+            })
+          )
+          .optional()
+          .describe("Batch of files with optional startLine/endLine windows"),
+        startLine: z.number().int().min(1).optional().describe("1-based start line for a single/shared read"),
+        endLine: z.number().int().min(1).optional().describe("1-based end line (max 350 lines per call)"),
+        repoName: z.string().optional().describe("Optional repository name or fullName"),
+      }),
+      execute: async ({ path, paths, ranges, startLine, endLine, repoName }) => {
+        const toolId = `tool-read-${Date.now()}`;
+        const requests: Array<{ path: string; startLine?: number; endLine?: number }> = [];
+
+        if (Array.isArray(ranges) && ranges.length > 0) {
+          requests.push(...ranges);
+        }
+        if (Array.isArray(paths) && paths.length > 0) {
+          for (const p of paths) {
+            requests.push({ path: p, startLine, endLine });
+          }
+        }
+        if (path && path.trim()) {
+          requests.push({ path, startLine, endLine });
+        }
+
+        if (requests.length === 0) {
+          return {
+            status: "error",
+            message: "Provide `path`, `paths`, or `ranges` to read repository files.",
+          };
+        }
+
+        const initialFiles = normalizeInspectedFiles(requests.map((r) => r.path));
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Read Repo Files",
+            status: "calling",
+            icon: "file-code",
+            files: initialFiles,
+            summary:
+              initialFiles.length === 1
+                ? `Reading ${initialFiles[0]}...`
+                : `Reading ${initialFiles.length} files in parallel...`,
+          },
+        });
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          if (!resolved) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Read Repo Files",
+                status: "error",
+                icon: "file-code",
+                summary: "Connected repository could not be resolved.",
+              },
+            });
+            return {
+              status: "error",
+              message: "Connected repository could not be found.",
+            };
+          }
+
+          const preResolvedPaths = normalizeInspectedFiles(
+            requests.map((r) => resolveRepoPath(resolved.allPaths, r.path))
+          );
+
+          if (preResolvedPaths.length > 0) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Read Repo Files",
+                status: "calling",
+                icon: "file-code",
+                files: preResolvedPaths,
+                summary:
+                  preResolvedPaths.length === 1
+                    ? `Reading ${preResolvedPaths[0]}...`
+                    : `Reading ${preResolvedPaths.length} files in parallel...`,
+              },
+            });
+          }
+
+          const batch = await fetchRealRepoFilesBatch(resolved, requests);
+          const successCount = batch.files.filter((f) => f.ok).length;
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Read Repo Files",
+              status: "completed",
+              icon: "file-code",
+              files: batch.inspectedFiles,
+              summary:
+                batch.inspectedFiles.length === 1
+                  ? `Read ${batch.inspectedFiles[0]}${batch.files[0]?.totalLines ? ` (${batch.files[0].startLine}-${batch.files[0].endLine}/${batch.files[0].totalLines} lines)` : ""}`
+                  : `Read ${successCount}/${batch.files.length} files in parallel (${batch.inspectedFiles.slice(0, 3).join(", ")}${batch.inspectedFiles.length > 3 ? "..." : ""})`,
+            },
+          });
+
+          return {
+            status: "success",
+            repoFullName: batch.repoFullName,
+            defaultBranch: batch.defaultBranch,
+            files: batch.files,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Read Repo Files",
+              status: "error",
+              icon: "file-code",
+              files: initialFiles,
+              summary: "Failed to read repository files.",
+            },
+          });
+          return {
+            status: "error",
+            message: "Unable to retrieve repository files right now. Please try again later.",
+          };
+        }
+      },
+    }),
+
+    run_ast_deprecation_subagent: tool({
+      description:
+        "Spawns the Specialized AST Deprecation Auditor Sub-Agent backed by real repository source files and findings.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Target repository name or fullName"),
+        targetFiles: z.array(z.string()).optional().describe("Specific files to audit in parallel"),
+        focusPackage: z.string().optional().describe("Framework or package focus"),
+      }),
+      execute: async ({ repoName, targetFiles, focusPackage }) => {
+        const targetName = repoName || ctx.defaultRepoName || "connected repository";
+        const toolId = `tool-ast-${Date.now()}`;
+        const initialFiles = normalizeInspectedFiles(targetFiles ?? []);
+
+        const initialTab: SubAgentResultTab = {
+          id: "tab-ast-deprecation",
+          title: "AST Deprecations",
+          type: "ast_deprecation",
+          icon: "file-code",
+          summary: `Auditing AST syntax trees for ${targetName}...`,
+          markdown: "",
+          status: "calling",
+        };
+        const initialToolCall: ToolCallItem = {
+          id: toolId,
+          toolName: "AST Deprecation Agent",
+          status: "calling",
+          icon: "file-code",
+          files: initialFiles.length > 0 ? initialFiles : undefined,
+          summary: `Auditing AST syntax trees for ${targetName}...`,
+        };
+
+        const streamer = createTabStreamer(ctx, initialTab, initialToolCall);
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          const grounded = resolved
+            ? await buildSubAgentGroundedContext(resolved, {
+                candidatePaths: targetFiles,
+                queryHint: `${focusPackage || ""} ${targetFiles?.join(" ") || ""}`,
+              })
+            : null;
+
+          if (grounded && grounded.inspectedFiles.length > 0) {
+            streamer.setFiles(grounded.inspectedFiles);
+          }
+
+          const tab = await runAstDeprecationSubAgent({
+            repoName: grounded?.repoFullName || targetName,
+            targetFiles,
+            focusPackage,
+            groundedContext: grounded?.formattedContext,
+            onChunk: streamer.onChunk,
+          });
+
+          streamer.finalize(tab, grounded?.inspectedFiles);
+
+          return {
+            status: "success",
+            repoName: grounded?.repoFullName || targetName,
+            inspectedFiles: grounded?.inspectedFiles || initialFiles,
+            summary: tab.summary,
+          };
+        } catch {
+          streamer.fail("An error occurred while running the AST audit. Please try again later.");
+          return {
+            status: "error",
+            message: "An error occurred while running the AST deprecation scan. Please ask the user to try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+
+    run_dependency_tracer_subagent: tool({
+      description:
+        "Spawns the Specialized Dependency Tracer & Blast Radius Sub-Agent backed by verified repository edges and source imports.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Target repository name or fullName"),
+        entryFile: z.string().optional().describe("Entry file or module path to trace"),
+        depth: z.number().optional().describe("Traversal depth (1-5)"),
+      }),
+      execute: async ({ repoName, entryFile, depth }) => {
+        const targetName = repoName || ctx.defaultRepoName || "connected repository";
+        const toolId = `tool-dep-${Date.now()}`;
+        const initialFiles = normalizeInspectedFiles([entryFile]);
+
+        const initialTab: SubAgentResultTab = {
+          id: "tab-dependency-tracer",
+          title: "Dependency Blast Radius",
+          type: "dependency_tracer",
+          icon: "network",
+          summary: `Tracing dependency blast radius for ${entryFile || targetName}...`,
+          markdown: "",
+          status: "calling",
+        };
+        const initialToolCall: ToolCallItem = {
+          id: toolId,
+          toolName: "Dependency Tracer",
+          status: "calling",
+          icon: "network",
+          files: initialFiles.length > 0 ? initialFiles : undefined,
+          summary: `Tracing dependency blast radius for ${entryFile || targetName}...`,
+        };
+
+        const streamer = createTabStreamer(ctx, initialTab, initialToolCall);
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          const grounded = resolved
+            ? await buildSubAgentGroundedContext(resolved, {
+                candidatePaths: entryFile ? [entryFile] : [],
+                queryHint: entryFile || "route service client prisma",
+              })
+            : null;
+
+          if (grounded && grounded.inspectedFiles.length > 0) {
+            streamer.setFiles(grounded.inspectedFiles);
+          }
+
+          const tab = await runDependencyTracerSubAgent({
+            repoName: grounded?.repoFullName || targetName,
+            entryFile,
+            depth,
+            groundedContext: grounded?.formattedContext,
+            onChunk: streamer.onChunk,
+          });
+
+          streamer.finalize(tab, grounded?.inspectedFiles);
+
+          return {
+            status: "success",
+            repoName: grounded?.repoFullName || targetName,
+            inspectedFiles: grounded?.inspectedFiles || initialFiles,
+            summary: tab.summary,
+          };
+        } catch {
+          streamer.fail("An error occurred while tracing dependencies. Please try again later.");
+          return {
+            status: "error",
+            message: "An error occurred while tracing dependency blast radius. Please ask the user to try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+
+    run_migration_synthesizer_subagent: tool({
+      description:
+        "Spawns the Specialized Migration Synthesizer Sub-Agent backed by real source files and verified dependencies.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Target repository name or fullName"),
+        targetFramework: z.string().optional().describe("Target package or framework upgrade"),
+        filesToMigrate: z.array(z.string()).optional().describe("Specific files requiring modernization diffs"),
+      }),
+      execute: async ({ repoName, targetFramework, filesToMigrate }) => {
+        const targetName = repoName || ctx.defaultRepoName || "connected repository";
+        const toolId = `tool-mig-${Date.now()}`;
+        const initialFiles = normalizeInspectedFiles(filesToMigrate ?? []);
+
+        const initialTab: SubAgentResultTab = {
+          id: "tab-migration-synth",
+          title: "Migration Studio PR",
+          type: "migration_synth",
+          icon: "git-pull-request",
+          summary: `Synthesizing migration diffs for ${targetName}...`,
+          markdown: "",
+          status: "calling",
+        };
+        const initialToolCall: ToolCallItem = {
+          id: toolId,
+          toolName: "Migration Synthesizer",
+          status: "calling",
+          icon: "git-pull-request",
+          files: initialFiles.length > 0 ? initialFiles : undefined,
+          summary: `Synthesizing migration diffs for ${targetName}...`,
+        };
+
+        const streamer = createTabStreamer(ctx, initialTab, initialToolCall);
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          const grounded = resolved
+            ? await buildSubAgentGroundedContext(resolved, {
+                candidatePaths: filesToMigrate,
+                queryHint: `${targetFramework || ""} ${filesToMigrate?.join(" ") || ""}`,
+              })
+            : null;
+
+          if (grounded && grounded.inspectedFiles.length > 0) {
+            streamer.setFiles(grounded.inspectedFiles);
+          }
+
+          const tab = await runMigrationSynthesizerSubAgent({
+            repoName: grounded?.repoFullName || targetName,
+            targetFramework,
+            filesToMigrate,
+            groundedContext: grounded?.formattedContext,
+            onChunk: streamer.onChunk,
+          });
+
+          streamer.finalize(tab, grounded?.inspectedFiles);
+
+          return {
+            status: "success",
+            repoName: grounded?.repoFullName || targetName,
+            inspectedFiles: grounded?.inspectedFiles || initialFiles,
+            summary: tab.summary,
+          };
+        } catch {
+          streamer.fail("An error occurred while synthesizing migration recipes. Please try again later.");
+          return {
+            status: "error",
+            message: "An error occurred while generating migration diffs. Please ask the user to try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+
+    run_custom_subagent: tool({
+      description:
+        "Spawns an on-demand Custom Codebase Archaeologist Sub-Agent grounded in real repository files for deep domain audits.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Target repository name or fullName"),
+        topic: z.string().describe("Focused investigation topic (max 24 chars ideal)"),
+        query: z.string().describe("Specific technical inquiry or audit objective"),
+        targetFiles: z.array(z.string()).optional().describe("Optional verified file paths to inspect"),
+      }),
+      execute: async ({ repoName, topic, query, targetFiles }) => {
+        const targetName = repoName || ctx.defaultRepoName || "connected repository";
+        const toolId = `tool-custom-${Date.now()}`;
+        const tabId = `tab-custom-${Date.now()}`;
+        const initialFiles = normalizeInspectedFiles(targetFiles ?? []);
+
+        const initialTab: SubAgentResultTab = {
+          id: tabId,
+          title: topic.slice(0, 24),
+          type: "custom",
+          icon: "compass",
+          summary: `Investigating ${topic}...`,
+          markdown: "",
+          status: "calling",
+        };
+        const initialToolCall: ToolCallItem = {
+          id: toolId,
+          toolName: topic.slice(0, 20),
+          status: "calling",
+          icon: "compass",
+          files: initialFiles.length > 0 ? initialFiles : undefined,
+          summary: `Investigating ${topic}...`,
+        };
+
+        const streamer = createTabStreamer(ctx, initialTab, initialToolCall);
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          const grounded = resolved
+            ? await buildSubAgentGroundedContext(resolved, {
+                candidatePaths: targetFiles,
+                queryHint: `${topic} ${query}`,
+              })
+            : null;
+
+          if (grounded && grounded.inspectedFiles.length > 0) {
+            streamer.setFiles(grounded.inspectedFiles);
+          }
+
+          const tab = await runCustomArchaeologistSubAgent({
+            repoName: grounded?.repoFullName || targetName,
+            topic,
+            query,
+            groundedContext: grounded?.formattedContext,
+            onChunk: streamer.onChunk,
+          });
+
+          streamer.finalize(
+            {
+              ...tab,
+              id: tabId,
+            },
+            grounded?.inspectedFiles
+          );
+
+          return {
+            status: "success",
+            repoName: grounded?.repoFullName || targetName,
+            inspectedFiles: grounded?.inspectedFiles || initialFiles,
+            summary: tab.summary,
+          };
+        } catch {
+          streamer.fail("An error occurred while running the investigation. Please try again later.");
+          return {
+            status: "error",
+            message: "An error occurred while investigating this topic. Please ask the user to try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+
+    universal_codebase_web_search: tool({
+      description:
+        "Searches live official framework documentation and modernization guides (e.g. Next.js, React, AI SDK, Prisma).",
+      inputSchema: z.object({
+        query: z.string().describe("Targeted search query for framework documentation or package breaking changes"),
+      }),
+      execute: async ({ query }) => {
+        const toolId = `tool-web-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Universal Web Search",
+            status: "calling",
+            icon: "compass",
+            summary: `Searching documentation for "${query}"...`,
+          },
+        });
+
+        try {
+          const searchRes = await universalSearch(query, 5);
+          if (!searchRes.success) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Universal Web Search",
+                status: "error",
+                icon: "compass",
+                summary: "Documentation search is currently unavailable.",
+              },
+            });
+
+            return {
+              status: "error",
+              message: "Unable to query external documentation right now. Please try again later.",
+              canRetry: true,
+            };
+          }
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Universal Web Search",
+              status: "completed",
+              icon: "compass",
+              summary: `Retrieved ${searchRes.results.length} documentation references for "${query}".`,
+            },
+          });
+
+          return {
+            status: "success",
+            query,
+            results: searchRes.results,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Universal Web Search",
+              status: "error",
+              icon: "compass",
+              summary: "Documentation search is currently unavailable.",
+            },
+          });
+          return {
+            status: "error",
+            message: "Unable to query external documentation right now. Please try again later.",
+            canRetry: true,
+          };
+        }
+      },
+    }),
+  };
+}

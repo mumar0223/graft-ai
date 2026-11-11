@@ -272,9 +272,9 @@ The Migration Studio uses permanent dark mode with Hyper Crimson accents, global
 
 ### SSE and AI SDK Contract
 
-`POST /api/ai/studio/stream` uses Vertex AI through AI SDK 7 `streamText` with `stopWhen: isStepCount(5)`. It emits `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events. Normal turns persist a user message and a new assistant message. Tool continuations receive `toolResponse.selection`, persist no new user bubble, and update the existing assistant message by ID.
+`POST /api/ai/studio/stream` uses Vertex AI through AI SDK 7 `streamText` with `stopWhen: isStepCount(8)`. It emits `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events. Normal turns persist a user message and a new assistant message. Tool continuations receive `toolResponse.selection`, persist no new user bubble, and update the existing assistant message by ID.
 
-The Lead Architect has eleven operational tools. Multi-facet requests dispatch the AST Deprecation, Dependency Tracer, Migration Synthesizer, and Custom Archaeologist sub-agents in parallel. Each sub-agent uses `streamText` and forwards chunks through `makeTabStreamer`, which emits updates no more often than every 60ms. `SwarmTabs` renders live tabs and the Head Architect's 2–4 sentence briefing below them. `ThinkingAccordion` renders only tool calls and returns null when the tool list is empty.
+The Lead Architect has 17 operational tools. Multi-facet requests dispatch the AST Deprecation, Dependency Tracer, Migration Synthesizer, and Custom Archaeologist sub-agents in parallel. Each sub-agent uses `streamText` and forwards chunks through `createTabStreamer`, which emits updates no more often than every 60ms. `SwarmTabs` renders live tabs and the Head Architect's 2–4 sentence briefing below them. `ThinkingAccordion` renders only tool calls and returns null when the tool list is empty.
 
 ### UI Behavior
 
@@ -290,7 +290,7 @@ A normal turn creates one user row and one assistant row. A repository selector 
 
 ### Cardless Swarm and Doctor Tab
 
-`makeTabStreamer` emits calling state immediately and throttles Markdown deltas to 60ms. `SwarmTabs` filters empty tabs, caps ten content-bearing tabs, keeps first-stream order, and renders cardless Markdown directly on the Agent Studio canvas. The pill strip appears only when multiple tabs are ready; calling tabs show a spinner without LIVE text. `run_codebase_doctor` emits a first-class `codebase_doctor` tab with topology metrics, diagnostics, health score, and recommended next steps.
+`createTabStreamer` emits calling state immediately and throttles Markdown deltas to 60ms. `SwarmTabs` filters empty tabs, caps ten content-bearing tabs, keeps first-stream order, and renders cardless Markdown directly on the Agent Studio canvas. The pill strip appears only when multiple tabs are ready; calling tabs show a spinner without LIVE text. `run_codebase_doctor` emits a first-class `codebase_doctor` tab with topology metrics, diagnostics, health score, and recommended next steps.
 
 ### Mermaid and Studio Chrome
 
@@ -299,3 +299,19 @@ A normal turn creates one user row and one assistant row. A repository selector 
 ### Notification Presentation State
 
 `NotificationPopover` fetches twenty rows, filters by `graft_popover_cleared_at` and `graft_popover_dismissed_ids`, displays five, and refreshes on `graft:fetch-notifications`. Clear and dismiss actions are presentation-only and retain full PostgreSQL notification history for the notifications page.
+
+## Shared Grounding, Toolsets, and Push Engine
+
+`lib/github/repo-file-tools.ts` is the shared real-code boundary. It resolves user-owned repositories, lists known paths, searches source/findings, fetches files in parallel, and builds grounded sub-agent context. Large files return a 1–250 preview plus symbol outline, explicit ranges cap at 350 lines, individual lines cap at 500 characters, batches cap at 12 files, and grounded context caps at 10 files.
+
+`createSharedArchaeologyTools` provides eight shared tools to both Agent Studio and Sidebar Archaeologist. `getOrchestratorTools` intentionally remains scoped to those eight. `getStudioTools` composes the shared set with nine Studio-only tools, including workspace search, web/news search, pipeline triggers, Codebase Doctor, and explicit-only `push_to_github_pr`, for 17 total tools.
+
+`buildGroundedRulesBlock` injects zero-hallucination citation and formatting rules into all subagents. `buildRawConversationMessages` supplies the latest 15 raw persisted turns without compaction. `searchWorkspaceEntities` powers both `/api/search` and the Studio `search_workspace` tool, while `universalSearch` supports code, general, docs, and news modes with 8-second provider timeouts.
+
+`pushGitHubMigrationPr` is the shared GitHub write engine. It resolves an owned repository/token, reads base branch/tree, applies explicit file edits or staged finding replacements, creates blobs/tree/commit/branch/PR, updates matched findings, updates an owned ScanJob, and creates a Notification. The tool system prompt and tool description enforce explicit user intent before invocation.
+
+## Rendering and Inspection Parity
+
+Shiki Core loads Tokyo Night languages lazily through `createJavaScriptRegexEngine` and maintains a 250-entry line cache. `MarkdownRenderer` delegates fenced code to `ShikiCodeBlock`, preserves selectable text, and shares Copy/Speak message actions with Sidebar Archaeologist.
+
+`createTabStreamer` centralizes 60ms tab deltas, file tracking, path normalization/matching, finalization, and error tabs. `ToolCallItem.files` drives simultaneous crimson inspected-node halos and auto-expanded glowing file-tree rows through `isFilePathMatch`. `codebase_doctor` is a first-class `SubAgentResultTab.type`.

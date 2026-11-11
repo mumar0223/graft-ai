@@ -6,6 +6,7 @@ export interface ToolCallItem {
   icon?: string;
   args?: any;
   result?: any;
+  files?: string[];
 }
 
 export interface SubAgentResultTab {
@@ -15,7 +16,7 @@ export interface SubAgentResultTab {
   icon: string;
   summary: string;
   markdown: string;
-  status?: "calling" | "completed";
+  status?: "calling" | "completed" | "error";
   data?: any;
 }
 

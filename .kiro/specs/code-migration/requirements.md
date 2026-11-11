@@ -122,9 +122,9 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 
 #### Acceptance Criteria
 1. WHEN an authenticated user opens `/dashboard/agent-studio?chatId=<id>` THE SYSTEM SHALL load the owned conversation server-side through `initialChatId` without flashing the welcome screen.
-2. WHEN an Agent Studio request is submitted THE SYSTEM SHALL stream Vertex AI events through `/api/ai/studio/stream` with a maximum of five AI SDK steps.
+2. WHEN an Agent Studio request is submitted THE SYSTEM SHALL stream Vertex AI events through `/api/ai/studio/stream` with a maximum of eight AI SDK steps.
 3. WHEN multiple operations are requested THE SYSTEM SHALL dispatch the appropriate AST, dependency, migration, and custom sub-agents concurrently and stream each result into dedicated Swarm Tabs.
-4. WHEN a sub-agent streams output THE SYSTEM SHALL emit throttled 60ms tab deltas through `makeTabStreamer` and render a concise executive briefing below the tabs.
+4. WHEN a sub-agent streams output THE SYSTEM SHALL emit throttled 60ms tab deltas through `createTabStreamer` and render a concise executive briefing below the tabs.
 5. WHEN a repository selector tool is confirmed THE SYSTEM SHALL update the existing assistant message in place without creating duplicate user or assistant bubbles.
 6. WHEN no tool calls exist THE SYSTEM SHALL hide ThinkingAccordion; WHEN tool calls exist THE SYSTEM SHALL show only tool action logs and never raw reasoning paragraphs.
 7. WHEN a stream or chat load fails THE SYSTEM SHALL show an in-place dark-rose retryable error card and keep the textarea available for new input.
@@ -141,3 +141,13 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 6. WHEN an assistant is streaming without tool calls THE SYSTEM SHALL show a Thinking shimmer, and WHEN the turn completes without tools THE SYSTEM SHALL hide ThinkingAccordion.
 7. WHEN a notification is cleared from the navbar popover THE SYSTEM SHALL preserve its database row and filter it locally using the cutoff and dismissed-ID presentation state.
 8. WHEN the notification popover clears items THE SYSTEM SHALL persist presentation state with `graft_popover_cleared_at` and `graft_popover_dismissed_ids` without deleting PostgreSQL history.
+
+### Requirement 15
+**User Story:** As a modernization lead, I want shared grounded repository tools and safe AI write boundaries, so that both Agent Studio and Sidebar Archaeologist inspect real code consistently without accidental GitHub writes.
+
+#### Acceptance Criteria
+1. WHEN an AI tool reads a repository THE SYSTEM SHALL use user-scoped context, real GitHub files, bounded chunked reads, and grounded source/symbol citations.
+2. WHEN a Sidebar Archaeologist request runs THE SYSTEM SHALL expose exactly the eight shared archaeology tools and no Studio pipeline, schedule, workspace, or PR-write tools.
+3. WHEN an Agent Studio request runs THE SYSTEM SHALL expose the eight shared tools plus nine Studio-only tools, for 17 total operational tools.
+4. WHEN a GitHub PR push is requested THE SYSTEM SHALL require an explicit user instruction and route the write through the shared push engine.
+5. WHEN Inngest dispatch, GitHub, Exa, SerpApi, or AI providers fail THE SYSTEM SHALL clean up orphaned jobs where applicable and return sanitized retry-safe errors.
