@@ -27,6 +27,19 @@ export interface NotificationItem {
   createdAt: string;
 }
 
+const POPOVER_CLEARED_KEY = "graft_popover_cleared_at";
+const POPOVER_DISMISSED_KEY = "graft_popover_dismissed_ids";
+
+function getDismissedIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(POPOVER_DISMISSED_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function NotificationPopover() {
   const [isOpen, setIsOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
@@ -40,11 +53,31 @@ export function NotificationPopover() {
   const fetchNotifications = React.useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/notifications?limit=5");
+      const res = await fetch("/api/notifications?limit=20");
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data.notifications || []);
-        setUnreadCount(data.unreadCount || 0);
+        const allFetched: NotificationItem[] = data.notifications || [];
+
+        // Filter out notifications cleared or dismissed from the popover
+        const clearedAtStr =
+          typeof window !== "undefined"
+            ? localStorage.getItem(POPOVER_CLEARED_KEY)
+            : null;
+        const dismissedIds = getDismissedIds();
+        const clearedTime = clearedAtStr ? new Date(clearedAtStr).getTime() : 0;
+
+        const visible = allFetched
+          .filter((n) => {
+            if (dismissedIds.includes(n.id)) return false;
+            if (clearedTime > 0 && new Date(n.createdAt).getTime() <= clearedTime) {
+              return false;
+            }
+            return true;
+          })
+          .slice(0, 5); // Popover displays top 5 visible
+
+        setNotifications(visible);
+        setUnreadCount(visible.filter((n) => !n.read).length);
       }
     } catch (err) {
       console.warn("Failed to fetch notifications:", err);
@@ -95,17 +128,27 @@ export function NotificationPopover() {
     }
   };
 
-  // Clear all notifications
+  // Clear popover notifications list ONLY (Preserves full database history for /dashboard/notifications)
   const handleClearAll = async () => {
-    setNotifications([]);
-    setUnreadCount(0);
+    // 1. Mark visible as read on server so unread badge clears
     try {
-      await fetch("/api/notifications?clearAll=true", {
-        method: "DELETE",
+      await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAllRead: true }),
       });
     } catch {
       // ignore
     }
+
+    // 2. Persist clear cutoff timestamp in localStorage so reloading never brings them back
+    if (typeof window !== "undefined") {
+      localStorage.setItem(POPOVER_CLEARED_KEY, new Date().toISOString());
+    }
+
+    // 3. Clear popover state immediately
+    setNotifications([]);
+    setUnreadCount(0);
   };
 
   // Mark single as read
@@ -126,18 +169,23 @@ export function NotificationPopover() {
     }
   };
 
-  // Delete single notification
-  const handleDeleteSingle = async (id: string, e: React.MouseEvent) => {
+  // Delete single notification from popover list ONLY (Preserves database history)
+  const handleDeleteSingle = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     const itemToDelete = notifications.find((n) => n.id === id);
     setNotifications((prev) => prev.filter((n) => n.id !== id));
     if (itemToDelete && !itemToDelete.read) {
       setUnreadCount((c) => Math.max(0, c - 1));
     }
+
     try {
-      await fetch(`/api/notifications?id=${id}`, {
-        method: "DELETE",
-      });
+      if (typeof window !== "undefined") {
+        const dismissed = getDismissedIds();
+        if (!dismissed.includes(id)) {
+          dismissed.push(id);
+          localStorage.setItem(POPOVER_DISMISSED_KEY, JSON.stringify(dismissed));
+        }
+      }
     } catch {
       // ignore
     }

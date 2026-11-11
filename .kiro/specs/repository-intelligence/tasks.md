@@ -85,3 +85,8 @@
   - [x] 16.3 Add protected Settings view with debounced `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` persistence.
   - [x] 16.4 Add Cmd/Ctrl+K and click-open command search across user-owned repositories, findings, and navigation.
   - [x] 16.5 Lock the application to permanent dark Hyper Crimson mode with global crimson scrollbars and standardized `pb-8` dashboard rhythm.
+
+- [x] 17. Refine Agent Studio repository intelligence interactions.
+  - [x] 17.1 Persist in-chat repository confirmation and reload-safe target detail telemetry.
+  - [x] 17.2 Stream Codebase Doctor topology and health into a dedicated architecture Swarm Tab.
+  - [x] 17.3 Preserve user-owned conversation, repository selector, and notification presentation boundaries.

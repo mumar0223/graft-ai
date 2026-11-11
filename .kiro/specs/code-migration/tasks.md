@@ -41,8 +41,8 @@
   - [x] 9.4 Remove the right sidebar, AI chat inputs, model badges, and Neon/Inngest header badges.
 
 - [x] 10. Implement the Migration Studio and PR Diff Studio.
-  - [x] 10.1 Add protected `/dashboard/migrations` SSR metrics for PATCHED, PENDING, PR_OPENED, ScanJobs, and health.
-  - [x] 10.2 Add protected `/dashboard/migrations/review` with `repo`, `file`, and `job` query state.
+  - [x] 10.1 Add protected `/dashboard/migration-studio` SSR metrics for PATCHED, PENDING, PR_OPENED, ScanJobs, and health.
+  - [x] 10.2 Add protected `/dashboard/migration-studio/review` with `repo`, `file`, and `job` query state.
   - [x] 10.3 Add synchronized Split/Unified full-file diff views with syntax coloring, gutters, search, and match highlighting.
   - [x] 10.4 Add the corner-attached Changed Files explorer with nested overflow, collapse tab, and Repository/Branch footer.
   - [x] 10.5 Add authenticated Vertex synthesis and GitHub branch/PR push APIs.
@@ -60,3 +60,10 @@
   - [x] 12.4 Add the 11 operational tools, parallel sub-agent dispatch, and 60ms `makeTabStreamer` deltas.
   - [x] 12.5 Add SwarmTabs, Executive Briefing, tool-only ThinkingAccordion, and in-chat repository selection.
   - [x] 12.6 Add local scroll lock, scroll-to-bottom pill, typeable textarea, history rail, dark-rose retry, and same-bubble continuation behavior.
+
+- [x] 13. Refine Agent Studio continuation, swarm presentation, Mermaid rendering, and notification presentation.
+  - [x] 13.1 Persist submitted repository selector state and merge continuations into the same assistant message after reload.
+  - [x] 13.2 Render cardless lazy SwarmTabs with a maximum of 10 tabs and a streamed `codebase_doctor` architecture tab.
+  - [x] 13.3 Stabilize Mermaid loading/render/source/error states at fixed 320px height with cache, debounce, and DOM-error suppression.
+  - [x] 13.4 Add Thinking shimmer, tool-only accordion behavior, Copy/Read Aloud assistant actions, local scroll controls, and collapsed history pill.
+  - [x] 13.5 Make notification popover clear/dismiss presentation-only with local cutoff and dismissed-ID persistence.

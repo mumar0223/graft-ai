@@ -990,15 +990,24 @@ export function getStudioTools(ctx: StudioToolContext) {
       }),
       execute: async ({ repositoryName }) => {
         const toolId = `tool-doctor-${Date.now()}`;
-        ctx.onToolDelta?.({
-          toolCall: {
-            id: toolId,
-            toolName: "Codebase Doctor",
-            status: "calling",
-            icon: "file-code",
-            summary: `Diagnosing codebase architecture for ${repositoryName}...`,
-          },
-        });
+        const initialTab: SubAgentResultTab = {
+          id: "tab-codebase-architecture",
+          title: "Codebase Architecture",
+          type: "codebase_doctor",
+          icon: "network",
+          summary: `Diagnosing codebase architecture for ${repositoryName}...`,
+          markdown: "",
+          status: "calling",
+        };
+        const initialToolCall: ToolCallItem = {
+          id: toolId,
+          toolName: "Codebase Doctor",
+          status: "calling",
+          icon: "file-code",
+          summary: `Diagnosing codebase architecture for ${repositoryName}...`,
+        };
+
+        const streamer = makeTabStreamer(ctx, initialTab, initialToolCall);
 
         try {
           const repo = await prisma.repository.findFirst({
@@ -1017,14 +1026,10 @@ export function getStudioTools(ctx: StudioToolContext) {
           });
 
           if (!repo) {
-            ctx.onToolDelta?.({
-              toolCall: {
-                id: toolId,
-                toolName: "Codebase Doctor",
-                status: "error",
-                icon: "file-code",
-                summary: `Repository "${repositoryName}" not found.`,
-              },
+            streamer.finalize({
+              ...initialTab,
+              status: "completed",
+              markdown: `### Codebase Architecture Audit\n\n> ⚠️ Repository **"${repositoryName}"** was not found in your connected repositories.`,
             });
             return {
               status: "error",
@@ -1056,14 +1061,30 @@ export function getStudioTools(ctx: StudioToolContext) {
             },
           });
 
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "Codebase Doctor",
-              status: "completed",
-              icon: "file-code",
-              summary: `Architecture verified: ${result.healthScore}% Health Score. ${result.nodes.length} nodes mapped.`,
-            },
+          const markdownReport = [
+            `### Codebase Architecture & Topology`,
+            `**Target Repository**: \`${repo.fullName}\` • **Health Score**: **${result.healthScore}%**`,
+            ``,
+            `#### 1. System Diagnostics`,
+            result.diagnosticSummary || `Initial structural audit completed with ${result.nodes.length} architecture nodes mapped.`,
+            ``,
+            `#### 2. Topology & Component Breakdown`,
+            `| Metric | Count | Assessment |`,
+            `| :--- | :--- | :--- |`,
+            `| **Mapped Architecture Nodes** | ${result.nodes.length} | Active modules & components |`,
+            `| **Dependency Edges** | ${result.edges.length} | Inter-module import/export calls |`,
+            `| **Overall Health Index** | ${result.healthScore}% | ${result.healthScore >= 80 ? "Healthy" : result.healthScore >= 60 ? "Requires Modernization" : "Critical Refactor"} |`,
+            ``,
+            `#### 3. Recommended Architectural Next Steps`,
+            `- Isolate legacy runtime dependencies and align with target Next.js 16 / React 19 standards.`,
+            `- Verify call-graph blast radii before merging automated modernization recipes.`,
+          ].join("\n");
+
+          streamer.finalize({
+            ...initialTab,
+            status: "completed",
+            summary: `Architecture verified: ${result.healthScore}% Health Score. ${result.nodes.length} nodes mapped.`,
+            markdown: markdownReport,
           });
 
           return {
@@ -1076,14 +1097,10 @@ export function getStudioTools(ctx: StudioToolContext) {
           };
         } catch (err: any) {
           const errMsg = err?.message || "Codebase Doctor diagnostic failed";
-          ctx.onToolDelta?.({
-            toolCall: {
-              id: toolId,
-              toolName: "Codebase Doctor",
-              status: "error",
-              icon: "file-code",
-              summary: `Failed: ${errMsg}`,
-            },
+          streamer.finalize({
+            ...initialTab,
+            status: "completed",
+            markdown: `### Codebase Architecture Audit\n\n> ⚠️ Diagnostic failed: ${errMsg}`,
           });
 
           return {

@@ -161,7 +161,7 @@ export function StudioInput({
 
   // Pinned Bottom Input Bar (for active chat)
   return (
-    <div className="w-full max-w-3xl mx-auto px-4">
+    <div className="w-full">
       <div className="relative rounded-2xl bg-card/85 backdrop-blur-2xl border border-border focus-within:border-crimson/60 focus-within:shadow-crimson-glow transition-all shadow-2xl p-2.5">
         <textarea
           ref={textareaRef}

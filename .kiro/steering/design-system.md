@@ -136,3 +136,14 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - Render stream failures as an in-chat dark-rose card using `border-rose-900/60 bg-rose-950/20 text-rose-200` with an in-place frosted Retry action that restarts the same conversation bubble.
 - Use `InChatRepoSelector` as an inline searchable CustomDropdown with health telemetry and locked default `main` branch. Tool confirmations update the existing assistant message instead of adding a user bubble.
 - `StudioHistorySidebar` supports frosted session history, pinned/recent groups, search, rename, pin, delete, new session, and collapse. `SwarmTabs` shows live sub-agent tabs and the Lead Architect briefing below them. `ThinkingAccordion` contains tool calls only and stays hidden when there are none.
+
+## Agent Studio Refinements
+
+- A pending InChatRepoSelector is full width. After confirmation, replace it with a full-width `Target Repository Selected` detail card containing repository, locked `main` branch, health, deprecation, and outdated-dependency telemetry. Persist the submitted state so reloads never restore the ask card.
+- SwarmTabs is cardless: render Markdown directly on the chat canvas, mount only non-empty tabs, cap at ten tabs, preserve first-to-stream order, and show pills only when at least two tabs are active. Calling tabs show a Loader2 spinner and no LIVE text. Include the Codebase Architecture tab icon and diagnostics.
+- Tighten tab/document rhythm with `space-y-2`, `py-0.5`, and first-heading margin overrides. Keep the Lead Architect briefing below the active tab content.
+- Mermaid loading, rendered, and source/error views share `my-3 h-[320px] w-full rounded-xl border border-[#28192D] bg-[#0E0812]`. Use Diagram/Source toggle and Copy action without layout shift.
+- ThinkingAccordion shows a shimmering `Thinking... (01s)` state before tool calls arrive, hides after completion when no tools exist, and expands only tool action rows. Completed assistant turns expose Copy and Read Aloud actions.
+- Keep the sticky Agent Studio input on a transparent-to-background gradient without backdrop blur. The collapsed history rail is a rounded-full pill containing New Studio Session and Open History actions.
+- NotificationPopover clear and dismiss controls remove items from the popover only. Persist `graft_popover_cleared_at` and `graft_popover_dismissed_ids` locally, fetch up to 20 rows, filter locally, and display the top five without deleting PostgreSQL history.
+- SwarmTabs renders a maximum of ten content-bearing tabs.

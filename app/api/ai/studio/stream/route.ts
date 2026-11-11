@@ -74,10 +74,19 @@ export async function POST(req: NextRequest) {
     let baseThoughts = "";
     let existingAssistantMessage: any = null;
 
-    if (isToolContinuation && assistantMessageId) {
-      existingAssistantMessage = await prisma.agentStudioMessage.findUnique({
-        where: { id: assistantMessageId },
-      });
+    if (isToolContinuation) {
+      if (assistantMessageId) {
+        existingAssistantMessage = await prisma.agentStudioMessage.findUnique({
+          where: { id: assistantMessageId },
+        });
+      }
+      // If not found by ID (e.g. temporary client ID), find the latest assistant message in this conversation
+      if (!existingAssistantMessage && convId) {
+        existingAssistantMessage = await prisma.agentStudioMessage.findFirst({
+          where: { conversationId: convId, role: "assistant" },
+          orderBy: { createdAt: "desc" },
+        });
+      }
 
       if (existingAssistantMessage) {
         if (existingAssistantMessage.thinking) {
@@ -90,6 +99,7 @@ export async function POST(req: NextRequest) {
             baseThoughts = String(th.thoughts || "");
           } catch {}
         }
+        // When continuing from an interactive tool confirmation, do NOT carry forward the interactive selector tool
         if (existingAssistantMessage.toolCalls) {
           try {
             const tcList =
@@ -98,7 +108,9 @@ export async function POST(req: NextRequest) {
                 : existingAssistantMessage.toolCalls;
             if (Array.isArray(tcList)) {
               for (const tc of tcList) {
-                toolCallsMap.set(tc.id, tc);
+                if (tc.name !== "ask_repository_selection") {
+                  toolCallsMap.set(tc.id, tc);
+                }
               }
             }
           } catch {}
@@ -217,10 +229,33 @@ CRITICAL PARALLEL EXECUTION & HEAD AI OUTPUT RULES:
           const totalDuration = baseDuration + currentDuration;
           const combinedThoughts = [baseThoughts, fullThoughtsText.trim()].filter(Boolean).join("\n");
 
-          if (isToolContinuation && assistantMessageId && existingAssistantMessage) {
-            // Update the existing assistant message in PostgreSQL (No duplicate messages!)
+          let finalAssistantMessageId = assistantMessageId;
+
+          // Preserve tool state: mark interactiveUi as submitted so reloading permanently displays the Markdown Detail Card
+          let preservedInteractiveUi: any = null;
+          if (existingAssistantMessage?.interactiveUi) {
+            try {
+              preservedInteractiveUi =
+                typeof existingAssistantMessage.interactiveUi === "string"
+                  ? JSON.parse(existingAssistantMessage.interactiveUi)
+                  : existingAssistantMessage.interactiveUi;
+            } catch {}
+          }
+
+          const resolvedInteractiveUi = toolResponse?.selection
+            ? {
+                type: preservedInteractiveUi?.type || "repo_selector",
+                status: "submitted",
+                selected: toolResponse.selection,
+                data: preservedInteractiveUi?.data || undefined,
+              }
+            : activeInteractiveUi || preservedInteractiveUi || null;
+
+          if (isToolContinuation && existingAssistantMessage) {
+            // Update the existing assistant message in PostgreSQL with submitted tool state
+            finalAssistantMessageId = existingAssistantMessage.id;
             await prisma.agentStudioMessage.update({
-              where: { id: assistantMessageId },
+              where: { id: existingAssistantMessage.id },
               data: {
                 content: fullAssistantText,
                 thinking: JSON.stringify({
@@ -229,14 +264,12 @@ CRITICAL PARALLEL EXECUTION & HEAD AI OUTPUT RULES:
                 }),
                 toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
                 subAgentData: JSON.stringify(subAgentTabs),
-                interactiveUi: activeInteractiveUi
-                  ? JSON.stringify(activeInteractiveUi)
-                  : existingAssistantMessage.interactiveUi,
+                interactiveUi: resolvedInteractiveUi ? JSON.stringify(resolvedInteractiveUi) : null,
               },
             });
           } else {
-            // Normal initial turn
-            await prisma.agentStudioMessage.create({
+            // Normal initial turn -> persist and capture real ID for the client
+            const createdMsg = await prisma.agentStudioMessage.create({
               data: {
                 conversationId: convId,
                 role: "assistant",
@@ -247,19 +280,20 @@ CRITICAL PARALLEL EXECUTION & HEAD AI OUTPUT RULES:
                 }),
                 toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
                 subAgentData: JSON.stringify(subAgentTabs),
-                interactiveUi: activeInteractiveUi ? JSON.stringify(activeInteractiveUi) : null,
+                interactiveUi: resolvedInteractiveUi ? JSON.stringify(resolvedInteractiveUi) : null,
               },
             });
+            finalAssistantMessageId = createdMsg.id;
           }
 
           sendEvent("done", {
             conversationId: convId,
-            assistantMessageId: isToolContinuation ? assistantMessageId : undefined,
+            assistantMessageId: finalAssistantMessageId,
             durationSeconds: totalDuration,
             thoughts: combinedThoughts,
             toolCalls: Array.from(toolCallsMap.values()),
             subAgentTabs,
-            interactiveUi: activeInteractiveUi,
+            interactiveUi: resolvedInteractiveUi || null,
           });
 
           controller.close();

@@ -11,7 +11,7 @@ export interface ToolCallItem {
 export interface SubAgentResultTab {
   id: string;
   title: string;
-  type: "archeologist" | "ast_deprecation" | "dependency_tracer" | "migration_synth" | "custom";
+  type: "archeologist" | "ast_deprecation" | "dependency_tracer" | "migration_synth" | "codebase_doctor" | "custom";
   icon: string;
   summary: string;
   markdown: string;

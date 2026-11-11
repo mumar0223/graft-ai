@@ -73,3 +73,11 @@ inclusion: always
 - Stream sub-agent tokens through server-side Vertex AI `streamText`; client-visible tabs contain only approved Markdown, tool status, summaries, and sanitized interactive UI state.
 - Abort and close Agent Studio streams when the client disconnects. Do not create duplicate messages when a tool confirmation continues an existing assistant turn.
 - Agent Studio SSE abort handling must close the stream, release readers/controllers, and prevent further event writes when the client aborts.
+
+## Agent Studio Continuation Security
+
+- A tool continuation must verify that `conversationId` belongs to the verified user and that `assistantMessageId` belongs to that same conversation before reading or updating state. Never fall back to an unowned latest assistant row.
+- Persist submitted repository selector state only on the authorized assistant message. The selected repository must be validated against the user's connected repositories before continuation.
+- Sanitize Agent Studio stream and chat API errors. Do not send raw Vertex, Prisma, filesystem, or provider messages in SSE `error` events or JSON responses.
+- Mermaid diagrams are model-generated content. Keep error rendering suppressed, clean injected DOM nodes, and treat `securityLevel: loose` as a contained client renderer boundary with no trusted HTML or credential access.
+- NotificationPopover dismissal is presentation-only. Never issue destructive notification deletes from popover clear actions, and isolate local-storage keys by authenticated user where shared-browser use is possible.

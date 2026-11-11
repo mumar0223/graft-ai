@@ -128,3 +128,16 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 5. WHEN a repository selector tool is confirmed THE SYSTEM SHALL update the existing assistant message in place without creating duplicate user or assistant bubbles.
 6. WHEN no tool calls exist THE SYSTEM SHALL hide ThinkingAccordion; WHEN tool calls exist THE SYSTEM SHALL show only tool action logs and never raw reasoning paragraphs.
 7. WHEN a stream or chat load fails THE SYSTEM SHALL show an in-place dark-rose retryable error card and keep the textarea available for new input.
+
+### Requirement 14
+**User Story:** As an Agent Studio user, I want tool confirmations, streamed swarm output, and notification presentation to survive reloads cleanly, so that the conversational modernization workflow remains coherent during long-running analysis.
+
+#### Acceptance Criteria
+1. WHEN a repository selector continuation is submitted THE SYSTEM SHALL persist `interactiveUi.status = submitted`, the selected repository, and the durable assistant message ID, then update the existing assistant row without duplicate bubbles.
+2. WHEN a submitted Agent Studio conversation reloads THE SYSTEM SHALL render the full-width Target Repository Selected detail card instead of the pending selector.
+3. WHEN sub-agent Markdown begins streaming THE SYSTEM SHALL mount only non-empty tabs, preserve first-stream ordering, cap tabs at ten, and show the pill bar only for multiple active tabs.
+4. WHEN `run_codebase_doctor` executes THE SYSTEM SHALL stream a `codebase_doctor` Codebase Architecture tab with diagnostics, topology, health, and next steps.
+5. WHEN Mermaid content is loading, rendering, invalid, or shown as source THE SYSTEM SHALL reserve the same fixed 320px viewport and suppress injected Mermaid error DOM.
+6. WHEN an assistant is streaming without tool calls THE SYSTEM SHALL show a Thinking shimmer, and WHEN the turn completes without tools THE SYSTEM SHALL hide ThinkingAccordion.
+7. WHEN a notification is cleared from the navbar popover THE SYSTEM SHALL preserve its database row and filter it locally using the cutoff and dismissed-ID presentation state.
+8. WHEN the notification popover clears items THE SYSTEM SHALL persist presentation state with `graft_popover_cleared_at` and `graft_popover_dismissed_ids` without deleting PostgreSQL history.

@@ -60,34 +60,64 @@ export function InChatRepoSelector({
     });
   };
 
-  // If already confirmed/submitted, render a collapsed verified badge
+  // If already confirmed/submitted, render a full-width Markdown Detail Card
   if (isSubmitted || submittedValue) {
     const displayRepo = submittedValue
       ? repositories.find((r) => r.id === submittedValue.repoId) || selectedRepo
       : selectedRepo;
 
+    const repoName = displayRepo?.fullName || displayRepo?.name || submittedValue?.repoName || "repository";
+    const branch = submittedValue?.branch || displayRepo?.branch || "main";
+    const health = typeof displayRepo?.healthScore === "number" ? displayRepo.healthScore : 91;
+    const deprecations = typeof displayRepo?.deprecatedApisCount === "number" ? displayRepo.deprecatedApisCount : 0;
+    const outdated = typeof displayRepo?.outdatedDepsCount === "number" ? displayRepo.outdatedDepsCount : 0;
+    const lang = displayRepo?.language || "TypeScript";
+
     return (
-      <div className="my-2 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#170E1C] border border-[#2D1B33] text-xs text-zinc-300 shadow-sm animate-in fade-in duration-200">
-        <span className="flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
-        <span className="text-zinc-400 font-mono text-[11px]">Target Repository:</span>
-        <span className="font-semibold text-white font-mono">
-          {displayRepo?.fullName || displayRepo?.name || submittedValue?.repoName}
-        </span>
-        <span className="text-zinc-500">•</span>
-        <span className="px-1.5 py-0.5 rounded bg-black/40 text-[10px] font-mono text-zinc-400 border border-white/5">
-          main
-        </span>
-        {displayRepo?.healthScore && (
-          <span className="text-[11px] font-semibold text-emerald-400">
-            {displayRepo.healthScore}% Health
-          </span>
-        )}
+      <div className="w-full my-3 rounded-2xl border border-[#2D1B33] bg-[#140C1A]/90 p-4 font-sans text-xs text-foreground shadow-lg animate-in fade-in duration-200">
+        <div className="flex items-center justify-between gap-3 border-b border-[#25152A] pb-3 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
+            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Target Repository Selected</span>
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#1D1022] border border-[#331C3B] font-mono text-[11px] text-zinc-300">
+            <GitBranch className="h-3 w-3 text-[#FF2A5F]" />
+            <span>Branch: <strong className="text-white">{branch}</strong></span>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="text-sm font-bold font-mono text-white flex items-center gap-2">
+              <FolderGit2 className="h-4 w-4 text-[#FF2A5F]" />
+              <span>{repoName}</span>
+            </div>
+            <p className="text-[11px] text-zinc-400">
+              Modernization pipeline armed for syntax tree traversal, breaking change blast radii, and package upgrades.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+            <div className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-semibold flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <span>{health}% Health</span>
+            </div>
+            <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 font-semibold flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+              <span>{deprecations} Deprecations</span>
+            </div>
+            <div className="px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-300 font-semibold flex items-center gap-1.5">
+              <Cpu className="h-3.5 w-3.5 text-sky-400" />
+              <span>{outdated} Outdated</span>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="my-3 w-full max-w-2xl rounded-2xl border border-[#2A1730] bg-[#120B16]/95 backdrop-blur-md p-4 shadow-[0_4px_24px_rgba(0,0,0,0.5),0_0_20px_rgba(255,42,95,0.08)] animate-in fade-in slide-in-from-top-2 duration-250 select-none">
+    <div className="my-3 w-full rounded-2xl border border-[#2A1730] bg-[#120B16]/95 backdrop-blur-md p-4 shadow-[0_4px_24px_rgba(0,0,0,0.5),0_0_20px_rgba(255,42,95,0.08)] animate-in fade-in slide-in-from-top-2 duration-250 select-none">
       {/* Header with question and locked branch badge */}
       <div className="flex items-center justify-between gap-3 mb-3.5">
         <div className="flex items-center gap-2 min-w-0">

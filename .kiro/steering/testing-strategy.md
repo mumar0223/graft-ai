@@ -63,3 +63,11 @@ inclusion: always
 - Test Agent Studio SSE event ordering, `stopWhen: isStepCount(5)`, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
 - Test parallel sub-agent execution, 60ms `makeTabStreamer` throttling, live SwarmTabs, Executive Briefing placement, and ThinkingAccordion null behavior when no tools are called.
 - Test StudioInput typing during streams, send-button disable state, Shift+Enter, scroll lock, scroll-to-bottom pill, retry-in-place error cards, history rail actions, and in-chat repository selection.
+
+## Agent Studio Refinement Validation
+
+- Test repository-selector continuation persistence, submitted detail-card reload, durable assistant ID in `done`, selector tool-call stripping, timer hold through confirmation, and same-row merge without duplicate bubbles.
+- Test SwarmTabs lazy mounting with empty-to-first-tab transitions, max ten tabs, first-stream ordering, cardless layout, no LIVE text, codebase_doctor tab, and hook-order safety.
+- Test Mermaid fixed-height loading/render/source/error states, cache reuse, 150ms debounce, parse failure fallback, DOM error cleanup, and horizontal overflow suppression.
+- Test ThinkingAccordion shimmer and null-after-completion behavior, Copy/Read Aloud actions, speech cleanup, sticky input typing, scroll-to-bottom control, and collapsed history pill.
+- Test NotificationPopover clear/dismiss behavior without DELETE calls, local cutoff/dismissal filtering after reload, mark-read semantics, user isolation, and preserved full notification history.

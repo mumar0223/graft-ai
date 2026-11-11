@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
+import { ArrowDown, RotateCcw, AlertCircle, Loader2, Copy, Check, Volume2, VolumeX } from "lucide-react";
 import { StudioHistorySidebar, type StudioSessionSummary } from "./studio-history-sidebar";
 import { StudioInput } from "./studio-input";
 import { InChatRepoSelector, type RepoItem } from "./in-chat-repo-selector";
@@ -57,6 +57,47 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
   const showScrollBottomRef = React.useRef(showScrollBottom);
   showScrollBottomRef.current = showScrollBottom;
+
+  // Speech synthesis state for assistant Read Aloud
+  const [speakingMessageId, setSpeakingMessageId] = React.useState<string | null>(null);
+
+  // Clean up speech synthesis when component unmounts
+  React.useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const handleToggleSpeak = (msgId: string, text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    if (speakingMessageId === msgId) {
+      window.speechSynthesis.cancel();
+      setSpeakingMessageId(null);
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    // Clean markdown formatting for clean, natural speech
+    const cleanText = text
+      .replace(/[\#\*\`\$\_\[\]\(\)]/g, "")
+      .replace(/\n+/g, " ")
+      .trim();
+
+    if (!cleanText) return;
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+
+    utterance.onend = () => setSpeakingMessageId(null);
+    utterance.onerror = () => setSpeakingMessageId(null);
+
+    setSpeakingMessageId(msgId);
+    window.speechSynthesis.speak(utterance);
+  };
 
   const scrollToBottom = () => {
     if (!scrollViewportRef.current) return;
@@ -329,15 +370,16 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                 interactiveUi: currentInteractiveUi,
               });
             } else if (eventName === "done") {
-              const targetId = data.assistantMessageId || targetMsgId;
+              const targetId = targetMsgId || data.assistantMessageId;
 
-              if (targetId) {
-                // Merge stream in-place into the existing assistant message (No duplicate bubbles or accordions!)
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === targetId
+              setMessages((prev) => {
+                const hasMatch = prev.some((m) => m.id === targetId || m.id === targetMsgId || m.id === data.assistantMessageId);
+                if (hasMatch) {
+                  return prev.map((m) =>
+                    m.id === targetId || m.id === targetMsgId || m.id === data.assistantMessageId
                       ? {
                           ...m,
+                          id: data.assistantMessageId || m.id,
                           content: currentText || m.content,
                           thinking: {
                             durationSeconds: data.durationSeconds,
@@ -345,28 +387,27 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                           },
                           toolCalls: data.toolCalls || currentTools,
                           subAgentTabs: data.subAgentTabs || currentTabs,
-                          interactiveUi: data.interactiveUi || m.interactiveUi,
+                          interactiveUi: data.interactiveUi !== undefined ? data.interactiveUi : m.interactiveUi,
                         }
                       : m
-                  )
-                );
-              } else {
-                // New initial turn
-                const assistantMsg: StudioMessageItem = {
-                  id: `asst-${Date.now()}`,
-                  role: "assistant",
-                  content: currentText,
-                  thinking: {
-                    durationSeconds: data.durationSeconds,
-                    thoughts: data.thoughts || currentThoughts,
-                  },
-                  toolCalls: data.toolCalls || currentTools,
-                  subAgentTabs: data.subAgentTabs || currentTabs,
-                  interactiveUi: data.interactiveUi || currentInteractiveUi,
-                  createdAt: new Date().toISOString(),
-                };
-                setMessages((prev) => [...prev, assistantMsg]);
-              }
+                  );
+                } else {
+                  const assistantMsg: StudioMessageItem = {
+                    id: data.assistantMessageId || `asst-${Date.now()}`,
+                    role: "assistant",
+                    content: currentText,
+                    thinking: {
+                      durationSeconds: data.durationSeconds,
+                      thoughts: data.thoughts || currentThoughts,
+                    },
+                    toolCalls: data.toolCalls || currentTools,
+                    subAgentTabs: data.subAgentTabs || currentTabs,
+                    interactiveUi: data.interactiveUi || currentInteractiveUi || null,
+                    createdAt: new Date().toISOString(),
+                  };
+                  return [...prev, assistantMsg];
+                }
+              });
 
               setContinuationMessageId(null);
               setStreamingAssistant(null);
@@ -605,7 +646,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                           <div className="w-full space-y-3">
                             {/* Thinking Accordion with real elapsed duration (Tool Actions Only) */}
                             <ThinkingAccordion
-                              isStreaming={isThisMsgContinuing}
+                              isStreaming={isThisMsgContinuing || msg.interactiveUi?.status === "pending"}
                               toolCalls={effectiveToolCalls}
                               completedDurationSeconds={baseDuration}
                             />
@@ -622,17 +663,25 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                                   msg.interactiveUi.status === "submitted" || isThisMsgContinuing
                                 }
                                 onSubmit={(selection) => {
-                                  // 1. Mark tool interactiveUi submitted in-place
+                                  // 1. Mark tool interactiveUi submitted in-place -> Immediately transforms into Markdown Detail Card
                                   setMessages((prev) =>
                                     prev.map((m) =>
                                       m.id === msg.id
                                         ? {
                                             ...m,
-                                            interactiveUi: {
-                                              ...m.interactiveUi!,
-                                              status: "submitted",
-                                              selected: selection,
-                                            },
+                                            interactiveUi: m.interactiveUi
+                                              ? {
+                                                  ...m.interactiveUi,
+                                                  status: "submitted",
+                                                  selected: selection,
+                                                }
+                                              : {
+                                                  type: "repo_selector",
+                                                  toolId: "tool-repo-select",
+                                                  status: "submitted",
+                                                  selected: selection,
+                                                  data: {},
+                                                },
                                           }
                                         : m
                                     )
@@ -655,8 +704,20 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                               <SwarmTabs
                                 mainContent={effectiveContent || ""}
                                 subAgentTabs={effectiveSubAgentTabs || []}
+                                isStreaming={isThisMsgContinuing}
                               />
                             ) : null}
+
+                            {/* Assistant Action Bar: Copy & Speak Aloud (only for fully completed turns, never while awaiting user input) */}
+                            {!isThisMsgContinuing && msg.interactiveUi?.status !== "pending" && effectiveContent?.trim()?.length > 0 && (
+                              <div className="mt-2.5 flex items-center gap-1.5 text-muted-foreground select-none">
+                                <CopyButton text={effectiveContent} />
+                                <SpeakButton
+                                  isSpeaking={speakingMessageId === msg.id}
+                                  onToggle={() => handleToggleSpeak(msg.id, effectiveContent)}
+                                />
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -702,6 +763,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                       <SwarmTabs
                         mainContent={streamingAssistant.text}
                         subAgentTabs={streamingAssistant.subAgentTabs}
+                        isStreaming={true}
                       />
                     )}
                   </div>
@@ -711,13 +773,13 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
               </div>
             )}
 
-            {/* Sticky Floating Input Bar: STICKS TO BOTTOM OF CHAT VIEWPORT */}
+            {/* Sticky Floating Input Bar: Matches VyaparSetu 1:1 (Pure gradient opacity, zero backdrop-blur on viewport) */}
             <div
               style={{
                 paddingBottom:
                   "max(0.875rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem))",
               }}
-              className="sticky bottom-0 w-full pointer-events-none z-20 pt-6 pb-4 bg-gradient-to-t from-background/90 via-background/60 to-transparent backdrop-blur-sm"
+              className="sticky bottom-0 w-full pointer-events-none z-20 pt-6 bg-gradient-to-t from-background via-background/90 to-transparent"
             >
               <div className="w-full max-w-3xl mx-auto px-4 md:px-6">
                 <div className="relative pointer-events-auto">
@@ -758,5 +820,62 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         onTogglePin={handleTogglePin}
       />
     </div>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = React.useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (e) {
+      console.error("Copy failed:", e);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title={copied ? "Copied" : "Copy"}
+      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors cursor-pointer"
+    >
+      {copied ? (
+        <Check className="h-4 w-4 text-crimson" />
+      ) : (
+        <Copy className="h-4 w-4" />
+      )}
+    </button>
+  );
+}
+
+function SpeakButton({
+  isSpeaking,
+  onToggle,
+}: {
+  isSpeaking: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={isSpeaking ? "Stop reading" : "Read aloud"}
+      className={cn(
+        "inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer",
+        isSpeaking
+          ? "text-crimson bg-crimson/15 hover:bg-crimson/25"
+          : "text-muted-foreground hover:text-foreground hover:bg-white/10"
+      )}
+    >
+      {isSpeaking ? (
+        <VolumeX className="h-4 w-4 text-crimson animate-pulse" />
+      ) : (
+        <Volume2 className="h-4 w-4" />
+      )}
+    </button>
   );
 }

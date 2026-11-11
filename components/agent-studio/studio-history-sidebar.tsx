@@ -87,15 +87,24 @@ export function StudioHistorySidebar({
   if (!isOpen) {
     return (
       <div className="absolute top-4 right-4 z-40 select-none">
-        <button
-          type="button"
-          onClick={onToggle}
-          title="Open session history"
-          className="h-10 px-3 rounded-xl bg-background/65 backdrop-blur-2xl backdrop-saturate-150 border border-border hover:border-crimson/50 text-foreground flex items-center gap-2 shadow-lg hover:shadow-crimson-glow transition-all cursor-pointer"
-        >
-          <PanelRightOpen className="h-4 w-4 text-crimson" />
-          <span className="text-xs font-medium">History</span>
-        </button>
+        <div className="h-10 px-2 rounded-full bg-background/65 backdrop-blur-2xl backdrop-saturate-150 border border-border hover:border-crimson/50 text-foreground flex items-center gap-1 shadow-lg hover:shadow-crimson-glow transition-all">
+          <button
+            type="button"
+            onClick={onNewChat}
+            title="New Studio Session"
+            className="p-1.5 rounded-full hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            title="Open session history"
+            className="p-1.5 rounded-full hover:bg-secondary/60 text-crimson hover:text-crimson/80 transition-colors cursor-pointer"
+          >
+            <PanelRightOpen className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     );
   }

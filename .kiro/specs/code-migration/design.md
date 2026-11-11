@@ -281,3 +281,21 @@ The Lead Architect has eleven operational tools. Multi-facet requests dispatch t
 `AgentStudioView` uses a container-local `scrollViewportRef`, `useLayoutEffect` scroll locks, a centered floating scroll-to-bottom pill, a retryable dark-rose error card, and a pinned `StudioInput` whose textarea remains typeable while the send button is disabled during streaming. `StudioHistorySidebar` is a frosted 280px rail with search, pinned/recent sessions, rename, pin, delete, new-session, and collapse controls. `InChatRepoSelector` uses a searchable dropdown with health telemetry and a locked `main` branch.
 The Head Architect produces a 2–4 sentence executive briefing after the parallel sub-agent tabs.
 The Head Architect produces a concise 2 to 4 sentence executive briefing after the parallel sub-agent tabs.
+
+## Post-Commit Agent Studio Refinements
+
+### Continuation State Machine
+
+A normal turn creates one user row and one assistant row. A repository selector continuation creates no new user row, resolves an authorized assistant row, removes the selector tool from carried tool state, persists submitted interactive UI with the chosen repository, updates the same assistant row, and emits its durable ID in `done`. The client merges by durable ID and keeps the selector timer active until continuation completion. Reloading chat history parses serialized `interactiveUi` and renders the submitted detail card.
+
+### Cardless Swarm and Doctor Tab
+
+`makeTabStreamer` emits calling state immediately and throttles Markdown deltas to 60ms. `SwarmTabs` filters empty tabs, caps ten content-bearing tabs, keeps first-stream order, and renders cardless Markdown directly on the Agent Studio canvas. The pill strip appears only when multiple tabs are ready; calling tabs show a spinner without LIVE text. `run_codebase_doctor` emits a first-class `codebase_doctor` tab with topology metrics, diagnostics, health score, and recommended next steps.
+
+### Mermaid and Studio Chrome
+
+`MarkdownRenderer` uses a singleton Mermaid loader, in-memory SVG cache, 150ms debounce, parse pre-validation, DOM-error cleanup, and `suppressErrorRendering`. Mermaid loading, rendered SVG, and source/error fallback share a fixed `h-[320px]` box. Agent Studio adds a shimmer Thinking state, tool-only accordion, Copy/Read Aloud action bar, gradient sticky input without backdrop blur, and a collapsed rounded history pill.
+
+### Notification Presentation State
+
+`NotificationPopover` fetches twenty rows, filters by `graft_popover_cleared_at` and `graft_popover_dismissed_ids`, displays five, and refreshes on `graft:fetch-notifications`. Clear and dismiss actions are presentation-only and retain full PostgreSQL notification history for the notifications page.

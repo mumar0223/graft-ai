@@ -165,3 +165,13 @@ inclusion: always
 - All sub-agents use Vertex `streamText` with `onChunk`. `makeTabStreamer` throttles tab deltas to 60ms, emits live `SwarmTabs`, and finalizes each tab independently. The Lead Architect executive briefing is 2–4 sentences below the tabs.
 - `ThinkingAccordion` renders only tool action logs and returns `null` when no tools were called. It must never render raw reasoning paragraphs.
 - Keep Agent Studio chat and history state user-scoped, sanitize stream errors, and close/clean up stream resources on client abort.
+
+## Agent Studio Continuations and Streaming Refinements
+
+- During `ask_repository_selection` continuation, resolve the existing assistant row by authorized `assistantMessageId` or the latest assistant row in the authorized conversation, remove the selector tool from carried tool calls, persist `interactiveUi.status = submitted` with the selected repository, and return the durable assistant message ID in the `done` SSE event.
+- The submitted repository selector must survive direct chat reloads through serialized `AgentStudioMessage.interactiveUi`. The client replaces the selector with a full-width target repository detail card showing repository, locked branch, health, deprecations, and outdated dependencies.
+- Use cardless `SwarmTabs` content directly on the chat canvas. Mount only tabs with non-empty Markdown, cap at ten, preserve first-to-stream ordering, show the pill bar only when two or more tabs have content, and render `codebase_doctor` as the Codebase Architecture tab.
+- Reserve an identical fixed `h-[320px]` Mermaid viewport for loading, rendered, and source/error states. Use cached singleton Mermaid rendering, 150ms parse/render debounce, suppressed DOM errors, and sanitized fallback source.
+- Keep ThinkingAccordion's shimmer visible while streaming before tools arrive, then hide it after completion if no tools were called. Completed assistant messages expose Copy and browser Read Aloud actions with cleanup on unmount.
+- Keep NotificationPopover clearing non-destructive: localStorage cutoff/dismissal state controls the popover while PostgreSQL notification history remains available on `/dashboard/notifications`.
+- NotificationPopover presentation state uses `graft_popover_cleared_at` and `graft_popover_dismissed_ids`; it never deletes historical Notification rows.
