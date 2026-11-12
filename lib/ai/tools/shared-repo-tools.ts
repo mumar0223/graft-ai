@@ -7,6 +7,7 @@ import { runDependencyTracerSubAgent } from "../subagents/dependency-tracer";
 import { runMigrationSynthesizerSubAgent } from "../subagents/migration-synthesizer";
 import { runCustomArchaeologistSubAgent } from "../subagents/custom-subagent";
 import { universalSearch } from "./universal-search";
+import { analyzeRepositorySecuritySnapshot } from "@/lib/security/vulnerability-advisor";
 import {
   buildSubAgentGroundedContext,
   fetchRealRepoFilesBatch,
@@ -685,6 +686,122 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
             status: "error",
             message: "Unable to query external documentation right now. Please try again later.",
             canRetry: true,
+          };
+        }
+      },
+    }),
+
+    check_package_vulnerabilities: tool({
+      description:
+        "Audits repository packages against OSV.dev CVEs BEFORE checking or modifying code. Returns vulnerable packages, recommended UPGRADE or DOWNGRADE versions, affected source files, and whether code needs updates or can stay as-is.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Optional repository name or fullName"),
+        packages: z
+          .array(z.string())
+          .optional()
+          .describe("Optional specific package names to highlight"),
+      }),
+      execute: async ({ repoName, packages: filterPackages }) => {
+        const toolId = `tool-vuln-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Package Vulnerability Check",
+            status: "calling",
+            icon: "network",
+            summary: "Checking repository dependencies against OSV.dev advisories...",
+          },
+        });
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          if (!resolved) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Package Vulnerability Check",
+                status: "error",
+                icon: "network",
+                summary: "Connected repository could not be resolved.",
+              },
+            });
+            return {
+              status: "error",
+              message: "Connected repository could not be found.",
+            };
+          }
+
+          const audit = await analyzeRepositorySecuritySnapshot({
+            userId: ctx.userId,
+            repositoryId: resolved.repositoryId,
+            includeNewsSearch: false,
+          });
+
+          const filterSet =
+            Array.isArray(filterPackages) && filterPackages.length > 0
+              ? new Set(filterPackages.map((p) => p.toLowerCase()))
+              : null;
+
+          const relevant = audit.packages.filter((p) =>
+            filterSet ? filterSet.has(p.name.toLowerCase()) : p.isVulnerable || p.action !== "NONE"
+          );
+
+          const affectedFilesList = Array.from(
+            new Set(relevant.flatMap((p) => p.affectedFiles.map((f) => f.filePath)))
+          );
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Package Vulnerability Check",
+              status: "completed",
+              icon: "network",
+              files: affectedFilesList.length > 0 ? affectedFilesList : undefined,
+              summary:
+                audit.vulnerableCount > 0
+                  ? `Found ${audit.vulnerableCount} vulnerable package(s) (${audit.upgradeCount} upgrade, ${audit.downgradeCount} downgrade, ${audit.codeChangeCount} code fix needed).`
+                  : `Checked ${audit.totalPackages} packages in ${audit.manifestType} — 0 CVEs found.`,
+            },
+          });
+
+          return {
+            status: "success",
+            repoFullName: audit.repoFullName,
+            manifestType: audit.manifestType,
+            ecosystem: audit.ecosystem,
+            totalPackages: audit.totalPackages,
+            vulnerableCount: audit.vulnerableCount,
+            criticalCount: audit.criticalCount,
+            highCount: audit.highCount,
+            upgradeCount: audit.upgradeCount,
+            downgradeCount: audit.downgradeCount,
+            codeChangeCount: audit.codeChangeCount,
+            actionablePackages: relevant.slice(0, 15).map((p) => ({
+              name: p.name,
+              currentVersion: p.currentVersion,
+              latestVersion: p.latestVersion,
+              action: p.action,
+              recommendedVersion: p.recommendedVersion,
+              actionReason: p.actionReason,
+              codeImpact: p.codeImpact,
+              codeImpactReason: p.codeImpactReason,
+              cveIds: p.vulnerabilities.map((v) => v.id),
+              affectedFiles: p.affectedFiles,
+            })),
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Package Vulnerability Check",
+              status: "error",
+              icon: "network",
+              summary: "Package vulnerability check encountered an error.",
+            },
+          });
+          return {
+            status: "error",
+            message: "Unable to complete vulnerability check right now. Please try again later.",
           };
         }
       },

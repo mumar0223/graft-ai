@@ -1,18 +1,32 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { formatDistance } from "date-fns";
 import {
-  GitBranch,
-  ShieldCheck,
-  CheckCircle2,
   AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  CheckCircle2,
   Clock,
-  GitPullRequest,
-  Code2,
-  Layers,
-  RefreshCw,
+  Cpu,
   FileCode,
+  GitBranch,
+  GitPullRequest,
+  Layers,
+  Network,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
+import type { DashboardCockpitData, DashboardRepoSummary } from "@/lib/dashboard/cockpit-data";
+import { LivePipelineCarousel } from "./live-pipeline-carousel";
+import { DashboardAnalyticsGrid } from "./dashboard-analytics-grid";
 
 interface DashboardCockpitProps {
   user: {
@@ -22,178 +36,343 @@ interface DashboardCockpitProps {
     avatarUrl?: string | null;
     githubUsername?: string | null;
   };
-  initialRepositories?: Array<{
-    id: string;
-    name: string;
-    fullName: string;
-    defaultBranch: string;
-    healthScore: number;
-    scanFrequency: string;
-  }>;
+  initialData: DashboardCockpitData;
 }
 
-export function DashboardCockpit({
-  user,
-  initialRepositories = [],
-}: DashboardCockpitProps) {
-  const [isSweeping, setIsSweeping] = React.useState(false);
-  const [sweepNotice, setSweepNotice] = React.useState<string | null>(null);
+function getHealthGrade(score: number | null): { label: string; colorClass: string } {
+  if (score === null) {
+    return { label: "Pending First Scan", colorClass: "text-zinc-400" };
+  }
+  if (score >= 90) return { label: "Grade A", colorClass: "text-emerald-400" };
+  if (score >= 75) return { label: "Grade B", colorClass: "text-sky-400" };
+  if (score >= 60) return { label: "Grade C", colorClass: "text-amber-400" };
+  return { label: "Needs Refactor", colorClass: "text-[#FF2A5F]" };
+}
 
-  // Active Repositories state
-  const [repositories, setRepositories] = React.useState([
-    {
-      id: "repo-1",
-      name: "commerce-core",
-      fullName: "graft-org/commerce-core",
-      defaultBranch: "main",
-      healthScore: 98,
-      activeFlags: 3,
-      cronActive: true,
-      lastScan: "12m ago",
-    },
-    {
-      id: "repo-2",
-      name: "web-client-next",
-      fullName: "graft-org/web-client-next",
-      defaultBranch: "main",
-      healthScore: 94,
-      activeFlags: 12,
-      cronActive: true,
-      lastScan: "2h ago",
-    },
-    {
-      id: "repo-3",
-      name: "api-gateway",
-      fullName: "graft-org/api-gateway",
-      defaultBranch: "develop",
-      healthScore: 91,
-      activeFlags: 9,
-      cronActive: true,
-      lastScan: "5h ago",
-    },
-  ]);
+function formatRepoSchedule(repo: DashboardRepoSummary): string {
+  const hh = String(repo.scanHour ?? 2).padStart(2, "0");
+  const mm = String(repo.scanMinute ?? 0).padStart(2, "0");
+  const freq =
+    repo.scanFrequency === "weekly"
+      ? "Weekly"
+      : repo.scanFrequency === "webhook"
+      ? "On Push"
+      : "Nightly";
+  return `${freq} ${hh}:${mm} ${repo.scanAmPm || "AM"}`;
+}
 
-  // Flagged Deprecations Feed
-  const [flaggedItems] = React.useState([
-    {
-      id: "flag-1",
-      repo: "web-client-next",
-      file: "app/checkout/navigation.tsx:14",
-      deprecatedSymbol: "router.push(url, as, { shallow: true })",
-      modernTarget: "router.push(url, { scroll: false })",
-      severity: "CRITICAL",
-      prStatus: "PR Ready #142",
-      category: "Next.js App Router",
-    },
-    {
-      id: "flag-2",
-      repo: "api-gateway",
-      file: "lib/security/crypto-token.ts:42",
-      deprecatedSymbol: "new Buffer(secret, 'base64')",
-      modernTarget: "Buffer.from(secret, 'base64')",
-      severity: "CRITICAL",
-      prStatus: "PR Ready #143",
-      category: "Node.js Core APIs",
-    },
-    {
-      id: "flag-3",
-      repo: "commerce-core",
-      file: "components/cart/modal.tsx:88",
-      deprecatedSymbol: "defaultProps = { open: false }",
-      modernTarget: "function Modal({ open = false })",
-      severity: "WARNING",
-      prStatus: "PR Merged #138",
-      category: "React 19 Compatibility",
-    },
-    {
-      id: "flag-4",
-      repo: "commerce-core",
-      file: "lib/database/connection.ts:27",
-      deprecatedSymbol: "prisma.$on('query', ...)",
-      modernTarget: "prisma.$extends({ ... })",
-      severity: "LOW",
-      prStatus: "Staged Diffs",
-      category: "Prisma 7 Client",
-    },
-  ]);
+function formatRelativeTime(iso: string | null, referenceMs: number): string {
+  if (!iso) return "Unscanned";
+  try {
+    return formatDistance(new Date(iso), new Date(referenceMs), { addSuffix: true });
+  } catch {
+    return "—";
+  }
+}
 
-  // 7-day Scan & Resolution Chart Data
-  const weeklyAnalytics = [
-    { day: "Mon", flagged: 18, resolved: 16 },
-    { day: "Tue", flagged: 24, resolved: 22 },
-    { day: "Wed", flagged: 15, resolved: 14 },
-    { day: "Thu", flagged: 28, resolved: 26 },
-    { day: "Fri", flagged: 19, resolved: 19 },
-    { day: "Sat", flagged: 12, resolved: 12 },
-    { day: "Sun", flagged: 24, resolved: 21 },
-  ];
+export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
+  const [data, setData] = React.useState<DashboardCockpitData>(initialData);
+  const [nowMs, setNowMs] = React.useState<number>(initialData.serverTimestamp);
+  const [repoSearch, setRepoSearch] = React.useState("");
+  const [findingFilter, setFindingFilter] = React.useState<string>("ALL");
+  const [togglingRepoId, setTogglingRepoId] = React.useState<string | null>(null);
+  const [triggeringRepoId, setTriggeringRepoId] = React.useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [isTriggeringSecurity, setIsTriggeringSecurity] = React.useState(false);
+  const [notice, setNotice] = React.useState<{
+    type: "SUCCESS" | "ERROR" | "INFO";
+    message: string;
+  } | null>(null);
 
-  // Tech Stack Breakdown
-  const techBreakdown = [
-    { name: "Next.js 16 App Router", percentage: 42, count: 10, color: "bg-crimson" },
-    { name: "React 19 Compatibility", percentage: 28, count: 7, color: "bg-rose-500" },
-    { name: "Deprecated Node.js APIs", percentage: 18, count: 4, color: "bg-amber-400" },
-    { name: "Outdated Dependencies", percentage: 12, count: 3, color: "bg-sky-400" },
-  ];
-
-  const handleTriggerSweep = () => {
-    setIsSweeping(true);
-    setSweepNotice("AST scan in progress: Traversing syntax trees across 3 repositories...");
-    setTimeout(() => {
-      setIsSweeping(false);
-      setSweepNotice("AST Sweep Complete: 24 symbols verified. 0 syntax regressions found.");
-      setTimeout(() => setSweepNotice(null), 5000);
-    }, 2200);
-  };
-
-  const toggleCron = (repoId: string) => {
-    setRepositories((prev) =>
-      prev.map((r) => (r.id === repoId ? { ...r, cronActive: !r.cronActive } : r))
-    );
-  };
+  React.useEffect(() => {
+    const timer = setTimeout(() => setNowMs(Date.now()), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const displayName = user.name || user.email.split("@")[0];
 
+  const refreshDashboard = React.useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      const res = await fetch("/api/dashboard", { cache: "no-store" });
+      if (res.ok) {
+        const fresh = (await res.json()) as DashboardCockpitData;
+        setData(fresh);
+        setNowMs(fresh.serverTimestamp || Date.now());
+        window.dispatchEvent(new CustomEvent("graft:pipeline-sync"));
+      }
+    } catch {
+      // keep current state on transient failure
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  // Poll dashboard ONLY while a background Security Watch `after()` scan is actively executing
+  React.useEffect(() => {
+    if (data.securitySummary.runningScans === 0) return;
+    const timer = setInterval(() => {
+      void refreshDashboard();
+      window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [data.securitySummary.runningScans, refreshDashboard]);
+
+  const handleTriggerSecurityScan = async () => {
+    setIsTriggeringSecurity(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/vulnerabilities/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scanAll: true }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      if (!res.ok) {
+        setNotice({
+          type: "ERROR",
+          message: payload.error || "Unable to start security scan right now.",
+        });
+        return;
+      }
+      setNotice({
+        type: "INFO",
+        message: payload.message || "Instant security vulnerability audit started in background.",
+      });
+      await refreshDashboard();
+    } catch {
+      setNotice({
+        type: "ERROR",
+        message: "Unable to reach vulnerability scanner endpoint right now.",
+      });
+    } finally {
+      setIsTriggeringSecurity(false);
+    }
+  };
+
+  const handleToggleCron = async (repo: DashboardRepoSummary) => {
+    const nextEnabled = !repo.scanEnabled;
+    setTogglingRepoId(repo.id);
+    // Optimistic toggle
+    setData((prev) => ({
+      ...prev,
+      repositories: prev.repositories.map((r) =>
+        r.id === repo.id ? { ...r, scanEnabled: nextEnabled } : r
+      ),
+    }));
+
+    try {
+      const res = await fetch(`/api/repositories/${repo.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scanEnabled: nextEnabled }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error || "Failed to update schedule.");
+      }
+      setNotice({
+        type: "SUCCESS",
+        message: `${repo.name} schedule ${nextEnabled ? "activated" : "paused"}.`,
+      });
+      void refreshDashboard();
+    } catch (err) {
+      // Revert on failure
+      setData((prev) => ({
+        ...prev,
+        repositories: prev.repositories.map((r) =>
+          r.id === repo.id ? { ...r, scanEnabled: repo.scanEnabled } : r
+        ),
+      }));
+      setNotice({
+        type: "ERROR",
+        message: err instanceof Error ? err.message : "Failed to update schedule.",
+      });
+    } finally {
+      setTogglingRepoId(null);
+    }
+  };
+
+  const handleTriggerSweep = async (repositoryId: string) => {
+    const repo = data.repositories.find((r) => r.id === repositoryId);
+    setTriggeringRepoId(repositoryId);
+    setNotice(null);
+
+    try {
+      const res = await fetch("/api/modernize/trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repositoryId }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({
+          type: "ERROR",
+          message:
+            payload?.error ||
+            "Could not start background pipeline worker. Please try again later.",
+        });
+        return;
+      }
+      setNotice({
+        type: "INFO",
+        message: `Triggered 5-stage AST sweep for ${repo?.fullName || "repository"} — live status active above.`,
+      });
+      window.dispatchEvent(new CustomEvent("graft:pipeline-started"));
+      void refreshDashboard();
+    } catch {
+      setNotice({
+        type: "ERROR",
+        message: "Unable to reach pipeline trigger endpoint right now.",
+      });
+    } finally {
+      setTriggeringRepoId(null);
+    }
+  };
+
+  const filteredRepos = React.useMemo(() => {
+    const q = repoSearch.trim().toLowerCase();
+    if (!q) return data.repositories;
+    return data.repositories.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.fullName.toLowerCase().includes(q) ||
+        r.language.toLowerCase().includes(q)
+    );
+  }, [data.repositories, repoSearch]);
+
+  const filteredFindings = React.useMemo(() => {
+    if (findingFilter === "ALL") return data.recentFindings;
+    return data.recentFindings.filter((f) => f.status === findingFilter);
+  }, [data.recentFindings, findingFilter]);
+
+  const { metrics } = data;
+  const grade = getHealthGrade(metrics.globalHealthScore);
+
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent">
-      {/* Main Scrollable Cockpit */}
-      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none">
-        <div className="w-full max-w-6xl mx-auto space-y-8">
-          {/* Sweep Notice Toast */}
-          {sweepNotice && (
-            <div className="rounded-xl border border-crimson/40 bg-card/90 backdrop-blur-xl p-3 text-xs text-crimson flex items-center justify-between shadow-crimson-glow animate-in fade-in duration-200">
-              <div className="flex items-center gap-2">
-                <RefreshCw className={`h-4 w-4 ${isSweeping ? "animate-spin" : ""}`} />
-                <span>{sweepNotice}</span>
+      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 pb-8">
+        <div className="w-full max-w-6xl mx-auto space-y-7">
+          {/* Action Toast Banner */}
+          {notice && (
+            <div
+              className={`rounded-xl border backdrop-blur-xl px-4 py-3 text-xs flex items-center justify-between gap-3 ${
+                notice.type === "ERROR"
+                  ? "border-rose-500/40 bg-rose-950/35 text-rose-300"
+                  : notice.type === "SUCCESS"
+                  ? "border-emerald-500/40 bg-emerald-950/35 text-emerald-300"
+                  : "border-[#FF2A5F]/40 bg-[#1A0E1B]/90 text-[#FF6B8E]"
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {notice.type === "ERROR" ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                ) : notice.type === "SUCCESS" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
+                )}
+                <span className="font-mono truncate">{notice.message}</span>
               </div>
               <button
-                onClick={() => setSweepNotice(null)}
-                className="text-muted-foreground hover:text-foreground cursor-pointer"
+                type="button"
+                onClick={() => setNotice(null)}
+                className="text-muted-foreground hover:text-foreground cursor-pointer px-1"
               >
                 ✕
               </button>
             </div>
           )}
 
-          {/* 1. USER PROFILE & HEALTH OVERVIEW BANNER */}
+          {/* 1. EXECUTIVE OPERATIONS OVERVIEW BANNER */}
           <div className="relative overflow-hidden rounded-2xl border border-border/70 bg-card/75 backdrop-blur-2xl p-6 shadow-xl">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    className={`inline-flex h-2 w-2 rounded-full ${
+                      metrics.runningScanJobs > 0
+                        ? "bg-[#FF2A5F] animate-ping"
+                        : metrics.totalRepos > 0
+                        ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                        : "bg-zinc-500"
+                    }`}
+                  />
                   <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
                     Developer Operations Overview
                   </span>
+                  {metrics.runningScanJobs > 0 && (
+                    <span className="rounded-full bg-[#FF2A5F]/15 border border-[#FF2A5F]/40 px-2 py-0.5 text-[10px] font-mono font-bold text-[#FF6B8E]">
+                      {metrics.runningScanJobs} Active Pipeline
+                      {metrics.runningScanJobs === 1 ? "" : "s"}
+                    </span>
+                  )}
                 </div>
+
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                  Welcome back,{" "}
-                  <span className="text-crimson font-mono">
-                    {displayName}
-                  </span>
+                  Welcome back, <span className="text-crimson font-mono">{displayName}</span>
                 </h1>
-                <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans">
-                  Overall Monorepo Health is <strong className="text-emerald-400 font-semibold">96% (Grade A)</strong>. All 3 connected repositories are synchronized for the nightly <strong className="text-foreground font-mono">02:00 AM IST</strong> modernization sweep.
+
+                <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl font-sans leading-relaxed">
+                  {metrics.totalRepos === 0 ? (
+                    <>
+                      No repositories connected yet. Link a GitHub repository to begin automated
+                      dependency auditing, AST mapping, and PR modernization.
+                    </>
+                  ) : metrics.scannedReposCount === 0 ? (
+                    <>
+                      <strong className="text-foreground">{metrics.totalRepos}</strong> connected{" "}
+                      {metrics.totalRepos === 1 ? "repository awaiting" : "repositories awaiting"}{" "}
+                      their first AST scan. Active schedule:{" "}
+                      <strong className="text-foreground font-mono">
+                        {metrics.nextScheduleSummary}
+                      </strong>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Scanned workspace health averages{" "}
+                      <strong className={`${grade.colorClass} font-semibold`}>
+                        {metrics.globalHealthScore}% ({grade.label})
+                      </strong>{" "}
+                      across{" "}
+                      <strong className="text-foreground">
+                        {metrics.scannedReposCount}/{metrics.totalRepos}
+                      </strong>{" "}
+                      scanned repositories. Next schedule:{" "}
+                      <strong className="text-foreground font-mono">
+                        {metrics.nextScheduleSummary}
+                      </strong>
+                      .
+                    </>
+                  )}
                 </p>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <Link
+                    href="/dashboard/connect"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-crimson bg-crimson hover:bg-crimson/90 text-white px-3.5 py-2 text-xs font-mono font-semibold shadow-crimson-glow transition-all"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Connect Repo</span>
+                  </Link>
+                  <Link
+                    href="/dashboard/agent-studio"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border/80 bg-secondary/60 hover:border-crimson/50 text-foreground px-3.5 py-2 text-xs font-mono font-semibold transition-all"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-crimson" />
+                    <span>Open Agent Studio</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={refreshDashboard}
+                    disabled={isRefreshing}
+                    className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl border border-border/70 bg-secondary/40 hover:bg-secondary/70 text-muted-foreground hover:text-foreground px-3 py-2 text-xs font-mono transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+                    <span>Sync Telemetry</span>
+                  </button>
+                </div>
               </div>
 
               {/* Health Scorecard Badge */}
@@ -202,342 +381,614 @@ export function DashboardCockpit({
                   <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
                     Global Health
                   </div>
-                  <div className="text-3xl font-black text-emerald-400 font-mono tracking-tight flex items-center justify-end gap-1">
-                    96<span className="text-lg text-emerald-500">%</span>
+                  <div className={`text-3xl font-black font-mono tracking-tight ${grade.colorClass}`}>
+                    {metrics.globalHealthScore !== null ? (
+                      <>
+                        {metrics.globalHealthScore}
+                        <span className="text-lg opacity-80">%</span>
+                      </>
+                    ) : (
+                      <span className="text-xl">—</span>
+                    )}
                   </div>
+                  <div className="text-[10px] font-mono text-muted-foreground">{grade.label}</div>
                 </div>
-                <div className="h-12 w-12 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-center text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+                <div className="h-12 w-12 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-center text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.15)]">
                   <ShieldCheck className="h-6 w-6" />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* 2. TOP TELEMETRY METRIC CARDS (4 CARDS) */}
+          {/* 2. REAL-TIME LIVE PIPELINE STAGES CAROUSEL (Auto-rotates >1 card, hover pauses + shows arrows) */}
+          <LivePipelineCarousel
+            initialJobs={data.recentJobs}
+            initialNowMs={data.serverTimestamp}
+            onTriggerSweep={handleTriggerSweep}
+            onJobFinished={refreshDashboard}
+            triggeringRepoId={triggeringRepoId}
+          />
+
+          {/* 3. TOP TELEMETRY METRIC CARDS (REAL DB VALUES ONLY) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1 */}
-            <div className="rounded-xl border border-border/70 bg-card/70 backdrop-blur-xl p-5 transition-all hover:border-crimson/50 hover:shadow-crimson-glow group">
-              <div className="flex items-center justify-between text-muted-foreground mb-3">
-                <span className="text-xs font-medium">Connected Repos</span>
-                <GitBranch className="h-4 w-4 text-crimson group-hover:scale-110 transition-transform" />
+            <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 transition-all hover:border-crimson/50">
+              <div className="flex items-center justify-between text-muted-foreground mb-2.5">
+                <span className="text-xs font-medium">Connected Repositories</span>
+                <GitBranch className="h-4 w-4 text-crimson" />
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
-                3 <span className="text-xs font-normal text-muted-foreground">Monorepos</span>
+                {metrics.totalRepos}{" "}
+                <span className="text-xs font-normal text-muted-foreground">Repos</span>
               </div>
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
-                <CheckCircle2 className="h-3 w-3" />
-                <span>100% Branches Synced</span>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+                <span className="text-emerald-400">{metrics.scannedReposCount} Scanned</span>
+                <span>•</span>
+                <span>{metrics.cronEnabledCount} Scheduled</span>
               </div>
             </div>
 
-            {/* Card 2 */}
-            <div className="rounded-xl border border-border/70 bg-card/70 backdrop-blur-xl p-5 transition-all hover:border-crimson/50 hover:shadow-crimson-glow group">
-              <div className="flex items-center justify-between text-muted-foreground mb-3">
-                <span className="text-xs font-medium">Active Deprecations</span>
-                <AlertTriangle className="h-4 w-4 text-amber-400 group-hover:scale-110 transition-transform" />
+            <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 transition-all hover:border-crimson/50">
+              <div className="flex items-center justify-between text-muted-foreground mb-2.5">
+                <span className="text-xs font-medium">Deprecation Findings</span>
+                <AlertTriangle className="h-4 w-4 text-amber-400" />
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
-                24 <span className="text-xs font-normal text-muted-foreground">Flags</span>
+                {metrics.totalFindings}{" "}
+                <span className="text-xs font-normal text-muted-foreground">Indexed</span>
               </div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
-                <span className="text-red-400 font-semibold">6 High</span> •{" "}
-                <span className="text-amber-400 font-semibold">12 Med</span> •{" "}
-                <span>6 Minor</span>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+                <span className="text-amber-400">{metrics.pendingFindings} Pending</span>
+                <span>•</span>
+                <span className="text-[#FF6B8E]">{metrics.patchedFindings} Patched</span>
               </div>
             </div>
 
-            {/* Card 3 */}
-            <div className="rounded-xl border border-border/70 bg-card/70 backdrop-blur-xl p-5 transition-all hover:border-crimson/50 hover:shadow-crimson-glow group">
-              <div className="flex items-center justify-between text-muted-foreground mb-3">
-                <span className="text-xs font-medium">Nightly Sweeps</span>
-                <Clock className="h-4 w-4 text-crimson group-hover:scale-110 transition-transform" />
+            <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 transition-all hover:border-crimson/50">
+              <div className="flex items-center justify-between text-muted-foreground mb-2.5">
+                <span className="text-xs font-medium">Modernization Sweeps</span>
+                <Clock className="h-4 w-4 text-crimson" />
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
-                14 <span className="text-xs font-normal text-muted-foreground">Completed</span>
+                {metrics.totalScanJobs}{" "}
+                <span className="text-xs font-normal text-muted-foreground">Jobs</span>
               </div>
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-crimson" />
-                <span className="font-mono text-[11px]">02:00 AM IST Schedule</span>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+                <span className="text-emerald-400">{metrics.completedScanJobs} Done</span>
+                <span>•</span>
+                <span className="text-rose-400">{metrics.failedScanJobs} Failed</span>
+                {metrics.sweepSuccessRate !== null && (
+                  <>
+                    <span>•</span>
+                    <span>{metrics.sweepSuccessRate}% Pass</span>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Card 4 */}
-            <div className="rounded-xl border border-border/70 bg-card/70 backdrop-blur-xl p-5 transition-all hover:border-crimson/50 hover:shadow-crimson-glow group">
-              <div className="flex items-center justify-between text-muted-foreground mb-3">
-                <span className="text-xs font-medium">Verified PRs Merged</span>
-                <GitPullRequest className="h-4 w-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+            <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 transition-all hover:border-crimson/50">
+              <div className="flex items-center justify-between text-muted-foreground mb-2.5">
+                <span className="text-xs font-medium">PRs &amp; Codebase Map</span>
+                <GitPullRequest className="h-4 w-4 text-emerald-400" />
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
-                8 <span className="text-xs font-normal text-muted-foreground">Pull Requests</span>
+                {metrics.prOpenedFindings}{" "}
+                <span className="text-xs font-normal text-muted-foreground">PRs Opened</span>
               </div>
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
-                <CheckCircle2 className="h-3 w-3" />
-                <span>0 Test Regressions</span>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+                <span className="text-sky-400">{metrics.totalGraphNodes} AST Nodes</span>
+                <span>•</span>
+                <span>{metrics.totalOutdatedDeps} Outdated Deps</span>
               </div>
             </div>
           </div>
 
-          {/* 3. VISUAL ANALYTICS & GRAPHS (2 PANELS) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Panel: 7-Day Deprecation & Resolution Bar Chart (7 cols) */}
-            <div className="lg:col-span-7 rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-foreground">
-                    7-Day Deprecation &amp; Resolution Volume
-                  </h3>
-                  <p className="text-xs text-muted-foreground font-sans mt-0.5">
-                    Comparison of flagged AST symbols vs. automated verified codemods applied
+          {/* COMPACT INFRASTRUCTURE & AI SESSIONS BAR */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <Link
+              href="/dashboard/codebase-map"
+              className="rounded-xl border border-border/60 bg-card/55 px-4 py-3 flex items-center justify-between hover:border-crimson/40 transition-colors"
+            >
+              <span className="text-muted-foreground flex items-center gap-2">
+                <Network className="h-3.5 w-3.5 text-crimson" />
+                Graph Edges
+              </span>
+              <span className="font-bold text-foreground">{metrics.totalGraphEdges}</span>
+            </Link>
+            <Link
+              href="/dashboard/agent-studio"
+              className="rounded-xl border border-border/60 bg-card/55 px-4 py-3 flex items-center justify-between hover:border-crimson/40 transition-colors"
+            >
+              <span className="text-muted-foreground flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 text-crimson" />
+                Studio Chats
+              </span>
+              <span className="font-bold text-foreground">{metrics.studioConversations}</span>
+            </Link>
+            <Link
+              href="/dashboard/codebase-map"
+              className="rounded-xl border border-border/60 bg-card/55 px-4 py-3 flex items-center justify-between hover:border-crimson/40 transition-colors"
+            >
+              <span className="text-muted-foreground flex items-center gap-2">
+                <Cpu className="h-3.5 w-3.5 text-sky-400" />
+                Map AI Chats
+              </span>
+              <span className="font-bold text-foreground">{metrics.sidebarConversations}</span>
+            </Link>
+            <Link
+              href="/dashboard/notifications"
+              className="rounded-xl border border-border/60 bg-card/55 px-4 py-3 flex items-center justify-between hover:border-crimson/40 transition-colors"
+            >
+              <span className="text-muted-foreground flex items-center gap-2">
+                <Bell className="h-3.5 w-3.5 text-amber-400" />
+                Unread Alerts
+              </span>
+              <span className="font-bold text-foreground">{metrics.unreadNotifications}</span>
+            </Link>
+          </div>
+
+          {/* 3B. INSTANT SECURITY REPORT & CVE ADVISORY WATCH CARD */}
+          <div className="rounded-2xl border border-[#28192D] bg-card/80 backdrop-blur-xl p-5 shadow-lg space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                    data.securitySummary.vulnerablePackages > 0
+                      ? "border-[#FF2A5F]/45 bg-[#FF2A5F]/15 text-[#FF6B8E]"
+                      : "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+                  }`}
+                >
+                  {data.securitySummary.vulnerablePackages > 0 ? (
+                    <ShieldAlert className="h-5 w-5" />
+                  ) : (
+                    <ShieldCheck className="h-5 w-5" />
+                  )}
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-foreground">
+                      Instant Security Report &amp; Advisory Watch
+                    </h3>
+                    <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full border border-border/70 bg-secondary/60 text-muted-foreground">
+                      {data.securitySummary.auditedRepos}/{metrics.totalRepos} Audited
+                    </span>
+                    {data.securitySummary.runningScans > 0 && (
+                      <span className="inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2 py-0.5 rounded-full border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF6B8E]">
+                        <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                        Scanning {data.securitySummary.runningScans} Repo(s)...
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground font-sans">
+                    Real-time OSV.dev advisory check with Upgrade/Downgrade versioning and AST code-impact verdicts (runs cleanly in background via Next.js after).
                   </p>
                 </div>
-
-                {/* Chart Legend */}
-                <div className="flex items-center gap-4 text-[11px] font-mono">
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-crimson shadow-sm" />
-                    <span>Flagged</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400 shadow-sm" />
-                    <span>Resolved</span>
-                  </div>
-                </div>
               </div>
 
-              {/* Visual Bar Chart */}
-              <div className="pt-6">
-                <div className="h-48 flex items-end justify-between gap-3 px-2 border-b border-border/80 pb-2">
-                  {weeklyAnalytics.map((item) => {
-                    const maxVal = 30;
-                    const flaggedHeight = (item.flagged / maxVal) * 100;
-                    const resolvedHeight = (item.resolved / maxVal) * 100;
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={
+                    isTriggeringSecurity ||
+                    data.securitySummary.runningScans > 0 ||
+                    metrics.totalRepos === 0
+                  }
+                  onClick={handleTriggerSecurityScan}
+                  className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl border border-[#FF2A5F]/45 bg-[#FF2A5F]/15 hover:bg-[#FF2A5F] text-[#FF6B8E] hover:text-white px-3 py-1.5 text-xs font-mono font-semibold transition-all disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      isTriggeringSecurity || data.securitySummary.runningScans > 0
+                        ? "animate-spin"
+                        : ""
+                    }`}
+                  />
+                  <span>
+                    {data.securitySummary.runningScans > 0
+                      ? "Scanning..."
+                      : "Instant Security Scan"}
+                  </span>
+                </button>
+                <Link
+                  href="/dashboard/vulnerabilities"
+                  className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-secondary/60 hover:border-crimson/50 px-3 py-1.5 text-xs font-mono font-semibold text-foreground transition-colors"
+                >
+                  <span>Security Hub</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
 
-                    return (
-                      <div
-                        key={item.day}
-                        className="flex-1 flex flex-col items-center gap-2 group h-full justify-end"
-                      >
-                        <div className="w-full flex items-end justify-center gap-1 h-full">
-                          {/* Flagged Bar */}
-                          <div
-                            style={{ height: `${flaggedHeight}%` }}
-                            title={`${item.flagged} Flagged on ${item.day}`}
-                            className="w-3 sm:w-4 rounded-t bg-crimson opacity-85 hover:opacity-100 transition-all shadow-crimson-glow"
-                          />
-                          {/* Resolved Bar */}
-                          <div
-                            style={{ height: `${resolvedHeight}%` }}
-                            title={`${item.resolved} Resolved on ${item.day}`}
-                            className="w-3 sm:w-4 rounded-t bg-emerald-500 opacity-85 hover:opacity-100 transition-all shadow-[0_0_10px_rgba(16,185,129,0.3)]"
-                          />
-                        </div>
-                        <span className="text-[10px] font-mono text-muted-foreground group-hover:text-foreground transition-colors">
-                          {item.day}
-                        </span>
-                      </div>
-                    );
-                  })}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
+              <div className="rounded-xl border border-border/60 bg-secondary/35 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Vulnerable Packages
+                </div>
+                <div className="mt-1 text-lg font-black text-foreground">
+                  {data.securitySummary.vulnerablePackages}
+                  <span className="ml-2 text-[11px] font-normal text-rose-400">
+                    {data.securitySummary.criticalCount} Crit / {data.securitySummary.highCount} High
+                  </span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-secondary/35 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Recommended Action
+                </div>
+                <div className="mt-1 text-sm font-bold text-foreground">
+                  <span className="text-emerald-400">{data.securitySummary.upgradeCount} Upgrade</span>
+                  <span className="text-muted-foreground"> • </span>
+                  <span className="text-amber-400">{data.securitySummary.downgradeCount} Downgrade</span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-secondary/35 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Code Impact Verdict
+                </div>
+                <div className="mt-1 text-sm font-bold text-foreground">
+                  <span className="text-[#FF6B8E]">{data.securitySummary.codeChangeCount} Need Code Fix</span>
+                  <span className="text-muted-foreground"> • </span>
+                  <span className="text-sky-400">{data.securitySummary.leaveAsIsCount} Leave As-Is</span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-secondary/35 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Last Audited
+                </div>
+                <div className="mt-1 text-sm font-bold text-foreground truncate">
+                  {formatRelativeTime(data.securitySummary.lastAuditedAt, nowMs)}
                 </div>
               </div>
             </div>
 
-            {/* Right Panel: Deprecation Breakdown by Tech Stack (5 cols) */}
-            <div className="lg:col-span-5 rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl p-6 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">
-                  Deprecation Distribution by Stack
-                </h3>
-                <p className="text-xs text-muted-foreground font-sans mt-0.5">
-                  Breakdown of active flags across runtime environments
-                </p>
-              </div>
-
-              <div className="space-y-4 pt-1">
-                {techBreakdown.map((tech) => (
-                  <div key={tech.name} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-foreground">{tech.name}</span>
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        {tech.percentage}% ({tech.count})
-                      </span>
+            {data.securitySummary.atRiskRepos.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                {data.securitySummary.atRiskRepos.map((repoSec) => (
+                  <Link
+                    key={repoSec.repositoryId}
+                    href={`/dashboard/vulnerabilities/${repoSec.repositoryId}`}
+                    className="rounded-xl border border-border/70 bg-secondary/25 hover:border-[#FF2A5F]/50 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono text-xs font-semibold text-foreground truncate">
+                        {repoSec.fullName}
+                      </div>
+                      <div className="text-[10.5px] font-mono text-muted-foreground">
+                        {repoSec.vulnerableCount} CVE(s) •{" "}
+                        {repoSec.codeChangeCount > 0
+                          ? `${repoSec.codeChangeCount} code update(s) needed`
+                          : "Safe manifest-only bump"}
+                      </div>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-secondary overflow-hidden">
-                      <div
-                        style={{ width: `${tech.percentage}%` }}
-                        className={`h-full rounded-full ${tech.color}`}
-                      />
-                    </div>
-                  </div>
+                    <span className="shrink-0 rounded-lg border border-[#FF2A5F]/35 bg-[#FF2A5F]/15 px-2 py-0.5 text-[10.5px] font-mono font-bold text-[#FF6B8E]">
+                      Risk {repoSec.riskScore}
+                    </span>
+                  </Link>
                 ))}
               </div>
-
-              <div className="pt-2 border-t border-border/70 flex items-center justify-between text-[11px] text-muted-foreground font-mono">
-                <span>Total Active Flags: 24</span>
-                <span className="text-crimson font-semibold">Priority: High</span>
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* 4. CONNECTED REPOSITORIES TABLE */}
-          <div className="rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl overflow-hidden shadow-lg">
-            <div className="p-5 border-b border-border/70 flex items-center justify-between">
+          {/* 4. INTERACTIVE RECHARTS ANALYTICS SUITE */}
+          <DashboardAnalyticsGrid
+            timelineData={data.timelineData}
+            repoComparisonData={data.repoComparisonData}
+            stackBreakdown={data.stackBreakdown}
+            findingTotals={{
+              total: metrics.totalFindings,
+              pending: metrics.pendingFindings,
+              patched: metrics.patchedFindings,
+              prOpened: metrics.prOpenedFindings,
+            }}
+          />
+
+          {/* 5. CONNECTED REPOSITORIES COMMAND TABLE */}
+          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl overflow-hidden shadow-lg">
+            <div className="p-5 border-b border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-foreground">
-                  Connected Repositories
+                  Connected Repositories ({data.repositories.length})
                 </h3>
                 <p className="text-xs text-muted-foreground font-sans">
-                  Monitored codebases configured for automated AST resurrection
+                  Real repository health, mapped AST modules, schedule controls, and live sweep triggers
                 </p>
               </div>
-              <span className="font-mono text-xs text-muted-foreground bg-secondary px-2.5 py-1 rounded-md border border-border">
-                {repositories.length} Active
-              </span>
+              <div className="flex items-center gap-2.5">
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={repoSearch}
+                    onChange={(e) => setRepoSearch(e.target.value)}
+                    placeholder="Filter repositories..."
+                    className="h-8 rounded-lg border border-border/80 bg-secondary/50 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-crimson focus:outline-none"
+                  />
+                </div>
+                <span className="font-mono text-xs text-muted-foreground bg-secondary px-2.5 py-1 rounded-md border border-border">
+                  {filteredRepos.length} Shown
+                </span>
+              </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-secondary/40 text-[11px] font-mono text-muted-foreground border-b border-border/70">
-                  <tr>
-                    <th className="py-3 px-5 font-semibold">Repository</th>
-                    <th className="py-3 px-4 font-semibold">Branch</th>
-                    <th className="py-3 px-4 font-semibold">Health Score</th>
-                    <th className="py-3 px-4 font-semibold">Flags</th>
-                    <th className="py-3 px-4 font-semibold">Nightly Cron</th>
-                    <th className="py-3 px-4 font-semibold">Last Sweep</th>
-                    <th className="py-3 px-5 font-semibold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60 font-sans">
-                  {repositories.map((repo) => (
-                    <tr
-                      key={repo.id}
-                      className="hover:bg-secondary/30 transition-colors"
-                    >
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-2">
-                          <GitBranch className="h-4 w-4 text-crimson" />
-                          <span className="font-mono font-medium text-foreground">
-                            {repo.fullName}
+            {filteredRepos.length === 0 ? (
+              <div className="p-8 text-center text-xs font-mono text-muted-foreground">
+                {data.repositories.length === 0
+                  ? "No connected repositories yet. Connect a repository to populate live metrics."
+                  : "No repositories match your search filter."}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-secondary/40 text-[11px] font-mono text-muted-foreground border-b border-border/70">
+                    <tr>
+                      <th className="py-3 px-5 font-semibold">Repository</th>
+                      <th className="py-3 px-3 font-semibold">Stack</th>
+                      <th className="py-3 px-3 font-semibold">Health</th>
+                      <th className="py-3 px-3 font-semibold">Flags / PRs</th>
+                      <th className="py-3 px-3 font-semibold">AST Nodes</th>
+                      <th className="py-3 px-3 font-semibold">Schedule</th>
+                      <th className="py-3 px-3 font-semibold">Last Sweep</th>
+                      <th className="py-3 px-5 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60 font-sans">
+                    {filteredRepos.map((repo) => (
+                      <tr key={repo.id} className="hover:bg-secondary/30 transition-colors">
+                        <td className="py-3.5 px-5">
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <GitBranch className="h-3.5 w-3.5 text-crimson shrink-0" />
+                              <span className="font-mono font-semibold text-foreground">
+                                {repo.fullName}
+                              </span>
+                            </div>
+                            <span className="text-[10.5px] font-mono text-muted-foreground pl-5">
+                              {repo.defaultBranch}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-[11px] text-zinc-300">
+                          {repo.language}
+                        </td>
+                        <td className="py-3.5 px-3">
+                          {repo.isScanned ? (
+                            <span
+                              className={`inline-flex items-center font-mono font-bold px-2 py-0.5 rounded text-[11px] border ${
+                                repo.healthScore >= 85
+                                  ? "text-emerald-400 bg-emerald-950/40 border-emerald-500/30"
+                                  : repo.healthScore >= 65
+                                  ? "text-amber-400 bg-amber-950/40 border-amber-500/30"
+                                  : "text-[#FF6B8E] bg-[#FF2A5F]/15 border-[#FF2A5F]/35"
+                              }`}
+                            >
+                              {repo.healthScore}%
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center font-mono text-[11px] text-zinc-400 bg-secondary/70 border border-border px-2 py-0.5 rounded">
+                              Unscanned
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-[11px]">
+                          <span className="text-amber-400 font-semibold">
+                            {repo.activeFindingCount}
                           </span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-muted-foreground text-[11px]">
-                        {repo.defaultBranch}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2 py-0.5 rounded text-[11px]">
-                          {repo.healthScore}%
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono">
-                        <span className="text-amber-400 font-semibold">{repo.activeFlags}</span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() => toggleCron(repo.id)}
-                          className={`cursor-pointer font-mono text-[10px] px-2 py-0.5 rounded-full border transition-all ${
-                            repo.cronActive
-                              ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-400"
-                              : "border-border bg-secondary text-muted-foreground"
-                          }`}
-                        >
-                          {repo.cronActive ? "● Active 02:00 AM" : "○ Paused"}
-                        </button>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-muted-foreground text-[11px]">
-                        {repo.lastScan}
-                      </td>
-                      <td className="py-3.5 px-5 text-right">
-                        <button
-                          type="button"
-                          onClick={handleTriggerSweep}
-                          className="cursor-pointer text-[11px] font-semibold text-crimson hover:underline transition-colors"
-                        >
-                          Sweep Now →
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          <span className="text-zinc-500"> / </span>
+                          <span className="text-emerald-400">{repo.prOpenedCount} PR</span>
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-[11px] text-sky-400">
+                          {repo.graphNodeCount > 0 ? repo.graphNodeCount : "—"}
+                        </td>
+                        <td className="py-3.5 px-3">
+                          <button
+                            type="button"
+                            disabled={togglingRepoId === repo.id}
+                            onClick={() => handleToggleCron(repo)}
+                            className={`cursor-pointer font-mono text-[10px] px-2.5 py-1 rounded-full border transition-all disabled:opacity-50 ${
+                              repo.scanEnabled
+                                ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-400 hover:bg-emerald-950/50"
+                                : "border-border bg-secondary text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {repo.scanEnabled ? `● ${formatRepoSchedule(repo)}` : "○ Paused"}
+                          </button>
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-muted-foreground text-[11px]">
+                          {formatRelativeTime(repo.lastScanAt, nowMs)}
+                        </td>
+                        <td className="py-3.5 px-5 text-right">
+                          <div className="inline-flex items-center gap-2.5">
+                            <Link
+                              href={`/dashboard/codebase-map?repo=${repo.id}`}
+                              className="text-[11px] font-mono text-muted-foreground hover:text-foreground"
+                            >
+                              Map
+                            </Link>
+                            <button
+                              type="button"
+                              disabled={triggeringRepoId === repo.id}
+                              onClick={() => handleTriggerSweep(repo.id)}
+                              className="cursor-pointer inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-crimson hover:underline disabled:opacity-50"
+                            >
+                              <Play className="h-2.5 w-2.5 fill-current" />
+                              <span>
+                                {triggeringRepoId === repo.id ? "Starting..." : "Sweep Now"}
+                              </span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
-          {/* 5. DISCOVERED FLAGS & AUDIT LOG TABLE */}
-          <div className="rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl overflow-hidden shadow-lg">
-            <div className="p-5 border-b border-border/70 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">
-                  Discovered Deprecations &amp; Audit Log
-                </h3>
-                <p className="text-xs text-muted-foreground font-sans">
-                  Live AST findings with deterministic replacement targets and PR readiness
-                </p>
+          {/* 6. RECENT FINDINGS TABLE & NOTIFICATIONS FEED */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Flagged Deprecations (8 cols) */}
+            <div className="lg:col-span-8 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl overflow-hidden shadow-lg">
+              <div className="p-5 border-b border-border/70 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">
+                    Recent Deprecation Findings &amp; Staged Diffs
+                  </h3>
+                  <p className="text-xs text-muted-foreground font-sans">
+                    Real PostgreSQL findings with replacement symbols and PR review status
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-border/80 bg-secondary/50 p-0.5 text-[10.5px] font-mono">
+                  {(["ALL", "PENDING", "PATCHED", "PR_OPENED"] as const).map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => setFindingFilter(status)}
+                      className={`px-2 py-1 rounded cursor-pointer transition-colors ${
+                        findingFilter === status
+                          ? "bg-[#FF2A5F] text-white font-semibold"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {status.replace("_", " ")}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span className="font-mono text-xs text-crimson bg-crimson/10 border border-crimson/30 px-2.5 py-1 rounded-md">
-                4 Recent Findings
-              </span>
+
+              {filteredFindings.length === 0 ? (
+                <div className="p-8 text-center text-xs font-mono text-muted-foreground">
+                  No deprecation findings in this filter state yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-secondary/40 text-[11px] font-mono text-muted-foreground border-b border-border/70">
+                      <tr>
+                        <th className="py-3 px-4 font-semibold">Repo &amp; File</th>
+                        <th className="py-3 px-3 font-semibold">Symbol / Version</th>
+                        <th className="py-3 px-3 font-semibold">Replacement</th>
+                        <th className="py-3 px-4 font-semibold text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60 font-mono text-[11px]">
+                      {filteredFindings.slice(0, 8).map((flag) => (
+                        <tr key={flag.id} className="hover:bg-secondary/30 transition-colors">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              <FileCode className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                              <div className="min-w-0">
+                                <div className="text-foreground font-semibold truncate max-w-[200px]">
+                                  {flag.filePath}:{flag.lineNumber}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground">
+                                  {flag.repoName}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-rose-400">
+                            <div className="truncate max-w-[160px]">{flag.symbolName}</div>
+                            {flag.deprecatedInVersion && (
+                              <span className="text-[10px] text-muted-foreground">
+                                {flag.deprecatedInVersion}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-emerald-400">
+                            <div className="truncate max-w-[160px]">
+                              {flag.replacementSymbol || "Needs Review"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <Link
+                              href={`/dashboard/migration-studio/review?repo=${flag.repositoryId}`}
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border ${
+                                flag.status === "PR_OPENED"
+                                  ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-400"
+                                  : flag.status === "PATCHED"
+                                  ? "border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF6B8E]"
+                                  : "border-amber-500/40 bg-amber-950/40 text-amber-400"
+                              }`}
+                            >
+                              <span>{flag.status}</span>
+                              <ArrowUpRight className="h-2.5 w-2.5" />
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-secondary/40 text-[11px] font-mono text-muted-foreground border-b border-border/70">
-                  <tr>
-                    <th className="py-3 px-5 font-semibold">File &amp; Line</th>
-                    <th className="py-3 px-4 font-semibold">Deprecated Syntax</th>
-                    <th className="py-3 px-4 font-semibold">Modern Target</th>
-                    <th className="py-3 px-4 font-semibold">Severity</th>
-                    <th className="py-3 px-5 font-semibold text-right">PR Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60 font-mono text-[11px]">
-                  {flaggedItems.map((flag) => (
-                    <tr
-                      key={flag.id}
-                      className="hover:bg-secondary/30 transition-colors"
+            {/* Notifications & System Events (4 cols) */}
+            <div className="lg:col-span-4 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-[#FF2A5F]" />
+                  <h3 className="text-sm font-bold text-foreground">System Activity</h3>
+                </div>
+                <Link
+                  href="/dashboard/notifications"
+                  className="text-[11px] font-mono text-crimson hover:underline"
+                >
+                  View All →
+                </Link>
+              </div>
+
+              {data.recentNotifications.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border/70 bg-secondary/20 p-6 text-center text-xs font-mono text-muted-foreground">
+                  No pipeline notifications recorded yet.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {data.recentNotifications.slice(0, 5).map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-border/60 bg-secondary/30 p-3 space-y-1"
                     >
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-2">
-                          <FileCode className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="text-foreground font-medium">{flag.file}</span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-rose-400 bg-rose-950/15">
-                        <code>{flag.deprecatedSymbol}</code>
-                      </td>
-                      <td className="py-3.5 px-4 text-emerald-400 bg-emerald-950/15">
-                        <code>{flag.modernTarget}</code>
-                      </td>
-                      <td className="py-3.5 px-4 font-sans">
+                      <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                            flag.severity === "CRITICAL"
-                              ? "bg-rose-950/60 text-rose-400 border border-rose-500/30"
-                              : flag.severity === "WARNING"
-                              ? "bg-amber-950/60 text-amber-400 border border-amber-500/30"
-                              : "bg-sky-950/60 text-sky-400 border border-sky-500/30"
+                          className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                            item.type === "SUCCESS"
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : item.type === "ERROR"
+                              ? "bg-rose-500/15 text-rose-400"
+                              : item.type === "WARNING"
+                              ? "bg-amber-500/15 text-amber-400"
+                              : "bg-sky-500/15 text-sky-400"
                           }`}
                         >
-                          {flag.severity}
+                          {item.type}
                         </span>
-                      </td>
-                      <td className="py-3.5 px-5 text-right font-sans">
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                            flag.prStatus.includes("Merged")
-                              ? "text-emerald-400"
-                              : "text-crimson"
-                          }`}
-                        >
-                          <GitPullRequest className="h-3 w-3" />
-                          <span>{flag.prStatus}</span>
+                        <span className="text-[10px] font-mono text-muted-foreground">
+                          {formatRelativeTime(item.createdAt, nowMs)}
                         </span>
-                      </td>
-                    </tr>
+                      </div>
+                      <div className="text-xs font-semibold text-foreground truncate">
+                        {item.title}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground line-clamp-2">
+                        {item.message}
+                      </p>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-border/60 flex items-center justify-between text-[11px] font-mono text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                  {metrics.unreadNotifications} Unread
+                </span>
+                <Link
+                  href="/dashboard/migration-studio"
+                  className="text-foreground hover:text-crimson transition-colors"
+                >
+                  Migration Studio →
+                </Link>
+              </div>
             </div>
           </div>
         </div>

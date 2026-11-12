@@ -6,8 +6,21 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
-import { Check, Copy, Terminal, Network, Loader2, AlertTriangle } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Terminal,
+  Network,
+  Loader2,
+  AlertTriangle,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  Download,
+  X,
+} from "lucide-react";
 import { loadHighlighter, resolveHighlighterLanguage } from "@/lib/highlighter";
+import { InlineMarkdownChart } from "./markdown-chart";
 
 interface MarkdownRendererProps {
   content: string;
@@ -85,7 +98,25 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
               );
             }
 
-            if (language.toLowerCase() === "mermaid") {
+            const lowerLang = language.toLowerCase();
+            const isChartSpec =
+              lowerLang === "chart" ||
+              lowerLang === "chart-json" ||
+              lowerLang === "json-chart" ||
+              lowerLang === "recharts" ||
+              lowerLang === "xychart" ||
+              lowerLang === "xychart-beta" ||
+              (lowerLang === "mermaid" && /xychart(?:-beta)?/i.test(rawCode)) ||
+              ((lowerLang === "" || lowerLang === "json") &&
+                rawCode.trim().startsWith("{") &&
+                /"(?:type|chartType)"\s*:\s*"(?:bar|line|area|pie)"/i.test(rawCode) &&
+                /"data"\s*:/i.test(rawCode));
+
+            if (isChartSpec) {
+              return <InlineMarkdownChart rawJson={rawCode} isStreaming={isStreaming} />;
+            }
+
+            if (lowerLang === "mermaid") {
               return <MermaidBlock chart={rawCode} isStreaming={isStreaming} />;
             }
 
@@ -308,6 +339,7 @@ function MermaidBlock({ chart, isStreaming }: { chart: string; isStreaming?: boo
   );
   const [showSource, setShowSource] = React.useState(false);
   const [hasSyntaxError, setHasSyntaxError] = React.useState(false);
+  const [isLightboxOpen, setIsLightboxOpen] = React.useState(false);
 
   React.useEffect(() => {
     const cached = mermaidCache.get(rawChart);
@@ -395,35 +427,184 @@ function MermaidBlock({ chart, isStreaming }: { chart: string; isStreaming?: boo
 
   // Rendered Diagram: Exact same fixed height h-[320px] so ZERO UI/height shifting occurs!
   return (
-    <div className="my-3 h-[320px] w-full rounded-xl border border-[#28192D] bg-[#0E0812] overflow-hidden flex flex-col shadow-sm">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#28192D] bg-[#140D18] text-[11px] text-zinc-400 font-mono shrink-0 select-none">
-        <div className="flex items-center gap-1.5 text-zinc-300">
-          <Network className="h-3.5 w-3.5 text-[#FF2A5F]" />
-          <span className="font-semibold text-white">Dependency Blast Radius</span>
+    <>
+      <div className="my-3 h-[320px] w-full rounded-xl border border-[#28192D] bg-[#0E0812] overflow-hidden flex flex-col shadow-sm">
+        <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#28192D] bg-[#140D18] text-[11px] text-zinc-400 font-mono shrink-0 select-none">
+          <div className="flex items-center gap-1.5 text-zinc-300">
+            <Network className="h-3.5 w-3.5 text-[#FF2A5F]" />
+            <span className="font-semibold text-white">Dependency Blast Radius</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsLightboxOpen(true)}
+              className="inline-flex items-center gap-1 cursor-pointer text-[10.5px] text-zinc-400 hover:text-white transition-colors"
+              title="Open interactive full view"
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span>Full View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSource(!showSource)}
+              className="cursor-pointer text-[10.5px] text-zinc-400 hover:text-white transition-colors"
+            >
+              {showSource ? "Diagram" : "Source"}
+            </button>
+            <CopyButton text={rawChart} />
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowSource(!showSource)}
-            className="cursor-pointer text-[10.5px] text-zinc-400 hover:text-white transition-colors"
-          >
-            {showSource ? "Diagram" : "Source"}
-          </button>
-          <CopyButton text={rawChart} />
+
+        <div className="flex-1 w-full p-3 overflow-auto flex items-center justify-center relative">
+          {showSource ? (
+            <pre className="w-full h-full p-2 font-mono text-[11px] text-zinc-300 overflow-auto select-text">
+              <code>{rawChart}</code>
+            </pre>
+          ) : (
+            <div
+              onClick={() => setIsLightboxOpen(true)}
+              title="Click to expand diagram in full view"
+              className="w-full h-full flex items-center justify-center cursor-zoom-in group relative"
+            >
+              <div
+                className="w-full h-full flex items-center justify-center [&_svg]:max-h-[250px] [&_svg]:w-auto [&_svg]:max-w-full"
+                dangerouslySetInnerHTML={{ __html: svgHtml }}
+              />
+              <div className="pointer-events-none absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity rounded-md border border-[#28192D] bg-[#140D18]/90 px-2 py-0.5 text-[10px] font-mono text-zinc-200 flex items-center gap-1">
+                <Maximize2 className="h-2.5 w-2.5 text-[#FF2A5F]" />
+                <span>Zoom</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="flex-1 w-full p-3 overflow-auto flex items-center justify-center">
-        {showSource ? (
-          <pre className="w-full h-full p-2 font-mono text-[11px] text-zinc-300 overflow-auto">
-            <code>{rawChart}</code>
-          </pre>
-        ) : (
+      {isLightboxOpen && svgHtml && (
+        <MermaidLightboxModal
+          svgHtml={svgHtml}
+          onClose={() => setIsLightboxOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function MermaidLightboxModal({
+  svgHtml,
+  onClose,
+}: {
+  svgHtml: string;
+  onClose: () => void;
+}) {
+  const [zoom, setZoom] = React.useState(1);
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  const handleZoomIn = () => setZoom((z) => Math.min(z + 0.25, 3));
+  const handleZoomOut = () => setZoom((z) => Math.max(z - 0.25, 0.5));
+
+  const handleDownloadSvg = () => {
+    try {
+      const blob = new Blob([svgHtml], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `graft-diagram-${Date.now()}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 isolate z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="relative max-w-6xl w-full h-[88vh] flex flex-col bg-[#09060C] border border-[#28192D] rounded-2xl overflow-hidden shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[#28192D] bg-[#140D18] select-none">
+          <div className="flex items-center gap-2">
+            <Network className="h-4 w-4 text-[#FF2A5F]" />
+            <span className="text-xs sm:text-sm font-semibold text-white font-mono">
+              Interactive Diagram View
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-[#0B0710] rounded-lg p-0.5 border border-[#28192D]">
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                disabled={zoom <= 0.5}
+                title="Zoom Out"
+                className="h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                title="Reset Zoom"
+                className="px-2 text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                disabled={zoom >= 3}
+                title="Zoom In"
+                className="h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDownloadSvg}
+              title="Download SVG"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono text-zinc-200 border border-[#28192D] bg-[#0B0710] hover:border-[#FF2A5F]/50 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-[#FF2A5F]" />
+              <span className="hidden sm:inline">Download SVG</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close (Esc)"
+              className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-auto p-6 flex items-center justify-center bg-[#09060C]">
           <div
-            className="w-full h-full flex items-center justify-center [&_svg]:max-h-[250px] [&_svg]:w-auto [&_svg]:max-w-full"
+            style={{
+              width: `${zoom * 100}%`,
+              maxWidth: zoom === 1 ? "100%" : "none",
+            }}
+            className={`w-full flex justify-center items-center [&_svg]:!w-full [&_svg]:!max-w-full [&_svg]:h-auto transition-all duration-150 ${
+              zoom === 1 ? "[&_svg]:max-h-[72vh]" : "[&_svg]:max-h-none"
+            }`}
             dangerouslySetInnerHTML={{ __html: svgHtml }}
           />
-        )}
+        </div>
       </div>
     </div>
   );

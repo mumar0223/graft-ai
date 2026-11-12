@@ -95,3 +95,10 @@
   - [x] 18.1 Ground sub-agents with real file reads, source searches, findings, graph edges, and bounded context ranges.
   - [x] 18.2 Highlight all AI-inspected graph nodes and file-tree paths through shared normalized file matching.
   - [x] 18.3 Preserve user-scoped workspace search, raw conversation history, and sanitized background dispatch errors.
+
+- [x] 19. Integrate Security Watch and hydrated dashboard intelligence.
+  - [x] 19.1 Persist user-owned VulnerabilityReport snapshots and security counters.
+  - [x] 19.2 Add OSV-backed asynchronous scans, risk summaries, at-risk repository detail, and safe-fix PR handoff.
+  - [x] 19.3 Add signed GitHub vulnerability/push webhook-triggered audits.
+  - [x] 19.4 Hydrate the dashboard with real SSR cockpit data and on-demand refresh.
+  - [x] 19.5 Add active-job SSE snapshot/idle stream, stale-job recovery, and hydration-safe Live Pipeline Carousel timers.

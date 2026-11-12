@@ -272,4 +272,14 @@ The Prisma `User` model currently stores `bio` and JSON `settings` in addition t
 
 Repository intelligence now shares `repo-file-tools` with Agent Studio and Sidebar Archaeologist. The boundary resolves owned repositories, lists verified paths, searches real source lines and findings, reads GitHub files in bounded ranges/batches, and constructs grounded context from package.json, graph edges, findings, and retrieved files. AI-inspected file lists are normalized by `tab-streamer` and drive simultaneous graph halos and file-tree expansion/highlighting.
 
-The Sidebar Archaeologist receives eight shared codebase tools through `createSharedArchaeologyTools`; Agent Studio composes those with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.
+The Sidebar Archaeologist receives nine shared codebase/security tools through `createSharedArchaeologyTools`; Agent Studio composes those with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.
+
+## Security Watch and Hydrated Dashboard Telemetry
+
+`VulnerabilityReport` adds a one-to-one user/repository security snapshot to Repository Intelligence. The dashboard SSR loader and `/api/dashboard` aggregate repository health, findings, ScanJobs, notifications, conversations, graph counts, and vulnerability reports into `DashboardCockpitData`. Security metrics are null-safe for unscanned repositories and include at-risk repositories, risk scores, and remediation action counts.
+
+Security Watch runs asynchronous Next.js `after()` audits, while the durable Inngest modernization pipeline remains intact. `/api/modernize/stream/active` is an on-demand SSE stream for active ScanJobs: it emits `snapshot`, recovers stale RUNNING/QUEUED jobs after three minutes, emits `idle` when no active jobs remain, and closes to avoid idle database-pool pressure. The dashboard carousel uses SSR `initialNowMs` and deferred client-clock synchronization to avoid hydration mismatches.
+
+The authenticated GitHub webhook handles signed Dependabot/security/push events and schedules the same user-owned vulnerability audit. Security Watch and the dashboard share `graft:fetch-notifications` refresh events without replacing durable Notification history.
+
+The active dashboard uses `initial data` from `getDashboardCockpitData` and refreshes through `/api/dashboard`. Active modernization work uses the `/api/modernize/stream/active` route with snapshot and idle events.

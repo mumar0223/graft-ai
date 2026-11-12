@@ -199,11 +199,25 @@ export function PipelineStagesCard({
         body: JSON.stringify({ repositoryId: selectedRepo.id }),
       });
       const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setScanJob(null);
+        setPipelineToast({
+          type: "ERROR",
+          message:
+            data?.error ||
+            "Background pipeline worker is offline. Please try again later.",
+        });
+        return;
+      }
       if (data?.scanJobId) {
         connectSse(data.scanJobId);
       }
     } catch {
-      // ignore
+      setScanJob(null);
+      setPipelineToast({
+        type: "ERROR",
+        message: "Unable to trigger modernization sweep right now.",
+      });
     } finally {
       setIsTriggering(false);
     }

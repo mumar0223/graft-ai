@@ -167,3 +167,36 @@ sequenceDiagram
     Sentinel->>Sentinel: Classify semver drift and measure duration
     Sentinel->>Prisma: Persist stage logs, tool calls, and duration
 ```
+
+## Security Watch and OSV Advisory Engine
+
+`VulnerabilityReport` is a one-to-one user/repository security snapshot. `analyzeRepositorySecuritySnapshot` combines the existing multi-ecosystem dependency scanner with OSV batch queries, OSV detail lookups, live registry versions, semver comparison, severity normalization, source search/read checks, Vertex compatibility analysis, and optional advisory news. It chooses the lowest safe patched same-major upgrade when possible, otherwise a safe downgrade, and records code-impact verdicts and affected source locations.
+
+The Security Watch hub aggregates audited/running repositories, vulnerable package counts, critical/high counts, upgrade/downgrade counts, code-change/leave-as-is decisions, risk score, and at-risk rows. Repository detail exposes package recommendations, source impact, advisory cards, and an explicit Apply Safe Fixes & Open PR action. Reports recover stale RUNNING state and represent missing reports as UNSCANNED.
+
+### Security API and Webhook Sequence
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Hub as Security Watch
+    participant Scan as /api/vulnerabilities/scan
+    participant After as Next after()
+    participant Advisor as Vulnerability Advisor
+    participant OSV as OSV.dev
+    participant Registry as Live Registry
+    participant Prisma
+    participant GitHub
+
+    User->>Hub: Start repository or all-repository scan
+    Hub->>Scan: Authenticated scan request
+    Scan->>Prisma: Upsert RUNNING VulnerabilityReport
+    Scan->>After: Schedule executeAndPersistSecurityAudit
+    After->>Advisor: Audit manifest and dependencies
+    Advisor->>OSV: Query vulnerability batch/details
+    Advisor->>Registry: Resolve stable versions
+    Advisor->>Prisma: Persist package actions, risk, news, scannedAt
+    User->>Hub: Apply safe security fix
+    Hub->>GitHub: Shared authenticated PR engine
+    GitHub-->>Prisma: PR metadata and finding statuses
+```

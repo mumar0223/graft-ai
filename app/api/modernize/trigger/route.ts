@@ -49,22 +49,7 @@ export async function POST(req: Request) {
     const currentAmPm = currentHour >= 12 ? "PM" : "AM";
     const hour12 = currentHour % 12 || 12;
 
-    // Update repository lastScanAt & save first-run timing if not already custom set
-    await prisma.repository.update({
-      where: { id: repo.id },
-      data: {
-        lastScanAt: now,
-        // If repo has default hour and no previous scan, capture this exact execution time
-        ...(repo.lastScanAt === null
-          ? {
-              scanHour: hour12,
-              scanMinute: currentMinute,
-              scanSecond: currentSecond,
-              scanAmPm: currentAmPm,
-            }
-          : {}),
-      },
-    });
+    const hadPriorScan = repo.lastScanAt !== null;
 
     // Create new active ScanJob in PostgreSQL with stage 1 initialized
     const scanJob = await prisma.scanJob.create({
@@ -78,7 +63,7 @@ export async function POST(req: Request) {
         summary: `Live 5-Stage Modernization Sweep for ${repo.name}`,
         stageLogs: {
           step1: {
-            logs: [`[DependencySentinel] Pipeline triggered. Connecting Inngest event loop...`],
+            logs: [`[DependencySentinel] Pipeline triggered. Connecting background worker...`],
             toolCalls: ["read_package_json"],
             status: "running",
           },
@@ -87,7 +72,7 @@ export async function POST(req: Request) {
       },
     });
 
-    // Send real durable Inngest event
+    // Send real durable Inngest event; roll back orphaned ScanJob if worker is offline
     try {
       await inngest.send({
         name: "repo/modernize.requested",
@@ -97,8 +82,32 @@ export async function POST(req: Request) {
         },
       });
     } catch (inngestErr) {
-      console.warn("Inngest send event warning (local dev fallback):", inngestErr);
+      console.warn("[Modernize Trigger] Worker dispatch failed:", inngestErr);
+      await prisma.scanJob.delete({ where: { id: scanJob.id } }).catch(() => {});
+      return NextResponse.json(
+        {
+          error:
+            "Background pipeline worker is offline. Start Inngest dev server or try again later.",
+        },
+        { status: 503 }
+      );
     }
+
+    // Update repository scan timing once dispatch succeeds
+    await prisma.repository.update({
+      where: { id: repo.id },
+      data: {
+        lastScanAt: now,
+        ...(!hadPriorScan
+          ? {
+              scanHour: hour12,
+              scanMinute: currentMinute,
+              scanSecond: currentSecond,
+              scanAmPm: currentAmPm,
+            }
+          : {}),
+      },
+    });
 
     return NextResponse.json({
       success: true,
@@ -109,10 +118,9 @@ export async function POST(req: Request) {
       status: "RUNNING",
       stage: 1,
     });
-  } catch (err: any) {
-    console.error("Modernize trigger error:", err);
+  } catch {
     return NextResponse.json(
-      { error: err.message || "Failed to trigger modernization sweep." },
+      { error: "Failed to trigger modernization sweep. Please try again later." },
       { status: 500 }
     );
   }

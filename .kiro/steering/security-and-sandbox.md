@@ -90,3 +90,12 @@ inclusion: always
 - `dispatchScanJobToWorker` must delete orphaned ScanJobs when Inngest dispatch fails and return a brief retry-safe message. Exa, SerpApi, Studio SSE, and generic API failures must use sanitized user-facing messages.
 - Shared file tools and AI results must not expose credentials, provider keys, raw stack traces, or untrusted arbitrary paths.
 - `buildRawConversationMessages` passes only the latest raw 15 persisted conversation turns into model context; never expose older context, credentials, or raw provider failures beyond the user boundary.
+
+## Vulnerability and Webhook Security
+
+- Scope every VulnerabilityReport read, scan, detail query, and remediation apply operation with the verified `userId`. Repository IDs and vulnerability report IDs must never bypass ownership.
+- OSV, npm, PyPI, crates.io, Go Proxy, Vertex, and news-provider responses are untrusted external data. Apply timeouts, normalize severity, cap advisory/package results, and sanitize failures before persistence or rendering.
+- Security remediation PRs must use the authenticated user's GitHub token, require explicit user action, update only matched user-owned findings, and pass through the shared safe PR engine.
+- When `GITHUB_WEBHOOK_SECRET` is configured, require constant-time HMAC SHA-256 validation. Production webhook deployment must fail closed if a signing secret is required but absent.
+- Never persist raw provider errors, tokens, hostnames, or stack traces in `VulnerabilityReport.error`, notifications, dashboard responses, or AI tool output.
+- Next.js `after()` scans must mark reports RUNNING before scheduling, recover stale reports, and preserve user ownership if the request returns before background execution completes.

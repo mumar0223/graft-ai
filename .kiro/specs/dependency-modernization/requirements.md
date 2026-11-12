@@ -73,3 +73,14 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 3. WHEN registry responses are received THE SYSTEM SHALL classify each dependency as major, minor, patch, or current drift and record official deprecation or yank notices.
 4. WHEN an audit completes THE SYSTEM SHALL report dependency totals, outdated and major counts, deprecation counts, logs, tool calls, duration milliseconds, and formatted duration.
 5. WHEN no supported manifest is present THE SYSTEM SHALL return a completed empty audit with an explicit no-manifest log rather than fabricate dependencies.
+
+### Requirement 11
+**User Story:** As a repository maintainer, I want OSV-backed vulnerability intelligence with safe version and source-impact recommendations, so that security updates do not blindly break application code.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user scans repositories THE SYSTEM SHALL persist one user-owned VulnerabilityReport per repository with status, manifest/ecosystem, package counters, risk score, packages, advisory news, error, and scannedAt.
+2. WHEN a supported dependency is audited THE SYSTEM SHALL query OSV.dev and the matching live registry, normalize severity, and classify safe UPGRADE, DOWNGRADE, KEEP, or NONE action.
+3. WHEN a package action may affect source code THE SYSTEM SHALL inspect real source references and classify CODE_UPDATE_REQUIRED or LEAVE_CODE_AS_IS with grounded affected locations.
+4. WHEN an authenticated user opens Security Watch or a repository detail page THE SYSTEM SHALL show vulnerability, severity, action, code-impact, and advisory-news data only for repositories owned by that user.
+5. WHEN a user explicitly applies a safe security fix THE SYSTEM SHALL route the manifest/source changes through the shared GitHub PR engine and create a user-owned success notification.
+6. WHEN a GitHub Dependabot, vulnerability-alert, push, or ping webhook is received THE SYSTEM SHALL verify the configured HMAC signature and schedule an after-based user-owned audit.

@@ -49,3 +49,17 @@
   - [x] 11.2 Add searchable repository scheduling with recurrence and exact time controls.
   - [x] 11.3 Add the full pipeline diagnostics view with stage logs and tool calls.
   - [x] 11.4 Add CustomDropdown portal positioning, search, focus, flip-up, and cleanup behavior.
+
+- [x] 12. Implement Security Watch vulnerability intelligence.
+  - [x] 12.1 Add the user-owned one-to-one `VulnerabilityReport` persistence model.
+  - [x] 12.2 Add OSV.dev batch/detail queries and live registry version resolution.
+  - [x] 12.3 Add severity normalization, risk scoring, safe upgrade/downgrade/keep actions, and advisory news.
+  - [x] 12.4 Add grounded code-impact analysis with CODE_UPDATE_REQUIRED and LEAVE_CODE_AS_IS verdicts.
+  - [x] 12.5 Add protected hub/detail/scan/apply vulnerability routes and Security Watch views.
+  - [x] 12.6 Add Next.js `after()` asynchronous scans and stale report recovery.
+  - [x] 12.7 Add HMAC GitHub vulnerability/push webhook handling.
+
+- [x] 13. Add shared AI vulnerability intelligence and interactive charts.
+  - [x] 13.1 Add the `check_package_vulnerabilities` shared pre-code gate to Sidebar AI and Agent Studio.
+  - [x] 13.2 Document the PRE-CODE VULNERABILITY GATE in both AI system prompts.
+  - [x] 13.3 Add `chart`/`chart-json`/`json-chart`/`recharts`/`xychart` Markdown chart rendering for bar, line, area, and pie data.

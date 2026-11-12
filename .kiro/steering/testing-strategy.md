@@ -76,7 +76,16 @@ inclusion: always
 
 - Test both `/api/ai/stream` and `/api/ai/studio/stream` with `stopWhen: isStepCount(8)`, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
 - Test `repo-file-tools` chunking: 450-line preview threshold, 250-line large-file preview, 350-line range cap, 500-character line cap, 12-file batch cap, and ten-file grounded context cap.
-- Test the eight shared archaeology tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
+- Test the nine shared archaeology tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
 - Test `createTabStreamer`, inspected-file normalization, path matching, 60ms throttling, `.setFiles()`, `.fail()`, and error-status tab rendering.
 - Test grounded prompts reject invented files/symbols, use GFM tables, language-tagged code, quoted Mermaid labels, and raw provider errors remain sanitized.
 - Test Shiki lazy highlighting, 250-entry cache, language aliases, shared message actions, multi-file graph/tree highlighting, and explicit-only GitHub push behavior.
+
+## Security Watch and Hydrated Dashboard Validation
+
+- Test VulnerabilityReport ownership, unique repository relation, cascade deletion, status transitions, counters, risk score bounds, JSON package/news payloads, and stale RUNNING recovery.
+- Test OSV batch queries, severity normalization, live registry version resolution, safe upgrade/downgrade selection, advisory news limits, source code-impact verdicts, and explicit remediation PR confirmation.
+- Test vulnerability scan `after()` behavior, 202 responses, 15-repository cap, repository-specific ownership, detail/apply routes, and GitHub webhook HMAC/event handling.
+- Test dashboard SSR initialData, `/api/dashboard` refresh, live pipeline carousel snapshot/idle events, stale job recovery, hydration-safe relative timers, and no active-job database stream when idle.
+- Test the pre-code `check_package_vulnerabilities` gate in both AI streams, OSV summaries, chart JSON bar/line/area/pie rendering, and sanitized provider failures.
+- Run targeted `npx eslint` checks for security advisor, vulnerability routes, dashboard data, SSE routes, AI tools, Markdown charts, and webhook handlers in addition to `npx tsc --noEmit`.

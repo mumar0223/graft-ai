@@ -98,3 +98,15 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 3. WHEN an authenticated user opens Profile or Settings THE SYSTEM SHALL render those views inside the persistent protected dashboard shell.
 4. WHEN the command search returns navigation results THE SYSTEM SHALL include current cockpit paths and user-scoped repository/finding results only.
 5. WHEN the root application renders THE SYSTEM SHALL use permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and standardized dashboard bottom padding.
+
+### Requirement 11
+**User Story:** As an engineering operator, I want live dashboard security and pipeline telemetry, so that I can act on vulnerable repositories without stale or fabricated status.
+
+#### Acceptance Criteria
+1. WHEN an authenticated user opens the dashboard THE SYSTEM SHALL hydrate real repository, ScanJob, finding, notification, Agent Studio, graph, and vulnerability summary data from PostgreSQL.
+2. WHEN Security Watch scans run THE SYSTEM SHALL display audited/running/unscanned state, vulnerable packages, critical/high counts, upgrade/downgrade counts, code-impact counts, risk score, and at-risk repositories.
+3. WHEN an active modernization job exists THE SYSTEM SHALL connect the Live Pipeline Carousel to on-demand SSE, recover stale jobs, emit snapshot/idle events, and close the stream when idle.
+4. WHEN an authenticated user requests a vulnerability scan THE SYSTEM SHALL use Next.js `after()` for background execution without blocking the HTTP response.
+5. WHEN a GitHub security webhook arrives THE SYSTEM SHALL verify its signature and trigger a user-owned background audit for the registered repository.
+
+Security Watch persistence is represented by the `VulnerabilityReport` model and user-scoped `/api/vulnerabilities` routes. The hydrated dashboard source is `/api/dashboard`, and active pipeline progress is exposed through `/api/modernize/stream/active`.

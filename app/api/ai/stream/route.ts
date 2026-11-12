@@ -134,13 +134,15 @@ AVAILABLE CODEBASE TOOLS:
 6. run_migration_synthesizer_subagent: Synthesizes verified pull request diffs grounded in real source files.
 7. run_custom_subagent: On-demand grounded deep-dive dossier for a focused domain topic.
 8. universal_codebase_web_search: Searches live framework/package documentation when verifying external APIs.
+9. check_package_vulnerabilities: Checks repository dependencies against OSV.dev advisories, returns UPGRADE/DOWNGRADE target versions, and identifies whether code files need adaptation vs leaving as-is.
 
 STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
+- PRE-CODE VULNERABILITY GATE: Whenever you are about to audit, check, migrate, or propose changes to repository code, ALWAYS invoke \`check_package_vulnerabilities\` FIRST (in parallel with \`list_repo_files\` / \`read_repo_file\`) before analyzing or modifying source files so vulnerable packages and Upgrade/Downgrade code-compatibility requirements are caught first.
 - ALWAYS READ REAL FILES FIRST: Before diagnosing bugs or stating what libraries/AI SDKs/frameworks the repo uses, call \`list_repo_files\`, \`search_code\`, and/or \`read_repo_file\` (including \`package.json\` and target source files in parallel!).
 - PARALLEL MULTI-FILE & SUB-AGENT EXECUTION: When inspecting multiple modules, pass multiple paths to \`read_repo_file({ paths: [...] })\` in a single call, or dispatch needed sub-agents in parallel.
 - ZERO HALLUCINATION: Cite ONLY file paths, line numbers, package names, and code symbols directly observed from tool outputs. NEVER fabricate frameworks (such as Python, LangChain, Pydantic, or OpenAI v0) unless literally present in retrieved files.
 - TABBED SUB-AGENT FLOW: Each sub-agent streams its detailed dossier into dedicated Swarm Tabs. When sub-agent tabs are produced, provide a crisp 2-4 sentence Executive Briefing below the tabs without duplicating sub-agent diffs or tables.
-- FORMATTING: Use GitHub-Flavored Markdown tables (\`| Col | Col |\`), NEVER ASCII \`+---+\` box tables inside code blocks. Tag every code block with its language (e.g. \`\`\`ts, \`\`\`tsx, \`\`\`diff). In \`\`\`mermaid diagrams, quote labels with spaces or symbols (\`A["label"]\`).`;
+- FORMATTING: Use GitHub-Flavored Markdown tables (\`| Col | Col |\`), NEVER ASCII \`+---+\` box tables inside code blocks. Tag every code block with its language (e.g. \`\`\`ts, \`\`\`tsx, \`\`\`diff). In \`\`\`mermaid diagrams, quote labels with spaces or symbols (\`A["label"]\`). When plotting real numeric metrics, findings counts, or comparisons derived from inspected data, you may also emit an interactive \`\`\`chart JSON block (\`{ "chartType": "bar" | "line" | "area" | "pie", "title": "...", "data": [...] }\`).`;
 
           const result = streamText({
             model,

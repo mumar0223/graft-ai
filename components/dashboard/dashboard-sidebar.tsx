@@ -9,6 +9,7 @@ import {
   FolderGit2,
   Cpu,
   Clock,
+  ShieldAlert,
   User,
   Sliders,
   LogOut,
@@ -72,6 +73,11 @@ export function DashboardSidebar({ user }: DashboardSidebarProps) {
       href: "/dashboard/migration-studio",
       icon: Cpu,
     },
+    {
+      label: "Security Watch",
+      href: "/dashboard/vulnerabilities",
+      icon: ShieldAlert,
+    },
   ];
 
   const manageLinks = [
@@ -129,7 +135,10 @@ export function DashboardSidebar({ user }: DashboardSidebarProps) {
           <nav className="space-y-1">
             {workspaceLinks.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href;
+              const isActive =
+                item.href === "/dashboard"
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}

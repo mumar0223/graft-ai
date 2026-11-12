@@ -26,6 +26,7 @@ model User {
   conversations  Conversation[]
   agentStudioConversations AgentStudioConversation[]
   notifications  Notification[]
+  vulnerabilityReports VulnerabilityReport[]
 
   @@map("user")
 }
@@ -76,6 +77,7 @@ model Repository {
   scanJobs            ScanJob[]
   findings            DeprecationFinding[]
   conversations       Conversation[]
+  vulnerabilityReport VulnerabilityReport?
 
   @@index([userId])
   @@map("repository")
@@ -211,5 +213,35 @@ model AgentStudioMessage {
 
   @@index([conversationId])
   @@map("agent_studio_message")
+}
+
+model VulnerabilityReport {
+  id              String     @id @default(cuid())
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repositoryId    String     @unique
+  repository      Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  status          String     @default("IDLE") // "IDLE" | "RUNNING" | "COMPLETED" | "FAILED"
+  manifestType    String?
+  ecosystem       String?
+  totalPackages   Int        @default(0)
+  vulnerableCount Int        @default(0)
+  criticalCount   Int        @default(0)
+  highCount       Int        @default(0)
+  upgradeCount    Int        @default(0)
+  downgradeCount  Int        @default(0)
+  codeChangeCount Int        @default(0)
+  leaveAsIsCount  Int        @default(0)
+  riskScore       Int        @default(0)
+  packages        Json?
+  advisoryNews    Json?
+  error           String?
+  scannedAt       DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([userId])
+  @@index([riskScore])
+  @@map("vulnerability_report")
 }
 
