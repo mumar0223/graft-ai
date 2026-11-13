@@ -59,7 +59,24 @@
   - [x] 12.6 Add Next.js `after()` asynchronous scans and stale report recovery.
   - [x] 12.7 Add HMAC GitHub vulnerability/push webhook handling.
 
-- [x] 13. Add shared AI vulnerability intelligence and interactive charts.
+- [x] 13. Add shared AI vulnerability intelligence, interactive charts, and security write resilience.
   - [x] 13.1 Add the `check_package_vulnerabilities` shared pre-code gate to Sidebar AI and Agent Studio.
   - [x] 13.2 Document the PRE-CODE VULNERABILITY GATE in both AI system prompts.
   - [x] 13.3 Add `chart`/`chart-json`/`json-chart`/`recharts`/`xychart` Markdown chart rendering for bar, line, area, and pie data.
+  - [x] 13.4 Add fixed `FloatingToast` feedback with severity palettes, action-aware timeouts, safe links, and zero-layout-shift positioning.
+  - [x] 13.5 Add GitHub scope diagnostics, `reconnectRequired` responses, direct-write permission checks, user-fork creation, fork readiness polling, and cross-repository PR fallback.
+  - [x] 13.6 Add live manifest/open-PR pre-checks that skip already-patched targets and duplicate security remediation PRs.
+  - [x] 13.7 Require explicit `userConfirmed: true` for the AI security-fix PR tool and keep ordinary scan/audit flows read-only.
+
+- [x] 14. Add Security Watch news marquee and AI Markdown cards.
+  - [x] 14.1 Keep live `NEWS` articles separate from `RELEASE_ADVISORY` package cards.
+  - [x] 14.2 Add the ten-card hover-pausable Security News Marquee with safe external links and image fallbacks.
+  - [x] 14.3 Add `news-cards` JSON rendering with independent five-card NEWS and five-card RELEASE_ADVISORY caps.
+  - [x] 14.4 Render advisory severity, avoid versions, recommended targets, action, code impact, and source metadata without exposing raw provider payloads.
+
+- [x] 15. Add the image priority cascade and ecosystem query disambiguation.
+  - [x] 15.1 Prefer bounded `og:image`/`twitter:image` scraping with timeout and HTML-size limits.
+  - [x] 15.2 Preserve thumbnails, upgrade supported Google CDN URLs to `=s600`, and use ambient framing for low-resolution images.
+  - [x] 15.3 Render an Obsidian/Crimson editorial badge when no usable remote image remains.
+  - [x] 15.4 Add `ecoHintMap` and `newsAliases` for npm, PyPI, crates, Go, and ambiguous package names.
+  - [x] 15.5 Keep the live pre-code vulnerability gate and explicit-only security/modernization PR boundaries in both AI streams.

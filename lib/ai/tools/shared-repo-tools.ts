@@ -7,7 +7,10 @@ import { runDependencyTracerSubAgent } from "../subagents/dependency-tracer";
 import { runMigrationSynthesizerSubAgent } from "../subagents/migration-synthesizer";
 import { runCustomArchaeologistSubAgent } from "../subagents/custom-subagent";
 import { universalSearch } from "./universal-search";
-import { analyzeRepositorySecuritySnapshot } from "@/lib/security/vulnerability-advisor";
+import {
+  analyzeRepositorySecuritySnapshot,
+  applySecurityFixesWithPreCheck,
+} from "@/lib/security/vulnerability-advisor";
 import {
   buildSubAgentGroundedContext,
   fetchRealRepoFilesBatch,
@@ -621,11 +624,16 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
 
     universal_codebase_web_search: tool({
       description:
-        "Searches live official framework documentation and modernization guides (e.g. Next.js, React, AI SDK, Prisma).",
+        "Searches live framework documentation, breaking changes, and real-time package vulnerability security news.",
       inputSchema: z.object({
-        query: z.string().describe("Targeted search query for framework documentation or package breaking changes"),
+        query: z.string().describe("Targeted search query for framework documentation, CVEs, or security advisories"),
+        mode: z
+          .enum(["code", "docs", "news", "general"])
+          .optional()
+          .describe("Use 'news' for security advisories, CVEs, or compromised library releases; 'docs' for official guides."),
       }),
-      execute: async ({ query }) => {
+      execute: async ({ query, mode }) => {
+        const searchMode = mode || "general";
         const toolId = `tool-web-${Date.now()}`;
         ctx.onToolDelta?.({
           toolCall: {
@@ -633,12 +641,12 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
             toolName: "Universal Web Search",
             status: "calling",
             icon: "compass",
-            summary: `Searching documentation for "${query}"...`,
+            summary: `Searching ${searchMode === "news" ? "security news & advisories" : "documentation"} for "${query}"...`,
           },
         });
 
         try {
-          const searchRes = await universalSearch(query, 5);
+          const searchRes = await universalSearch(query, 5, searchMode);
           if (!searchRes.success) {
             ctx.onToolDelta?.({
               toolCall: {
@@ -663,13 +671,14 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
               toolName: "Universal Web Search",
               status: "completed",
               icon: "compass",
-              summary: `Retrieved ${searchRes.results.length} documentation references for "${query}".`,
+              summary: `Retrieved ${searchRes.results.length} ${searchMode === "news" ? "news & advisory" : "documentation"} references for "${query}".`,
             },
           });
 
           return {
             status: "success",
             query,
+            mode: searchMode,
             results: searchRes.results,
           };
         } catch {
@@ -693,15 +702,19 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
 
     check_package_vulnerabilities: tool({
       description:
-        "Audits repository packages against OSV.dev CVEs BEFORE checking or modifying code. Returns vulnerable packages, recommended UPGRADE or DOWNGRADE versions, affected source files, and whether code needs updates or can stay as-is.",
+        "Audits repository packages against OSV.dev CVEs BEFORE checking or modifying code. Returns vulnerable packages, exact versions to avoid, recommended UPGRADE or DOWNGRADE targets, affected source files, code compatibility verdict, and clickable advisory news cards.",
       inputSchema: z.object({
         repoName: z.string().optional().describe("Optional repository name or fullName"),
         packages: z
           .array(z.string())
           .optional()
           .describe("Optional specific package names to highlight"),
+        includeNews: z
+          .boolean()
+          .optional()
+          .describe("Fetch live security release news URLs when CVEs exist (default true)"),
       }),
-      execute: async ({ repoName, packages: filterPackages }) => {
+      execute: async ({ repoName, packages: filterPackages, includeNews }) => {
         const toolId = `tool-vuln-${Date.now()}`;
         ctx.onToolDelta?.({
           toolCall: {
@@ -709,7 +722,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
             toolName: "Package Vulnerability Check",
             status: "calling",
             icon: "network",
-            summary: "Checking repository dependencies against OSV.dev advisories...",
+            summary: "Checking repository dependencies against OSV.dev & security news...",
           },
         });
 
@@ -734,7 +747,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           const audit = await analyzeRepositorySecuritySnapshot({
             userId: ctx.userId,
             repositoryId: resolved.repositoryId,
-            includeNewsSearch: false,
+            includeNewsSearch: includeNews !== false,
           });
 
           const filterSet =
@@ -759,7 +772,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
               files: affectedFilesList.length > 0 ? affectedFilesList : undefined,
               summary:
                 audit.vulnerableCount > 0
-                  ? `Found ${audit.vulnerableCount} vulnerable package(s) (${audit.upgradeCount} upgrade, ${audit.downgradeCount} downgrade, ${audit.codeChangeCount} code fix needed).`
+                  ? `Found ${audit.vulnerableCount} vulnerable package(s) (${audit.upgradeCount} upgrade, ${audit.downgradeCount} downgrade, ${audit.advisoryNews.length} advisories/news).`
                   : `Checked ${audit.totalPackages} packages in ${audit.manifestType} — 0 CVEs found.`,
             },
           });
@@ -780,14 +793,28 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
               name: p.name,
               currentVersion: p.currentVersion,
               latestVersion: p.latestVersion,
+              avoidVersions: p.avoidVersionsSummary || p.currentVersion,
               action: p.action,
               recommendedVersion: p.recommendedVersion,
               actionReason: p.actionReason,
               codeImpact: p.codeImpact,
               codeImpactReason: p.codeImpactReason,
               cveIds: p.vulnerabilities.map((v) => v.id),
+              advisories: p.vulnerabilities.map((v) => ({
+                id: v.id,
+                severity: v.severity,
+                summary: v.summary,
+                url: v.url,
+                fixedVersions: v.fixedVersions,
+              })),
               affectedFiles: p.affectedFiles,
             })),
+            newsArticles: audit.newsArticles.slice(0, 5),
+            advisoryCards: audit.advisoryNews.filter((c) => c.cardType !== "NEWS").slice(0, 5),
+            advisoryNews: [
+              ...audit.newsArticles.slice(0, 5),
+              ...audit.advisoryNews.filter((c) => c.cardType !== "NEWS").slice(0, 5),
+            ],
           };
         } catch {
           ctx.onToolDelta?.({
@@ -802,6 +829,107 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           return {
             status: "error",
             message: "Unable to complete vulnerability check right now. Please try again later.",
+          };
+        }
+      },
+    }),
+
+    apply_security_fix_pr: tool({
+      description:
+        "Creates a GitHub Pull Request applying safe UPGRADE/DOWNGRADE dependency versions and compatible code edits. ONLY call after the user explicitly confirms pushing/fixing the vulnerabilities. Re-checks live GitHub state before pushing so already-fixed or open-PR vulnerabilities are never duplicated.",
+      inputSchema: z.object({
+        repoName: z.string().optional().describe("Optional repository name or fullName"),
+        packageName: z
+          .string()
+          .optional()
+          .describe("Optional single package name to fix; omit to fix all actionable packages"),
+        userConfirmed: z
+          .boolean()
+          .describe("Must be true only when the user explicitly asked or confirmed to push this security fix PR."),
+      }),
+      execute: async ({ repoName, packageName, userConfirmed }) => {
+        if (!userConfirmed) {
+          return {
+            status: "confirmation_required",
+            message:
+              "Ask the user to confirm before creating and pushing a security remediation Pull Request to GitHub.",
+          };
+        }
+
+        const toolId = `tool-secpr-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "Security Remediation PR",
+            status: "calling",
+            icon: "git",
+            summary: "Verifying live GitHub manifest & open PRs before applying security fix...",
+          },
+        });
+
+        try {
+          const resolved = await resolveTargetRepo(repoName);
+          const result = await applySecurityFixesWithPreCheck({
+            userId: ctx.userId,
+            repositoryId: resolved?.repositoryId,
+            repoName: repoName || resolved?.name || ctx.defaultRepoName,
+            packageName,
+          });
+
+          if (!result.ok) {
+            ctx.onToolDelta?.({
+              toolCall: {
+                id: toolId,
+                toolName: "Security Remediation PR",
+                status: result.alreadyFixed ? "completed" : "error",
+                icon: "git",
+                summary: result.alreadyFixed
+                  ? "Already patched or security PR already open — skipped push."
+                  : result.error,
+              },
+            });
+
+            return {
+              status: result.alreadyFixed ? "already_fixed" : "error",
+              alreadyFixed: Boolean(result.alreadyFixed),
+              existingPrUrl: result.existingPrUrl,
+              reconnectRequired: result.reconnectRequired,
+              message: result.error,
+            };
+          }
+
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Security Remediation PR",
+              status: "completed",
+              icon: "git",
+              files: result.committedFiles,
+              summary: `Opened Security PR #${result.prNumber} updating ${result.committedFiles.length} file(s).`,
+            },
+          });
+
+          return {
+            status: "success",
+            branchName: result.branchName,
+            prNumber: result.prNumber,
+            prUrl: result.prUrl,
+            prTitle: result.prTitle,
+            committedFiles: result.committedFiles,
+          };
+        } catch {
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "Security Remediation PR",
+              status: "error",
+              icon: "git",
+              summary: "Failed to verify or open security remediation PR.",
+            },
+          });
+          return {
+            status: "error",
+            message: "Unable to push security remediation Pull Request right now.",
           };
         }
       },

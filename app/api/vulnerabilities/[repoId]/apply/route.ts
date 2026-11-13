@@ -21,7 +21,13 @@ export async function POST(
   });
 
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      {
+        error: result.error,
+        reconnectRequired: result.reconnectRequired ?? false,
+      },
+      { status: result.status }
+    );
   }
 
   return NextResponse.json({

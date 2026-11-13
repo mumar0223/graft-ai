@@ -150,7 +150,7 @@ export function AiChatSidebar({
   React.useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 120)}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
     }
   }, [inputText]);
 
@@ -523,12 +523,14 @@ export function AiChatSidebar({
           </div>
         </div>
 
-        {/* Scrollable Content Viewport */}
-        <div
-          ref={scrollViewportRef}
-          onScroll={handleScroll}
-          className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col space-y-4 select-text"
-        >
+        {/* Scrollable Content + Floating Overlay Input Container */}
+        <div className="relative flex-1 min-h-0">
+          {/* Scrollable Content Viewport (keeps 100% height while input expands cleanly above) */}
+          <div
+            ref={scrollViewportRef}
+            onScroll={handleScroll}
+            className="h-full overflow-y-auto px-4 pt-4 pb-28 flex flex-col space-y-4 select-text"
+          >
           {/* INITIAL CENTERED STATE (Empty Chat) */}
           {messages.length === 0 && !isStreaming ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6 space-y-6 select-none">
@@ -650,50 +652,51 @@ export function AiChatSidebar({
               )}
             </div>
           )}
-        </div>
+          </div>
 
-        {/* BOTTOM INPUT BAR WITH FLOATING SCROLL-TO-BOTTOM BUTTON */}
-        <div className="relative p-3 border-t border-[#261829] bg-[#0E0812] shrink-0 select-none">
-          {showScrollBottom && (
-            <button
-              type="button"
-              onClick={scrollToBottom}
-              title="Scroll to bottom"
-              className="absolute -top-11 left-1/2 -translate-x-1/2 z-30 h-8 w-8 rounded-full bg-[#140D18]/95 backdrop-blur-md border border-[#28192D] shadow-lg flex items-center justify-center text-white hover:border-[#FF2A5F]/50 hover:bg-[#1F0E20] transition-all cursor-pointer"
+          {/* FLOATING OVERLAY INPUT BAR (Matches Agent Studio — expands upward cleanly without shrinking chat viewport) */}
+          <div className="absolute bottom-0 inset-x-0 z-20 pointer-events-none pt-6 pb-3 px-3 bg-gradient-to-t from-[#0E0812] via-[#0E0812]/90 to-transparent select-none">
+            {showScrollBottom && (
+              <button
+                type="button"
+                onClick={scrollToBottom}
+                title="Scroll to bottom"
+                className="pointer-events-auto absolute -top-5 left-1/2 -translate-x-1/2 z-30 h-8 w-8 rounded-full bg-[#140D18]/95 backdrop-blur-md border border-[#28192D] shadow-lg flex items-center justify-center text-white hover:border-[#FF2A5F]/50 hover:bg-[#1F0E20] transition-all cursor-pointer"
+              >
+                <ArrowDown className="h-4 w-4" />
+              </button>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendMessage();
+              }}
+              className="pointer-events-auto relative flex items-end rounded-2xl border border-[#28192D] bg-[#140D18]/95 backdrop-blur-xl shadow-2xl focus-within:border-[#FF2A5F]/60 focus-within:ring-1 focus-within:ring-[#FF2A5F]/40 transition-colors px-3 py-2 gap-2"
             >
-              <ArrowDown className="h-4 w-4" />
-            </button>
-          )}
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Ask anything about the codebase..."
+                className="flex-1 max-h-[160px] overflow-y-auto resize-none bg-transparent py-1 text-xs text-white placeholder:text-zinc-500 focus:outline-none leading-relaxed font-sans"
+              />
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendMessage();
-            }}
-            className="relative flex items-end rounded-2xl border border-[#28192D] bg-[#140D18] focus-within:border-[#FF2A5F]/60 focus-within:ring-1 focus-within:ring-[#FF2A5F]/40 transition-colors px-3 py-2 gap-2"
-          >
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask anything about the codebase..."
-              className="flex-1 max-h-[120px] resize-none bg-transparent py-1 text-xs text-white placeholder:text-zinc-500 focus:outline-none leading-relaxed font-sans"
-            />
-
-            <button
-              type="submit"
-              disabled={!inputText.trim() || isStreaming}
-              className="cursor-pointer shrink-0 h-8 w-8 rounded-xl bg-[#FF2A5F] text-white shadow-[0_0_12px_rgba(255,42,95,0.4)] hover:bg-[#E11D48] transition-all disabled:opacity-30 disabled:hover:bg-[#FF2A5F] flex items-center justify-center"
-            >
-              {isStreaming ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ArrowUp className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={!inputText.trim() || isStreaming}
+                className="cursor-pointer shrink-0 h-8 w-8 rounded-xl bg-[#FF2A5F] text-white shadow-[0_0_12px_rgba(255,42,95,0.4)] hover:bg-[#E11D48] transition-all disabled:opacity-30 disabled:hover:bg-[#FF2A5F] flex items-center justify-center"
+              >
+                {isStreaming ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ArrowUp className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </form>
+          </div>
         </div>
       </aside>
     </>

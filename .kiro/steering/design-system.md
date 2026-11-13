@@ -155,3 +155,15 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - The 3D graph and Codebase File Tree use normalized `ToolCallItem.files` and `isFilePathMatch` to highlight multiple inspected files. Graph nodes/edges not connected to inspected/selected paths dim; inspected nodes glow crimson; reviewed tree folders auto-expand and files show AI Inspecting badges.
 - Grounded sub-agent output must cite only retrieved repository paths/symbols/packages and use clean GFM, Shiki code blocks, and quoted Mermaid labels.
 - Use the shared `CopyMessageButton` and `SpeakMessageButton`, `createTabStreamer`, `codebase_doctor` tab, and explicit-only `push_to_github_pr` presentation. Syntax-highlighted Markdown uses Shiki Core Tokyo Night with selectable text.
+
+## Security Watch News and Feedback Surfaces
+
+- `FloatingToast` is fixed at `bottom-6 right-6 z-50` with `max-w-md`, rounded Deep Obsidian surfaces, and severity palettes: emerald for SUCCESS, rose for ERROR, and Hyper Crimson for INFO. It overlays content without reserving layout space and supports concise action links plus dismiss.
+- Security Watch uses a dedicated live-news marquee for `NEWS` cards and keeps release/security advisories in package detail and AI card sections. The marquee caps at ten articles, scrolls continuously right-to-left, and pauses on hover. News cards use safe external links and image fallbacks without displaying raw provider payloads.
+- AI `news-cards` blocks render separate carousels for up to five NEWS and five RELEASE_ADVISORY cards. Invalid JSON or unsafe links are omitted without changing the surrounding Markdown layout.
+- News card imagery follows the visual cascade of high-resolution OG/Twitter cover, crisp thumbnail with ambient blurred framing, then an Obsidian/Crimson editorial badge. Google CDN thumbnails may use the normalized `=s600` variant; low-resolution sources must never be stretched as full-bleed covers.
+
+## Sidebar AI Input Overlay
+
+- The Sidebar Archaeologist input is an absolute overlay at `bottom-3 left-3 right-3 z-20`. It remains visually attached to the sidebar edge while graph/file content keeps its original dimensions. Use a local scroll viewport and preserve the crimson focus treatment; do not insert the composer into normal canvas flow.
+- The overlay is distinct from dashboard operations views. Dashboard home, connect, import, automation, migration, and Security Watch surfaces must not gain chat inputs or assistant controls.

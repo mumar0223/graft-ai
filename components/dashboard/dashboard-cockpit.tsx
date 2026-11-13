@@ -8,7 +8,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
-  CheckCircle2,
   Clock,
   Cpu,
   FileCode,
@@ -27,6 +26,7 @@ import {
 import type { DashboardCockpitData, DashboardRepoSummary } from "@/lib/dashboard/cockpit-data";
 import { LivePipelineCarousel } from "./live-pipeline-carousel";
 import { DashboardAnalyticsGrid } from "./dashboard-analytics-grid";
+import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 
 interface DashboardCockpitProps {
   user: {
@@ -79,10 +79,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
   const [triggeringRepoId, setTriggeringRepoId] = React.useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [isTriggeringSecurity, setIsTriggeringSecurity] = React.useState(false);
-  const [notice, setNotice] = React.useState<{
-    type: "SUCCESS" | "ERROR" | "INFO";
-    message: string;
-  } | null>(null);
+  const [toast, setToast] = React.useState<FloatingToastState | null>(null);
 
   React.useEffect(() => {
     const timer = setTimeout(() => setNowMs(Date.now()), 0);
@@ -120,7 +117,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
 
   const handleTriggerSecurityScan = async () => {
     setIsTriggeringSecurity(true);
-    setNotice(null);
+    setToast(null);
     try {
       const res = await fetch("/api/vulnerabilities/scan", {
         method: "POST",
@@ -129,19 +126,19 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setNotice({
+        setToast({
           type: "ERROR",
           message: payload.error || "Unable to start security scan right now.",
         });
         return;
       }
-      setNotice({
+      setToast({
         type: "INFO",
         message: payload.message || "Instant security vulnerability audit started in background.",
       });
       await refreshDashboard();
     } catch {
-      setNotice({
+      setToast({
         type: "ERROR",
         message: "Unable to reach vulnerability scanner endpoint right now.",
       });
@@ -171,7 +168,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error || "Failed to update schedule.");
       }
-      setNotice({
+      setToast({
         type: "SUCCESS",
         message: `${repo.name} schedule ${nextEnabled ? "activated" : "paused"}.`,
       });
@@ -184,7 +181,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
           r.id === repo.id ? { ...r, scanEnabled: repo.scanEnabled } : r
         ),
       }));
-      setNotice({
+      setToast({
         type: "ERROR",
         message: err instanceof Error ? err.message : "Failed to update schedule.",
       });
@@ -196,7 +193,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
   const handleTriggerSweep = async (repositoryId: string) => {
     const repo = data.repositories.find((r) => r.id === repositoryId);
     setTriggeringRepoId(repositoryId);
-    setNotice(null);
+    setToast(null);
 
     try {
       const res = await fetch("/api/modernize/trigger", {
@@ -206,7 +203,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setNotice({
+        setToast({
           type: "ERROR",
           message:
             payload?.error ||
@@ -214,14 +211,14 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
         });
         return;
       }
-      setNotice({
+      setToast({
         type: "INFO",
         message: `Triggered 5-stage AST sweep for ${repo?.fullName || "repository"} — live status active above.`,
       });
       window.dispatchEvent(new CustomEvent("graft:pipeline-started"));
       void refreshDashboard();
     } catch {
-      setNotice({
+      setToast({
         type: "ERROR",
         message: "Unable to reach pipeline trigger endpoint right now.",
       });
@@ -253,36 +250,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent">
       <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 pb-8">
         <div className="w-full max-w-6xl mx-auto space-y-7">
-          {/* Action Toast Banner */}
-          {notice && (
-            <div
-              className={`rounded-xl border backdrop-blur-xl px-4 py-3 text-xs flex items-center justify-between gap-3 ${
-                notice.type === "ERROR"
-                  ? "border-rose-500/40 bg-rose-950/35 text-rose-300"
-                  : notice.type === "SUCCESS"
-                  ? "border-emerald-500/40 bg-emerald-950/35 text-emerald-300"
-                  : "border-[#FF2A5F]/40 bg-[#1A0E1B]/90 text-[#FF6B8E]"
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {notice.type === "ERROR" ? (
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                ) : notice.type === "SUCCESS" ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                ) : (
-                  <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
-                )}
-                <span className="font-mono truncate">{notice.message}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                className="text-muted-foreground hover:text-foreground cursor-pointer px-1"
-              >
-                ✕
-              </button>
-            </div>
-          )}
+          {/* Welcome Header */}
 
           {/* 1. EXECUTIVE OPERATIONS OVERVIEW BANNER */}
           <div className="relative overflow-hidden rounded-2xl border border-border/70 bg-card/75 backdrop-blur-2xl p-6 shadow-xl">
@@ -993,6 +961,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
           </div>
         </div>
       </main>
+      <FloatingToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

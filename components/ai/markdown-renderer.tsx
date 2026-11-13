@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { loadHighlighter, resolveHighlighterLanguage } from "@/lib/highlighter";
 import { InlineMarkdownChart } from "./markdown-chart";
+import { InlineMarkdownNewsCards } from "./markdown-news-cards";
 
 interface MarkdownRendererProps {
   content: string;
@@ -116,6 +117,19 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
               return <InlineMarkdownChart rawJson={rawCode} isStreaming={isStreaming} />;
             }
 
+            const isNewsCardsSpec =
+              lowerLang === "news-cards" ||
+              lowerLang === "advisory-news" ||
+              lowerLang === "security-news" ||
+              lowerLang === "news" ||
+              ((lowerLang === "" || lowerLang === "json") &&
+                /"packageName"|"avoidVersions"/.test(rawCode) &&
+                /"items"|"url"/.test(rawCode));
+
+            if (isNewsCardsSpec) {
+              return <InlineMarkdownNewsCards rawJson={rawCode} isStreaming={isStreaming} />;
+            }
+
             if (lowerLang === "mermaid") {
               return <MermaidBlock chart={rawCode} isStreaming={isStreaming} />;
             }
@@ -163,6 +177,23 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
               <blockquote className="border-l-2 border-[#FF2A5F] pl-3 italic text-zinc-400 my-2">
                 {children}
               </blockquote>
+            );
+          },
+          a({ href, children }: { href?: string; children?: React.ReactNode }) {
+            const rawHref = typeof href === "string" ? href.trim() : "";
+            const isSafeHttp = /^https?:\/\//i.test(rawHref);
+            if (!isSafeHttp) {
+              return <span className="text-sky-400 underline">{children}</span>;
+            }
+            return (
+              <a
+                href={rawHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sky-400 hover:text-sky-300 underline decoration-sky-400/50 underline-offset-2 transition-colors"
+              >
+                {children}
+              </a>
             );
           },
         }}

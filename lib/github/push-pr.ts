@@ -32,6 +32,7 @@ export type PushGitHubPrResult =
       ok: false;
       status: number;
       error: string;
+      reconnectRequired?: boolean;
     };
 
 function cleanPath(p: string): string {
@@ -58,6 +59,200 @@ function sanitizeGitHubFailure(status: number, context: string): string {
     return `GitHub rejected the request while ${context} (branch conflict or invalid commit state).`;
   }
   return `GitHub request failed while ${context}. Please try again later.`;
+}
+
+async function readSafeGitHubErrorReason(
+  res: Response,
+  context: string
+): Promise<{ message: string; reconnectRequired: boolean }> {
+  const scopesHeader = res.headers.get("x-oauth-scopes");
+  const scopes = scopesHeader
+    ? scopesHeader
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : null;
+
+  let ghMessage = "";
+  try {
+    const body = (await res.json()) as { message?: string };
+    if (typeof body?.message === "string") {
+      ghMessage = body.message.replace(/https?:\/\/\S+/g, "").trim();
+    }
+  } catch {
+    // non-JSON response
+  }
+
+  if (res.status === 401) {
+    return {
+      message: "GitHub token expired or revoked. Please reconnect GitHub.",
+      reconnectRequired: true,
+    };
+  }
+
+  if (res.status === 403) {
+    if (scopes && !scopes.includes("repo") && !scopes.includes("public_repo")) {
+      return {
+        message: `Connected GitHub token only has scope(s) [${scopes.join(", ") || "none"}] and lacks repository write access ('repo'). Reconnect GitHub to authorize write permissions.`,
+        reconnectRequired: true,
+      };
+    }
+    if (/OAuth App access restrictions/i.test(ghMessage)) {
+      return {
+        message:
+          "This repository's GitHub organization restricts third-party OAuth App writes. Approve Graft in org OAuth settings or reconnect GitHub.",
+        reconnectRequired: true,
+      };
+    }
+    if (/Resource not accessible/i.test(ghMessage)) {
+      return {
+        message: `GitHub token does not have write permission while ${context} (${ghMessage}). Reconnect GitHub with full 'repo' scope.`,
+        reconnectRequired: true,
+      };
+    }
+  }
+
+  return {
+    message: sanitizeGitHubFailure(res.status, context),
+    reconnectRequired: res.status === 401 || res.status === 403,
+  };
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function resolvePushWriteTarget(opts: {
+  upstreamFullName: string;
+  defaultBranch: string;
+  ghHeaders: Record<string, string>;
+}): Promise<
+  | { ok: true; writeRepoFullName: string; prHeadPrefix: string | null }
+  | { ok: false; status: number; error: string; reconnectRequired?: boolean }
+> {
+  try {
+    const repoMetaRes = await fetch(
+      `https://api.github.com/repos/${opts.upstreamFullName}`,
+      { headers: opts.ghHeaders, signal: AbortSignal.timeout(8000) }
+    );
+
+    if (!repoMetaRes.ok) {
+      const detail = await readSafeGitHubErrorReason(repoMetaRes, "checking repository permissions");
+      return {
+        ok: false,
+        status: repoMetaRes.status,
+        error: detail.message,
+        reconnectRequired: detail.reconnectRequired,
+      };
+    }
+
+    const scopesHeader = repoMetaRes.headers.get("x-oauth-scopes");
+    const repoMeta = (await repoMetaRes.json()) as {
+      private?: boolean;
+      permissions?: { push?: boolean; admin?: boolean; maintain?: boolean };
+    };
+
+    if (scopesHeader !== null) {
+      const scopes = scopesHeader
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const hasWriteScope = repoMeta.private
+        ? scopes.includes("repo")
+        : scopes.includes("repo") || scopes.includes("public_repo");
+
+      if (!hasWriteScope) {
+        return {
+          ok: false,
+          status: 403,
+          reconnectRequired: true,
+          error: `Connected GitHub token has scope(s) [${scopes.join(", ") || "none"}] and lacks '${
+            repoMeta.private ? "repo" : "repo / public_repo"
+          }' write access. Click Reconnect GitHub to grant PR write permissions.`,
+        };
+      }
+    }
+
+    // If user can push directly, write to upstream repository
+    if (repoMeta.permissions?.push || repoMeta.permissions?.maintain || repoMeta.permissions?.admin) {
+      return { ok: true, writeRepoFullName: opts.upstreamFullName, prHeadPrefix: null };
+    }
+
+    // Read-only / external repo: create or reuse a fork in the user's account and open a cross-repo PR
+    const forkRes = await fetch(
+      `https://api.github.com/repos/${opts.upstreamFullName}/forks`,
+      {
+        method: "POST",
+        headers: opts.ghHeaders,
+        body: JSON.stringify({ default_branch_only: true }),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+
+    if (!forkRes.ok) {
+      const detail = await readSafeGitHubErrorReason(
+        forkRes,
+        `forking ${opts.upstreamFullName} for Pull Request`
+      );
+      return {
+        ok: false,
+        status: forkRes.status,
+        error: detail.message,
+        reconnectRequired: detail.reconnectRequired,
+      };
+    }
+
+    const forkData = (await forkRes.json()) as {
+      full_name?: string;
+      owner?: { login?: string };
+    };
+    const forkFullName = forkData.full_name;
+    const forkOwner = forkData.owner?.login;
+
+    if (!forkFullName || !forkOwner) {
+      return {
+        ok: false,
+        status: 502,
+        error: `You do not have direct write access to ${opts.upstreamFullName} and automatic fork resolution failed.`,
+      };
+    }
+
+    // Wait briefly until GitHub finishes initializing the fork's default branch ref
+    let forkReady = false;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const checkRes = await fetch(
+        `https://api.github.com/repos/${forkFullName}/git/ref/heads/${encodeURIComponent(
+          opts.defaultBranch
+        )}`,
+        { headers: opts.ghHeaders, signal: AbortSignal.timeout(6000) }
+      );
+      if (checkRes.ok) {
+        forkReady = true;
+        break;
+      }
+      await sleep(1200);
+    }
+
+    if (!forkReady) {
+      return {
+        ok: false,
+        status: 504,
+        error: `Fork ${forkFullName} is still initializing on GitHub. Please click Open PR again in a few seconds.`,
+      };
+    }
+
+    return {
+      ok: true,
+      writeRepoFullName: forkFullName,
+      prHeadPrefix: forkOwner,
+    };
+  } catch {
+    return {
+      ok: true,
+      writeRepoFullName: opts.upstreamFullName,
+      prHeadPrefix: null,
+    };
+  }
 }
 
 function applyFindingReplacement(
@@ -305,18 +500,42 @@ export async function pushGitHubMigrationPr(
 
   const committedFiles = Array.from(fileChangesMap.keys());
 
+  const writeTarget = await resolvePushWriteTarget({
+    upstreamFullName: repo.fullName,
+    defaultBranch,
+    ghHeaders,
+  });
+
+  if (!writeTarget.ok) {
+    return {
+      ok: false,
+      status: writeTarget.status,
+      error: writeTarget.error,
+      reconnectRequired: writeTarget.reconnectRequired,
+    };
+  }
+
+  const targetRepo = writeTarget.writeRepoFullName;
+  const prHeadRef = writeTarget.prHeadPrefix
+    ? `${writeTarget.prHeadPrefix}:${branchName}`
+    : branchName;
+
   try {
-    // 3. Create blobs & tree atomically on GitHub
+    // 3. Create blobs & tree atomically on GitHub (direct repo or user's fork)
     const blobEntries = await Promise.all(
       Array.from(fileChangesMap.entries()).map(async ([path, content]) => {
-        const blobRes = await fetch(`https://api.github.com/repos/${repo!.fullName}/git/blobs`, {
+        const blobRes = await fetch(`https://api.github.com/repos/${targetRepo}/git/blobs`, {
           method: "POST",
           headers: ghHeaders,
           body: JSON.stringify({ content, encoding: "utf-8" }),
           signal: AbortSignal.timeout(8000),
         });
         if (!blobRes.ok) {
-          throw new Error(String(blobRes.status));
+          const detail = await readSafeGitHubErrorReason(blobRes, "uploading file blobs");
+          throw Object.assign(new Error(detail.message), {
+            status: blobRes.status,
+            reconnectRequired: detail.reconnectRequired,
+          });
         }
         const blobJson = await blobRes.json();
         return {
@@ -328,7 +547,7 @@ export async function pushGitHubMigrationPr(
       })
     );
 
-    const treeRes = await fetch(`https://api.github.com/repos/${repo.fullName}/git/trees`, {
+    const treeRes = await fetch(`https://api.github.com/repos/${targetRepo}/git/trees`, {
       method: "POST",
       headers: ghHeaders,
       body: JSON.stringify({
@@ -338,15 +557,17 @@ export async function pushGitHubMigrationPr(
       signal: AbortSignal.timeout(8000),
     });
     if (!treeRes.ok) {
+      const detail = await readSafeGitHubErrorReason(treeRes, "building commit tree");
       return {
         ok: false,
         status: treeRes.status,
-        error: sanitizeGitHubFailure(treeRes.status, "building commit tree"),
+        error: detail.message,
+        reconnectRequired: detail.reconnectRequired,
       };
     }
     const treeJson = await treeRes.json();
 
-    const newCommitRes = await fetch(`https://api.github.com/repos/${repo.fullName}/git/commits`, {
+    const newCommitRes = await fetch(`https://api.github.com/repos/${targetRepo}/git/commits`, {
       method: "POST",
       headers: ghHeaders,
       body: JSON.stringify({
@@ -357,16 +578,18 @@ export async function pushGitHubMigrationPr(
       signal: AbortSignal.timeout(8000),
     });
     if (!newCommitRes.ok) {
+      const detail = await readSafeGitHubErrorReason(newCommitRes, "creating commit");
       return {
         ok: false,
         status: newCommitRes.status,
-        error: sanitizeGitHubFailure(newCommitRes.status, "creating commit"),
+        error: detail.message,
+        reconnectRequired: detail.reconnectRequired,
       };
     }
     const newCommitJson = await newCommitRes.json();
     const commitSha = String(newCommitJson.sha || "");
 
-    const createRefRes = await fetch(`https://api.github.com/repos/${repo.fullName}/git/refs`, {
+    const createRefRes = await fetch(`https://api.github.com/repos/${targetRepo}/git/refs`, {
       method: "POST",
       headers: ghHeaders,
       body: JSON.stringify({
@@ -376,10 +599,12 @@ export async function pushGitHubMigrationPr(
       signal: AbortSignal.timeout(8000),
     });
     if (!createRefRes.ok) {
+      const detail = await readSafeGitHubErrorReason(createRefRes, "creating branch");
       return {
         ok: false,
         status: createRefRes.status,
-        error: sanitizeGitHubFailure(createRefRes.status, "creating branch"),
+        error: detail.message,
+        reconnectRequired: detail.reconnectRequired,
       };
     }
 
@@ -393,7 +618,7 @@ export async function pushGitHubMigrationPr(
       headers: ghHeaders,
       body: JSON.stringify({
         title: prTitle,
-        head: branchName,
+        head: prHeadRef,
         base: defaultBranch,
         body: bodyText,
       }),
@@ -401,10 +626,12 @@ export async function pushGitHubMigrationPr(
     });
 
     if (!prRes.ok) {
+      const detail = await readSafeGitHubErrorReason(prRes, "opening Pull Request");
       return {
         ok: false,
         status: prRes.status,
-        error: sanitizeGitHubFailure(prRes.status, "opening Pull Request"),
+        error: detail.message,
+        reconnectRequired: detail.reconnectRequired,
       };
     }
 
@@ -459,7 +686,16 @@ export async function pushGitHubMigrationPr(
       committedFiles,
     };
   } catch (err) {
-    const code = Number((err as Error)?.message);
+    const rich = err as { status?: number; reconnectRequired?: boolean; message?: string };
+    if (typeof rich?.status === "number" && rich.status >= 400) {
+      return {
+        ok: false,
+        status: rich.status,
+        error: rich.message || sanitizeGitHubFailure(rich.status, "uploading file blobs"),
+        reconnectRequired: rich.reconnectRequired,
+      };
+    }
+    const code = Number(rich?.message);
     return {
       ok: false,
       status: Number.isFinite(code) && code >= 400 ? code : 502,

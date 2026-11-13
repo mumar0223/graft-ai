@@ -99,3 +99,29 @@ inclusion: always
 - When `GITHUB_WEBHOOK_SECRET` is configured, require constant-time HMAC SHA-256 validation. Production webhook deployment must fail closed if a signing secret is required but absent.
 - Never persist raw provider errors, tokens, hostnames, or stack traces in `VulnerabilityReport.error`, notifications, dashboard responses, or AI tool output.
 - Next.js `after()` scans must mark reports RUNNING before scheduling, recover stale reports, and preserve user ownership if the request returns before background execution completes.
+
+## GitHub Scope, Fork, and Reconnect Security
+
+- GitHub OAuth requests use the minimum current scopes needed for repository analysis and authorized write operations: `repo`, `read:user`, and `user:email`. The access token remains server-side and is never copied into session JSON, browser props, logs, notifications, or AI messages.
+- Before a branch or PR write, inspect the token scope header and repository permissions. A missing `repo`/`public_repo` write scope, expired token, organization OAuth restriction, or GitHub 401/403 must produce a sanitized response with `reconnectRequired` when reconnecting is the corrective action.
+- If the authenticated user cannot push to the upstream repository, the PR engine may create or reuse a fork owned by that user, wait for its default branch ref to initialize, write only to the fork, and open a cross-repository PR back to the upstream default branch. A failed fork or initialization check stops the operation; it must not broaden authorization or fall back to another user's repository.
+- GitHub error handling may include a short permission reason and status-specific remediation, but must remove provider URLs, tokens, host details, raw response bodies, and stack traces.
+
+## Security News, Images, and External Links
+
+- Treat OSV, registry, news-provider, article HTML, image URLs, and GitHub responses as untrusted external data. Persist bounded summaries and normalized URLs only.
+- External article links must accept only `http:` or `https:` and render with `target="_blank" rel="noopener noreferrer"`. Reject JavaScript, data, filesystem, malformed, and empty URLs.
+- Article image handling uses the three-tier cascade: bounded `og:image`/`twitter:image` extraction first, preserved thumbnail with Google CDN `=s600` upgrade second, and a local Obsidian/Crimson editorial fallback third. The scraper uses a 2.4-second timeout and a 48KB HTML limit. Do not render an image merely because a provider supplied an arbitrary string.
+- Localhost and obvious loopback article hosts are rejected before metadata fetches. Redirect-following metadata fetches remain untrusted and bounded; do not treat scraped HTML or remote image content as executable or trusted markup.
+- Keep `NEWS` and `RELEASE_ADVISORY` separate. AI Markdown renders no more than five cards of each type, and the Security Watch marquee renders no more than ten live news cards.
+
+## Ecosystem Disambiguation and Live Security Context
+
+- Dependency and security news queries must include the detected ecosystem hint: npm Node.js, Python PyPI, Rust crate, or Golang module. Use explicit package aliases for ambiguous names such as `next`, `react`, `next-auth`, `ai`, `prisma`, `axios`, `express`, and `zod`.
+- Before an AI agent inspects or changes repository code, it must use the live `check_package_vulnerabilities` gate and respect the injected Security Watch summary. A stored summary is context, not a substitute when the live check is required.
+- A security fix PR requires explicit confirmation. The `apply_security_fix_pr` tool accepts `userConfirmed: true` only after the user asks or confirms the GitHub write, and its pre-check must block already-patched targets and existing open security PRs. The ordinary `push_to_github_pr` tool follows the same explicit-only boundary.
+- The direct `/api/vulnerabilities/[repoId]/apply` route currently delegates to `applySecurityFixesToPr`; callers and future hardening must preserve the authenticated user/repository boundary and add an explicit confirmation contract before exposing this route as a user-triggered write action. Do not document the route as confirmation-enforced until its request schema calls the pre-check wrapper.
+
+## Sanitized Vulnerability Persistence
+
+- `VulnerabilityReport.error` and user-visible notifications must contain a bounded, sanitized failure classification rather than `Error.message` from OSV, registries, GitHub, Prisma, or filesystem operations. Never persist credentials, provider response bodies, URLs containing secrets, database paths, or stack traces.

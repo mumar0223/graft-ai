@@ -260,6 +260,33 @@
   left: -9999px !important;
 }
 
+/* Continuous right-to-left news marquee (pauses on hover) */
+@keyframes graft-marquee-rtl {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.graft-marquee {
+  mask-image: linear-gradient(to right, transparent, black 3%, black 97%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 3%, black 97%, transparent);
+}
+
+.graft-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: graft-marquee-rtl 42s linear infinite;
+  will-change: transform;
+}
+
+.graft-marquee:hover .graft-marquee-track,
+.graft-marquee:focus-within .graft-marquee-track {
+  animation-play-state: paused;
+}
+
 /* Ensure no page body overflow glitch occurs */
 html, body {
   overflow-x: hidden;

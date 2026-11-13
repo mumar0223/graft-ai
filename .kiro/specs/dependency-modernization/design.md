@@ -200,3 +200,42 @@ sequenceDiagram
     Hub->>GitHub: Shared authenticated PR engine
     GitHub-->>Prisma: PR metadata and finding statuses
 ```
+
+## FloatingToast and Zero-Layout-Shift Feedback
+
+`components/ui/floating-toast.tsx` is a client-side overlay boundary for scan, reconnect, fork, and PR outcomes. It returns no flow element when empty and otherwise uses fixed bottom-right positioning, a bounded width, severity-specific Obsidian palettes, a dismiss button, and an action link. Internal actions use Next `Link`; external actions are restricted to HTTP(S) and use opener protection. Timeout defaults are longer for actionable errors and successes so the user can follow the remediation path.
+
+## Auto-Fork and Cross-Repository PR Engine
+
+`resolvePushWriteTarget()` first resolves the user-owned repository and authenticated token, checks the GitHub OAuth scopes and repository permissions, and chooses one of two write paths:
+
+1. A user with push, maintain, or admin permission writes to the upstream repository.
+2. A read-only or external repository creates or reuses a user fork, waits for the fork's default branch ref, writes the commit to the fork, and sets the Pull Request head to the fork owner while preserving the upstream base.
+
+All failure branches return status-specific, redacted messages. Token expiry, missing write scope, organization OAuth restrictions, and resource-access failures can set `reconnectRequired`. The engine never searches outside repositories owned by the verified user and never falls back to an unrelated repository.
+
+Before security remediation writes, `applySecurityFixesWithPreCheck()` checks open security PRs and re-verifies live GitHub state. It returns an already-fixed/duplicate result without creating a branch when a matching PR exists or the target is already patched. The AI-facing `apply_security_fix_pr` tool additionally requires `userConfirmed: true`. The direct vulnerability apply route currently calls the lower-level `applySecurityFixesToPr`; its ownership and explicit-confirmation contract must be hardened before treating that endpoint as a confirmation-enforced public write boundary.
+
+## OSV, News, and Ecosystem Query Pipeline
+
+`analyzeRepositorySecuritySnapshot()` combines the dependency audit, OSV batch/detail results, live registry resolution, source-impact analysis, and optional web news. It persists release advisories as `RELEASE_ADVISORY` cards and collects live articles as `NEWS` cards. News queries add an ecosystem hint from `ecoHintMap` and use `newsAliases` for packages whose names have common framework, registry, or language collisions. The persisted summary can retain up to ten news articles and sixteen release advisories; shared AI tool output caps the two rendered groups at five each.
+
+The UI keeps the data streams distinct: `SecurityNewsMarquee` displays up to ten news articles and pauses on hover, while `InlineMarkdownNewsCards` displays bounded AI card groups. Every link and image URL is validated before rendering.
+
+## Three-Tier Image Resolution
+
+`universalSearch` enriches news results through this priority order:
+
+- First, preserve an existing usable full-resolution image or fetch bounded HTML metadata and select `og:image`/`twitter:image`.
+- Second, preserve a provider thumbnail and normalize supported Google CDN sizing to `=s600`. The UI places thumbnails inside an ambient blurred frame and uses `object-contain` for the crisp foreground image.
+- Third, render a local editorial card with the Obsidian background and Hyper Crimson security-news badge.
+
+Metadata resolution accepts only HTTP(S), rejects obvious loopback hosts, uses a 2.4-second timeout, reads at most 48KB, and suppresses fetch/parse failures. The UI treats image load failure as a transition to the next tier rather than a broken card.
+
+## AI Pre-Code Vulnerability Gate
+
+Both AI stream routes inject `getPromptSecurityContextSnapshot()` and instruct the model to call `check_package_vulnerabilities` before repository code inspection or modification. The response contract includes vulnerable packages, avoid versions, safe target versions, actions, code-impact verdicts, affected files, and separate NEWS/advisory card groups. `apply_security_fix_pr` is confirmation-gated and invokes the duplicate/live-state pre-check; `push_to_github_pr` remains explicit-only for ordinary modernization changes.
+
+## Sidebar AI Overlay Contract
+
+The Sidebar Archaeologist composer is positioned as an absolute `bottom-3 left-3 right-3 z-20` overlay over the map/file surface. The canvas and its local scrolling dimensions remain stable while the input is open or streaming. The Sidebar receives only the ten shared archaeology/security tools and never receives the nine Agent Studio-only tools or either GitHub write tool.

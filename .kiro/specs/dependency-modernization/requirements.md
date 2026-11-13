@@ -84,3 +84,42 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN an authenticated user opens Security Watch or a repository detail page THE SYSTEM SHALL show vulnerability, severity, action, code-impact, and advisory-news data only for repositories owned by that user.
 5. WHEN a user explicitly applies a safe security fix THE SYSTEM SHALL route the manifest/source changes through the shared GitHub PR engine and create a user-owned success notification.
 6. WHEN a GitHub Dependabot, vulnerability-alert, push, or ping webhook is received THE SYSTEM SHALL verify the configured HMAC signature and schedule an after-based user-owned audit.
+
+### Requirement 12
+**User Story:** As a security-conscious maintainer, I want remediation PRs to survive GitHub permission differences, so that safe fixes work for both directly writable repositories and read-only upstream repositories.
+
+#### Acceptance Criteria
+1. WHEN the authenticated GitHub token lacks the required repository write scope or is expired THE SYSTEM SHALL return a sanitized permission response and identify when reconnecting GitHub is required.
+2. WHEN the user can read but not push to the upstream repository THE SYSTEM SHALL create or reuse an authorized user fork, wait for its default branch to initialize, write only to that fork, and open a cross-repository Pull Request.
+3. WHEN the fork, branch head, or Pull Request operation fails THE SYSTEM SHALL stop without broadening authorization and SHALL NOT expose raw GitHub response bodies, tokens, or provider traces.
+4. WHEN a security fix is requested THE SYSTEM SHALL re-check the live manifest and open Pull Requests before writing, and SHALL skip an already-patched target or duplicate security PR.
+5. WHEN a security write is requested through an AI tool THE SYSTEM SHALL require explicit `userConfirmed: true`; scans, audits, recommendations, and generated diffs SHALL NOT write to GitHub.
+
+### Requirement 13
+**User Story:** As a user running scans, I want operation feedback that does not move the interface, so that Security Watch errors and remediation outcomes remain easy to act on.
+
+#### Acceptance Criteria
+1. WHEN a scan, reconnect, fork, or PR operation reports feedback THE SYSTEM SHALL render `FloatingToast` as a fixed overlay without changing document layout flow.
+2. WHEN the toast is SUCCESS, ERROR, or INFO THE SYSTEM SHALL use the corresponding emerald, rose, or Hyper Crimson severity palette and expose a dismiss action.
+3. WHEN an action link is external THE SYSTEM SHALL allow only HTTP(S) URLs and render `target="_blank" rel="noopener noreferrer"`.
+4. WHEN a toast contains a sanitized action URL THE SYSTEM SHALL preserve it long enough for the user to follow it, then auto-dismiss using the operation-aware timeout.
+
+### Requirement 14
+**User Story:** As a maintainer, I want current security news separated from release advisories, so that I can distinguish ecosystem context from package-specific remediation.
+
+#### Acceptance Criteria
+1. WHEN Security Watch receives live articles THE SYSTEM SHALL render at most ten `NEWS` cards in a hover-pausable marquee.
+2. WHEN AI renders a `news-cards` JSON block THE SYSTEM SHALL render no more than five `NEWS` cards and no more than five `RELEASE_ADVISORY` cards.
+3. WHEN a card has no usable image THE SYSTEM SHALL render the editorial Obsidian/Crimson fallback without a broken-image layout.
+4. WHEN a card has a safe external URL THE SYSTEM SHALL open it in a new tab with opener protection; unsafe URLs SHALL be omitted.
+5. WHEN an advisory is package-specific THE SYSTEM SHALL preserve severity, avoid versions, recommended target, action, source, and code-impact context separately from live news metadata.
+
+### Requirement 15
+**User Story:** As a polyglot maintainer, I want security news searches disambiguated by ecosystem and images upgraded safely, so that results are relevant and readable.
+
+#### Acceptance Criteria
+1. WHEN news search is generated THE SYSTEM SHALL include the detected npm, PyPI, crates.io, or Go ecosystem hint and use known package aliases for ambiguous package names.
+2. WHEN an article exposes `og:image` or `twitter:image` THE SYSTEM SHALL prefer the usable high-resolution image after a bounded fetch.
+3. WHEN only a provider thumbnail exists THE SYSTEM SHALL preserve it, upgrade supported Google CDN URLs to `=s600`, and render it with ambient framing rather than stretching it.
+4. WHEN neither cover nor thumbnail is usable THE SYSTEM SHALL render a local editorial badge and SHALL NOT request an unbounded image source.
+5. WHEN the AI agent audits or edits repository code THE SYSTEM SHALL run the live vulnerability check first and SHALL require explicit confirmation before `apply_security_fix_pr` or `push_to_github_pr`.

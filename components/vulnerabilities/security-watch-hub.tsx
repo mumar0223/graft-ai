@@ -17,6 +17,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type { VulnerabilityHubData } from "@/lib/security/vulnerability-queries";
+import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
+import { SecurityNewsMarquee } from "./security-news-marquee";
 
 interface SecurityWatchHubProps {
   initialData: VulnerabilityHubData;
@@ -38,9 +40,7 @@ export function SecurityWatchHub({ initialData }: SecurityWatchHubProps) {
   const [filter, setFilter] = React.useState<"ALL" | "VULNERABLE" | "CODE_IMPACT" | "CLEAN">("ALL");
   const [scanningAll, setScanningAll] = React.useState(false);
   const [scanningRepoId, setScanningRepoId] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<{ type: "INFO" | "ERROR"; message: string } | null>(
-    null
-  );
+  const [toast, setToast] = React.useState<FloatingToastState | null>(null);
 
   React.useEffect(() => {
     const timer = setTimeout(() => setNowMs(Date.now()), 0);
@@ -73,7 +73,7 @@ export function SecurityWatchHub({ initialData }: SecurityWatchHubProps) {
   const handleScan = async (repositoryId?: string) => {
     if (repositoryId) setScanningRepoId(repositoryId);
     else setScanningAll(true);
-    setNotice(null);
+    setToast(null);
 
     try {
       const res = await fetch("/api/vulnerabilities/scan", {
@@ -83,16 +83,16 @@ export function SecurityWatchHub({ initialData }: SecurityWatchHubProps) {
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setNotice({ type: "ERROR", message: payload.error || "Unable to launch security audit." });
+        setToast({ type: "ERROR", message: payload.error || "Unable to launch security audit." });
         return;
       }
-      setNotice({
+      setToast({
         type: "INFO",
         message: payload.message || "Background vulnerability audit started via Next.js after().",
       });
       await refreshHub();
     } catch {
-      setNotice({ type: "ERROR", message: "Unable to reach vulnerability scanner endpoint." });
+      setToast({ type: "ERROR", message: "Unable to reach vulnerability scanner endpoint." });
     } finally {
       setScanningRepoId(null);
       setScanningAll(false);
@@ -161,25 +161,6 @@ export function SecurityWatchHub({ initialData }: SecurityWatchHubProps) {
             </div>
           </div>
 
-          {notice && (
-            <div
-              className={`rounded-xl border px-4 py-3 text-xs font-mono flex items-center justify-between gap-2 ${
-                notice.type === "ERROR"
-                  ? "border-rose-500/40 bg-rose-950/35 text-rose-300"
-                  : "border-[#FF2A5F]/40 bg-[#1A0E1B]/90 text-[#FF6B8E]"
-              }`}
-            >
-              <span>{notice.message}</span>
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                className="cursor-pointer px-1 text-muted-foreground hover:text-foreground"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
           {/* Global Security Counters */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5">
@@ -242,6 +223,12 @@ export function SecurityWatchHub({ initialData }: SecurityWatchHubProps) {
               </div>
             </div>
           </div>
+
+          {/* Live Scrolling News Feed */}
+          <SecurityNewsMarquee
+            items={data.newsArticles}
+            title="Live Security & Dependency News Feed"
+          />
 
           {/* Repositories Ranked List */}
           <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl overflow-hidden shadow-lg">
@@ -383,6 +370,7 @@ export function SecurityWatchHub({ initialData }: SecurityWatchHubProps) {
           </div>
         </div>
       </main>
+      <FloatingToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

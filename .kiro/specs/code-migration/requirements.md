@@ -147,7 +147,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 
 #### Acceptance Criteria
 1. WHEN an AI tool reads a repository THE SYSTEM SHALL use user-scoped context, real GitHub files, bounded chunked reads, and grounded source/symbol citations.
-2. WHEN a Sidebar Archaeologist request runs THE SYSTEM SHALL expose exactly the nine shared archaeology/security tools and no Studio pipeline, schedule, workspace, or PR-write tools.
-3. WHEN an Agent Studio request runs THE SYSTEM SHALL expose the nine shared tools plus nine Studio-only tools, for 18 total operational tools.
+2. WHEN a Sidebar Archaeologist request runs THE SYSTEM SHALL expose exactly the ten shared archaeology/security tools except guarded GitHub-write operations, and no Studio pipeline, schedule, workspace, or PR-write tool.
+3. WHEN an Agent Studio request runs THE SYSTEM SHALL expose the ten shared tools plus nine Studio-only tools, for 19 total operational tools.
 4. WHEN a GitHub PR push is requested THE SYSTEM SHALL require an explicit user instruction and route the write through the shared push engine.
 5. WHEN Inngest dispatch, GitHub, Exa, SerpApi, or AI providers fail THE SYSTEM SHALL clean up orphaned jobs where applicable and return sanitized retry-safe errors.

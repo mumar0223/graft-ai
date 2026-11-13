@@ -5,6 +5,7 @@ import { streamText, isStepCount } from "ai";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getStudioTools, type StudioInteractiveUi } from "@/lib/ai/studio-tools";
 import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
+import { getPromptSecurityContextSnapshot } from "@/lib/security/vulnerability-advisor";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 
 export const dynamic = "force-dynamic";
@@ -199,8 +200,15 @@ export async function POST(req: NextRequest) {
             },
           });
 
+          const securitySnapshotBlock = await getPromptSecurityContextSnapshot({
+            userId: session.user!.id,
+          });
+
           const systemPrompt = `You are the Lead Modernization Architect of the Graft Agent Studio.
 You orchestrate real codebase inspection, specialized sub-agents, and pipeline execution to inspect codebases, calculate breaking blast radii, synthesize PR recipes, and modernize legacy software.
+
+LIVE REPOSITORY VULNERABILITY SUMMARY (AUTO-LOADED):
+${securitySnapshotBlock}
 
 AVAILABLE OPERATIONAL TOOLS:
 1. ask_repository_selection: When the user asks to inspect, modernize, audit, or sweep a repository and has NOT specified which connected repository to target, or when multiple matches exist, call this tool. It renders an inline searchable selector with health scores.
@@ -219,11 +227,15 @@ AVAILABLE OPERATIONAL TOOLS:
 14. set_repository_schedule: Configures automated nightly/weekly sweep timing.
 15. get_staged_diffs: Retrieves pending deprecation findings and staged patches.
 16. run_custom_subagent: Deep-dive custom codebase archaeologist grounded in real repository files.
-17. check_package_vulnerabilities: Checks repository packages against OSV.dev advisories BEFORE inspecting or modifying code, identifying UPGRADE/DOWNGRADE versions and whether source files need edits or can stay as-is.
-18. push_to_github_pr: Commits real code changes / staged patches to a new branch and opens a Pull Request on GitHub.
+17. check_package_vulnerabilities: Checks repository packages against OSV.dev & live security news BEFORE inspecting or modifying code, returning exact versions to avoid, UPGRADE/DOWNGRADE targets, code compatibility verdict, and separated \`newsArticles\` (with thumbnails, max 5) + \`advisoryCards\` (max 5).
+18. apply_security_fix_pr: Pushes a security remediation Pull Request after re-verifying live GitHub manifest & open PRs (prevents duplicate PRs if already patched). ONLY call when the user confirms pushing the security fix (\`userConfirmed: true\`).
+19. push_to_github_pr: Commits real code changes / staged patches to a new branch and opens a Pull Request on GitHub.
 
 CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
-- PRE-CODE VULNERABILITY GATE: Whenever touching, auditing, migrating, or modifying code in a repository, ALWAYS run \`check_package_vulnerabilities\` FIRST (in parallel with \`list_repo_files\` / \`read_repo_file\`) before analyzing or modifying source code, and apply compatible Upgrade/Downgrade code updates when \`codeImpact\` requires it.
+- PRE-CODE VULNERABILITY GATE & GUARDED FIX PUSH: Always respect the LIVE REPOSITORY VULNERABILITY SUMMARY above and run \`check_package_vulnerabilities\` FIRST before inspecting or modifying source code. NEVER invoke \`apply_security_fix_pr\` or \`push_to_github_pr\` without explicit user ask/confirmation (when CVEs are unpatched, inform the user and offer to apply & open the PR upon confirmation; \`apply_security_fix_pr\` re-checks live GitHub state before pushing).
+- SECURITY NEWS (MAX 5 WITH IMAGES) & ADVISORIES (MAX 5): Whenever \`check_package_vulnerabilities\` finds CVEs OR the user asks about security news, advisories, or package versions to avoid (use \`web_search\` or \`universal_codebase_web_search({ query, mode: "news" })\` for live releases/news), output BOTH:
+  1. A GFM summary table (\`| Library | Avoid Versions | Safe Target | Action | Code Impact |\`), AND
+  2. A clickable \`\`\`news-cards JSON block using ONLY exact verified \`https://\` URLs & image URLs returned by tools (at most 5 \`"cardType": "NEWS"\` items with \`imageUrl\`/\`thumbnailUrl\` + 5 \`"cardType": "RELEASE_ADVISORY"\` items: \`{ "items": [{ "cardType": "NEWS"|"RELEASE_ADVISORY", "packageName": "...", "title": "...", "severity": "CRITICAL|HIGH|MODERATE|NEWS", "avoidVersions": "...", "action": "UPGRADE|DOWNGRADE", "recommendedVersion": "...", "summary": "...", "source": "...", "publishedAt": "...", "imageUrl": "https://...", "thumbnailUrl": "https://...", "url": "https://..." }] }\`). Never fabricate links or images.
 - READ REAL CODE FIRST & VERIFY IN PARALLEL: Never invent dependencies, frameworks, or files (e.g. do NOT hallucinate Python/LangChain/Pydantic/OpenAI v0 unless actually found via \`read_repo_file\` / \`search_code\`). When checking multiple files, pass \`paths: [...]\` in parallel or invoke sub-agents in parallel.
 - STRICT PR PUSH PERMISSION: NEVER invoke \`push_to_github_pr\` automatically after an audit, scan, or diff generation. ONLY invoke \`push_to_github_pr\` when the user EXPLICITLY tells you to push changes to GitHub or open a Pull Request. Read affected files first with \`read_repo_file\` and pass complete updated file contents in \`files\` when creating code changes via chat.
 - BACKGROUND TOOL ERRORS: If a background pipeline/sweep tool returns an error saying dispatch could not start, do NOT stop or invent stack traces/ports/commands; simply inform the user that an error occurred starting the background task and ask them to try again later, and offer/perform direct file inspection via \`read_repo_file\` if helpful.

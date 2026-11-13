@@ -76,7 +76,7 @@ inclusion: always
 
 - Test both `/api/ai/stream` and `/api/ai/studio/stream` with `stopWhen: isStepCount(8)`, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
 - Test `repo-file-tools` chunking: 450-line preview threshold, 250-line large-file preview, 350-line range cap, 500-character line cap, 12-file batch cap, and ten-file grounded context cap.
-- Test the nine shared archaeology tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
+- Test the ten shared archaeology tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
 - Test `createTabStreamer`, inspected-file normalization, path matching, 60ms throttling, `.setFiles()`, `.fail()`, and error-status tab rendering.
 - Test grounded prompts reject invented files/symbols, use GFM tables, language-tagged code, quoted Mermaid labels, and raw provider errors remain sanitized.
 - Test Shiki lazy highlighting, 250-entry cache, language aliases, shared message actions, multi-file graph/tree highlighting, and explicit-only GitHub push behavior.
@@ -89,3 +89,15 @@ inclusion: always
 - Test dashboard SSR initialData, `/api/dashboard` refresh, live pipeline carousel snapshot/idle events, stale job recovery, hydration-safe relative timers, and no active-job database stream when idle.
 - Test the pre-code `check_package_vulnerabilities` gate in both AI streams, OSV summaries, chart JSON bar/line/area/pie rendering, and sanitized provider failures.
 - Run targeted `npx eslint` checks for security advisor, vulnerability routes, dashboard data, SSE routes, AI tools, Markdown charts, and webhook handlers in addition to `npx tsc --noEmit`.
+
+## Security Watch UX and PR Resilience Validation
+
+- Test `FloatingToast` as a fixed overlay: SUCCESS, ERROR, and INFO palettes, action-aware timeout, dismiss behavior, sanitized internal/external links, and zero document layout shift when a toast appears or disappears.
+- Test GitHub 401/403 scope diagnostics, `reconnectRequired`, revoked-token cleanup, organization OAuth restrictions, direct push permission detection, fork creation/reuse, fork-ref initialization polling, cross-repository PR head construction, and redacted failure responses.
+- Test security remediation pre-checks against a live manifest fixture and open-PR fixture. Verify already-fixed dependencies and duplicate security PRs return without branch, commit, or PR writes. Verify `apply_security_fix_pr` rejects missing/false `userConfirmed` and accepts only explicit confirmation.
+- Test Security News Marquee caps at ten cards, separates NEWS from RELEASE_ADVISORY data, pauses on hover, rejects unsafe links, uses safe external-link attributes, and falls back cleanly after image errors.
+- Test the three-tier image cascade with OG/Twitter metadata, 2.4-second timeout, 48KB HTML cap, low-resolution thumbnails, Google CDN `=s600` upgrades, ambient framing, and editorial fallback. Include malformed, non-HTTP(S), loopback, and missing-image fixtures.
+- Test AI Markdown news blocks with malformed JSON, unsupported card types, safe URL filtering, no more than five NEWS cards, no more than five RELEASE_ADVISORY cards, and independent rendering when one group is empty.
+- Test `ecoHintMap` and `newsAliases` so npm, PyPI, crates, and Go queries cannot silently resolve an ambiguous package to the wrong ecosystem. Verify advisory cards and live news remain separately capped.
+- Test the AI pre-code vulnerability gate in both stream routes, live security summary injection, explicit confirmation before either GitHub write tool, and sanitized provider failures. Test Sidebar AI’s absolute input overlay for no canvas resize or layout shift.
+- Add a regression that detects newly introduced serif declarations in these surfaces and verifies all newly documented external URLs use `target="_blank" rel="noopener noreferrer"` where applicable.
