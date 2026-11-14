@@ -125,3 +125,20 @@ inclusion: always
 ## Sanitized Vulnerability Persistence
 
 - `VulnerabilityReport.error` and user-visible notifications must contain a bounded, sanitized failure classification rather than `Error.message` from OSV, registries, GitHub, Prisma, or filesystem operations. Never persist credentials, provider response bodies, URLs containing secrets, database paths, or stack traces.
+
+## Universal E2B Pre-Push Self-Healing Gate & Cost Protection
+
+- Every supported code-push vector must pass through `lib/sandbox/e2b-verifier.ts` before a branch or commit is created on GitHub: Security Watch Apply Fixes, AI Sidebar `apply_security_fix_pr`, Agent Studio `push_to_github_pr`, the Inngest Stage 5 dispatcher, and webhook-triggered security remediation.
+- `verifyAndSelfHealWithE2B()` reuses one bounded E2B micro-VM session for up to three verification attempts. Attempt 1 runs the detected ecosystem check: Node syntax, Python `py_compile`, Rust `cargo check`, or Go `go vet`. A zero exit code passes immediately.
+- Failed checks enter Attempts 2 and 3. Each repair cycle can invoke Gemini through `getVertexModel()` for up to five iterative repair steps, write only returned candidate-file repairs back into the same VM, and rerun verification. Persistent failure is a hard gate: the branch/commit/PR write must stop.
+- Failed verification returns actionable structured diagnostics including `exitCode`, `stderr`, `stdout`, `failedFiles`, repair attempt count, and a suggested next action. Callers must preserve these diagnostics without exposing credentials, raw provider payloads, or unbounded logs.
+- Every E2B path uses `try/finally` teardown and calls `await sbx.kill()` immediately after success, failure, or timeout. If `E2B_API_KEY` is not configured, use the in-memory TypeScript AST diagnostic fallback and clearly label that fallback; it is not equivalent to a full compiler, dependency, test, or runtime verification.
+- The verifier must validate candidate paths, reject traversal, constrain commands, avoid embedding access tokens in command strings or logs, and enforce bounded filesystem, process, network, and credential access. The current implementation's clone URL, arbitrary command input, and limited fallback are hardening items and must not be treated as a complete sandbox isolation contract.
+- Stage 4 failure after the bounded repair loop must mark the ScanJob `FAILED`, persist a redacted compiler diagnostic, create a user notification, and prevent Stage 5 PR dispatch. A UI receipt or generated diff alone is never evidence that a safe push is authorized.
+
+## Webhook Authentication and Autonomous Remediation Boundary
+
+- Repository connection registers `/api/webhooks/github` through `lib/github/webhook-registrar.ts` using the authenticated user's server-side OAuth token. Subscribe to `push`, `dependabot_alert`, and `repository_vulnerability_alert`, avoid duplicate hook URLs, and never require a developer to configure the hook manually in GitHub settings.
+- The webhook route must validate `x-hub-signature-256` with constant-time HMAC SHA-256 and fail closed in production when `GITHUB_WEBHOOK_SECRET` is required but absent. It must return HTTP 202 quickly and use Next.js `after()` for the live audit and remediation work.
+- Webhook background work may mark the user-owned vulnerability report RUNNING, run the OSV/registry audit, and pass eligible remediation files through the E2B gate and shared PR engine. Automatic PR creation remains a security-sensitive policy decision and should require an explicit user authorization or repository setting before writing GitHub changes; the current route's autonomous remediation path is documented as a hardening item.
+- Scope webhook repository lookup by the connected user's authorized GitHub identity or repository ownership. Do not use a globally matched `full_name` as sufficient authorization for a write. Sanitize registration, audit, GitHub, and notification errors before returning or persisting them.

@@ -21,7 +21,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  Bot,
 } from "lucide-react";
 import type { DashboardCockpitData, DashboardRepoSummary } from "@/lib/dashboard/cockpit-data";
 import { LivePipelineCarousel } from "./live-pipeline-carousel";
@@ -328,7 +328,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                     href="/dashboard/agent-studio"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-border/80 bg-secondary/60 hover:border-crimson/50 text-foreground px-3.5 py-2 text-xs font-mono font-semibold transition-all"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-crimson" />
+                    <Bot className="h-3.5 w-3.5 text-crimson" />
                     <span>Open Agent Studio</span>
                   </Link>
                   <button
@@ -467,7 +467,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
               className="rounded-xl border border-border/60 bg-card/55 px-4 py-3 flex items-center justify-between hover:border-crimson/40 transition-colors"
             >
               <span className="text-muted-foreground flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-crimson" />
+                <Bot className="h-3.5 w-3.5 text-crimson" />
                 Studio Chats
               </span>
               <span className="font-bold text-foreground">{metrics.studioConversations}</span>

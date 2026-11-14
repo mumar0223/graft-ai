@@ -179,9 +179,9 @@ inclusion: always
 ## Shared Repository Grounding and AI Tool Boundaries
 
 - Use `lib/github/repo-file-tools.ts` for user-scoped repository context, real GitHub file listing, source/symbol search, parallel batch reads, and grounded sub-agent context. Large files over 450 lines return lines 1–250 plus a symbol outline; explicit ranges cap at 350 lines; batch reads cap at 12 files; grounded sub-agent context caps at 10 files.
-- Use `lib/ai/tools/shared-repo-tools.ts` and `createSharedArchaeologyTools` for the ten shared tools: `list_repo_files`, `search_code`, `read_repo_file`, the four grounded sub-agent dispatches, `universal_codebase_web_search`, `check_package_vulnerabilities`, and guarded `apply_security_fix_pr`.
-- Keep `lib/ai/orchestrator.ts` scoped to the ten shared archaeology/security/code-search tools, while excluding Studio-only pipeline, schedule, workspace-search, and GitHub push tools. The guarded security-fix tool remains confirmation-gated and should not be offered to Sidebar Archaeologist until the shared boundary is split.
-- Keep `getStudioTools` as the Agent Studio superset: ten shared tools plus nine Studio-only tools, including `ask_repository_selection`, `run_pipeline_stage`, `trigger_repository_sweep`, `set_repository_schedule`, `get_staged_diffs`, `run_codebase_doctor`, `search_workspace`, `web_search`, and explicit-only `push_to_github_pr` for 19 total tools.
+- Use `lib/ai/tools/shared-repo-tools.ts` and `createSharedArchaeologyTools` for the eleven shared tools: `list_repo_files`, `search_code`, `read_repo_file`, the four grounded sub-agent dispatches, `universal_codebase_web_search`, `check_package_vulnerabilities`, guarded `apply_security_fix_pr`, and `verify_code_in_sandbox`.
+- Keep `lib/ai/orchestrator.ts` scoped to the eleven shared archaeology/security/sandbox tools, while excluding Studio-only pipeline, schedule, workspace-search, and GitHub push tools. The guarded security-fix and sandbox tools remain confirmation/input-gated and should not be offered to Sidebar Archaeologist until the shared boundary is split.
+- Keep `getStudioTools` as the Agent Studio superset: eleven shared tools plus nine Studio-only tools, including `ask_repository_selection`, `run_pipeline_stage`, `trigger_repository_sweep`, `set_repository_schedule`, `get_staged_diffs`, `run_codebase_doctor`, `search_workspace`, `web_search`, and explicit-only `push_to_github_pr` for 20 total tools.
 - Use `lib/ai/subagents/grounding.ts` to enforce real-file/symbol/package citations, GFM tables, language-tagged code blocks, and quoted Mermaid labels. Use `lib/ai/conversation-history.ts` for the last 15 raw persisted turns without summarization or compaction.
 - Use `lib/search/workspace-search.ts` for user-scoped repositories, findings, scan jobs, and navigation. Use `lib/ai/tools/universal-search.ts` for code, docs, general, and news modes with provider timeouts and sanitized failures.
 - Centralize sub-agent tab behavior in `lib/ai/tab-streamer.ts`: `createTabStreamer`, `normalizeInspectedFiles`, `isFilePathMatch`, `.setFiles()`, `.finalize()`, and `.fail()` are shared by Agent Studio, Sidebar Archaeologist, 3D graph, and code tree.
@@ -219,3 +219,22 @@ inclusion: always
 - The shared archaeology tool surface contains ten tools: repository listing, code search, repository reads, four grounded sub-agent dispatches, universal web search, vulnerability checking, and guarded security-fix PR creation. Agent Studio adds nine workspace/pipeline tools for nineteen total. Sidebar Archaeologist must not receive Studio-only pipeline, schedule, workspace-search, or GitHub-write tools.
 - The Sidebar AI input is an absolute overlay anchored at `bottom-3 left-3 right-3 z-20`, so opening or streaming the chat does not resize the codebase canvas or create document layout shift. Its local viewport owns scrolling while the input remains above graph/file content.
 - Keep the existing explicit push boundary for both `push_to_github_pr` and `apply_security_fix_pr`. A security summary or generated patch is evidence for review, not authorization to write to GitHub.
+
+## Universal Pre-Push Verification and Closed Repair Loop
+
+- `lib/sandbox/e2b-verifier.ts` is the universal pre-push verification boundary. Security Watch remediation, AI security-fix and modernization tools, Inngest Stage 5, and webhook-triggered fixes must verify candidate files before creating a GitHub branch or commit.
+- The verifier detects Node, Python, Rust, or Go candidates, runs the bounded ecosystem check in one E2B micro-VM session, and returns on the first successful attempt. Failed attempts may invoke a five-step Gemini repair loop, write repaired candidate contents back into the same VM, and retry up to three total verification attempts.
+- The shared GitHub engine consumes repaired files only after a passing verification result. A failed result carries `exitCode`, `stderr`, `stdout`, `failedFiles`, attempt count, and a user-actionable diagnostic. No branch, commit, or PR is allowed after the Stage 4 safety abort.
+- E2B teardown is unconditional through `finally`/`sbx.kill()`. When E2B is unavailable, the verifier uses an in-memory TypeScript AST fallback and records the weaker verification badge. Candidate path validation, command restrictions, token-safe clone handling, and complete sandbox resource isolation remain required security hardening.
+
+## Autonomous GitHub Webhook Registration & External Triggers
+
+- `POST /api/repositories` calls `autoRegisterRepositoryWebhook()` after creating an authenticated user-owned repository. `lib/github/webhook-registrar.ts` creates or reuses the `/api/webhooks/github` hook with `push`, `dependabot_alert`, and `repository_vulnerability_alert` subscriptions.
+- The webhook route verifies `x-hub-signature-256` with constant-time HMAC SHA-256 when configured, recognizes `ping`, push, Dependabot, and repository vulnerability events, and uses Next.js `after()` to return a fast HTTP 202 while running the user-owned audit in the background.
+- Background vulnerability findings may flow through the same pre-push E2B gate and shared PR engine. Automatic remediation must remain subject to an explicit user or repository policy authorization; the current automatic webhook remediation path is a visible hardening boundary rather than a substitute for consent.
+- Webhook registration and event handling must be idempotent, timeout-bounded, user-scoped, and redacted. Missing production secrets, raw provider diagnostics, global repository lookups, and unbounded webhook requests are failures to fix rather than valid success states.
+
+## Developer-Native Iconography
+
+- Do not use generic consumer-AI `Sparkles` or magic-wand icons in navigation, buttons, telemetry, or hero badges.
+- Use `Bot` for Agent Studio and chat-session actions, `Workflow` for autonomous modernization and swarm badges, `Cpu` for Migration Studio, `FolderGit2` for Codebase Map, and `Clock` for Nightly Automations. Keep icon changes semantic and do not alter route, state, or authorization behavior.

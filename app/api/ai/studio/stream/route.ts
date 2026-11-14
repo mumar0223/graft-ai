@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     // Pre-populate if continuing an existing assistant message
     let baseDuration = 0;
     let baseThoughts = "";
-    let existingAssistantMessage: any = null;
+    let existingAssistantMessage: Awaited<ReturnType<typeof prisma.agentStudioMessage.findFirst>> = null;
 
     if (isToolContinuation) {
       if (assistantMessageId) {
@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
 
     const stream = new ReadableStream({
       async start(controller) {
-        const sendEvent = (event: string, data: any) => {
+        const sendEvent = (event: string, data: unknown) => {
           if (req.signal.aborted) return;
           try {
             controller.enqueue(
@@ -230,8 +230,10 @@ AVAILABLE OPERATIONAL TOOLS:
 17. check_package_vulnerabilities: Checks repository packages against OSV.dev & live security news BEFORE inspecting or modifying code, returning exact versions to avoid, UPGRADE/DOWNGRADE targets, code compatibility verdict, and separated \`newsArticles\` (with thumbnails, max 5) + \`advisoryCards\` (max 5).
 18. apply_security_fix_pr: Pushes a security remediation Pull Request after re-verifying live GitHub manifest & open PRs (prevents duplicate PRs if already patched). ONLY call when the user confirms pushing the security fix (\`userConfirmed: true\`).
 19. push_to_github_pr: Commits real code changes / staged patches to a new branch and opens a Pull Request on GitHub.
+20. verify_code_in_sandbox: Executes candidate files in an isolated E2B cloud micro-VM to test for compiler or syntax errors before proposing diffs or opening a PR.
 
 CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
+- E2B SANDBOX VERIFICATION & REPAIR: Proactively call \`verify_code_in_sandbox\` to test candidate code in E2B before proposing diffs or opening a PR. When \`apply_security_fix_pr\` or \`push_to_github_pr\` returns compiler diagnostics, read the error trace, repair the files, re-verify with \`verify_code_in_sandbox\`, and re-push the working code.
 - PRE-CODE VULNERABILITY GATE & GUARDED FIX PUSH: Always respect the LIVE REPOSITORY VULNERABILITY SUMMARY above and run \`check_package_vulnerabilities\` FIRST before inspecting or modifying source code. NEVER invoke \`apply_security_fix_pr\` or \`push_to_github_pr\` without explicit user ask/confirmation (when CVEs are unpatched, inform the user and offer to apply & open the PR upon confirmation; \`apply_security_fix_pr\` re-checks live GitHub state before pushing).
 - SECURITY NEWS (MAX 5 WITH IMAGES) & ADVISORIES (MAX 5): Whenever \`check_package_vulnerabilities\` finds CVEs OR the user asks about security news, advisories, or package versions to avoid (use \`web_search\` or \`universal_codebase_web_search({ query, mode: "news" })\` for live releases/news), output BOTH:
   1. A GFM summary table (\`| Library | Avoid Versions | Safe Target | Action | Code Impact |\`), AND
@@ -258,13 +260,15 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
           for await (const part of result.fullStream) {
             if (req.signal.aborted) break;
             if (part.type === "reasoning-delta") {
-              const delta = (part as any).textDelta || (part as any).text || "";
+              const partObj = part as { textDelta?: string; text?: string };
+              const delta = partObj.textDelta || partObj.text || "";
               if (delta) {
                 fullThoughtsText += delta;
                 sendEvent("thought_delta", { delta });
               }
             } else if (part.type === "text-delta") {
-              const delta = (part as any).textDelta || (part as any).text || "";
+              const partObj = part as { textDelta?: string; text?: string };
+              const delta = partObj.textDelta || partObj.text || "";
               if (delta) {
                 fullAssistantText += delta;
                 sendEvent("text_delta", { delta });
@@ -279,19 +283,20 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
           let finalAssistantMessageId = assistantMessageId;
 
           // Preserve tool state: mark interactiveUi as submitted so reloading permanently displays the Markdown Detail Card
-          let preservedInteractiveUi: any = null;
+          let preservedInteractiveUi: Record<string, unknown> | null = null;
           if (existingAssistantMessage?.interactiveUi) {
             try {
-              preservedInteractiveUi =
+              preservedInteractiveUi = (
                 typeof existingAssistantMessage.interactiveUi === "string"
                   ? JSON.parse(existingAssistantMessage.interactiveUi)
-                  : existingAssistantMessage.interactiveUi;
+                  : existingAssistantMessage.interactiveUi
+              ) as Record<string, unknown>;
             } catch {}
           }
 
           const resolvedInteractiveUi = toolResponse?.selection
             ? {
-                type: preservedInteractiveUi?.type || "repo_selector",
+                type: (preservedInteractiveUi?.type as string) || "repo_selector",
                 status: "submitted",
                 selected: toolResponse.selection,
                 data: preservedInteractiveUi?.data || undefined,

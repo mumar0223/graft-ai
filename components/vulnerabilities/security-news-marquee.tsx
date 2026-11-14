@@ -36,7 +36,7 @@ function formatShortDate(raw?: string | null): string | null {
 function isLowResThumbnail(url?: string | null): boolean {
   if (!url) return false;
   return /(?:encrypted-tbn\d*\.gstatic\.com|serpapi\.com\/searches\/.*thumbnail|lh\d+\.googleusercontent\.com\/.*=[sw]\d{1,3}(?:-|$)|[?&](?:w|width|sz)=(?:[1-9]\d?|1\d{2})(?:&|$))/i.test(
-    url
+    url,
   );
 }
 
@@ -64,7 +64,9 @@ function MarqueeArticleCard({ card }: { card: AdvisoryNewsCard }) {
   const rawThumbnail =
     upgradeThumbnailUrl(card.thumbnailUrl) ||
     card.thumbnailUrl ||
-    (isDirectLowRes ? upgradeThumbnailUrl(card.imageUrl) || card.imageUrl : null);
+    (isDirectLowRes
+      ? upgradeThumbnailUrl(card.imageUrl) || card.imageUrl
+      : null);
 
   const safeHighRes = !highResFailed ? getSafeUrl(rawHighRes) : null;
   const safeThumb = !thumbFailed ? getSafeUrl(rawThumbnail) : null;
@@ -84,7 +86,10 @@ function MarqueeArticleCard({ card }: { card: AdvisoryNewsCard }) {
               referrerPolicy="no-referrer"
               onError={() => setHighResFailed(true)}
               onLoad={(e) => {
-                if (e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalWidth < 180) {
+                if (
+                  e.currentTarget.naturalWidth > 0 &&
+                  e.currentTarget.naturalWidth < 180
+                ) {
                   setHighResFailed(true);
                 }
               }}
@@ -164,7 +169,9 @@ function MarqueeArticleCard({ card }: { card: AdvisoryNewsCard }) {
       {/* Footer */}
       <div className="px-3.5 pb-3 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-[10.5px] font-mono">
         <span className="text-emerald-400 truncate">
-          {card.recommendedVersion ? `Safe: ${card.recommendedVersion}` : card.severity}
+          {card.recommendedVersion
+            ? `Safe: ${card.recommendedVersion}`
+            : card.severity}
         </span>
         <span className="inline-flex items-center gap-0.5 text-zinc-300 group-hover:text-white shrink-0">
           Read article <ChevronRight className="h-3 w-3" />
@@ -217,7 +224,9 @@ export function SecurityNewsMarquee({
 
       <div className="graft-marquee relative w-full overflow-hidden py-1">
         <div
-          className={capped.length > 1 ? "graft-marquee-track gap-3.5" : "flex gap-3.5"}
+          className={
+            capped.length > 1 ? "graft-marquee-track gap-3.5" : "flex gap-3.5"
+          }
         >
           {loopItems.map((card, idx) => (
             <MarqueeArticleCard key={`${card.id}-${idx}`} card={card} />

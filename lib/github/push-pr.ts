@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
 
 export interface PushFileUpdate {
   path: string;
@@ -17,6 +18,14 @@ export interface PushGitHubPrOptions {
   files?: PushFileUpdate[];
 }
 
+export interface PrePushDiagnostics {
+  exitCode?: number;
+  stderr?: string;
+  stdout?: string;
+  failedFiles?: string[];
+  suggestedAction?: string;
+}
+
 export type PushGitHubPrResult =
   | {
       ok: true;
@@ -33,6 +42,8 @@ export type PushGitHubPrResult =
       status: number;
       error: string;
       reconnectRequired?: boolean;
+      verificationFailed?: boolean;
+      diagnostics?: PrePushDiagnostics;
     };
 
 function cleanPath(p: string): string {
@@ -486,6 +497,44 @@ export async function pushGitHubMigrationPr(
     };
   }
 
+  // 3. UNIVERSAL PRE-PUSH E2B GATE: Verify & Self-Heal in isolated micro-VM before touching GitHub
+  const candidateFiles = Array.from(fileChangesMap.entries()).map(([path, content]) => ({
+    path,
+    content,
+  }));
+
+  const e2bVerification = await verifyAndSelfHealWithE2B({
+    files: candidateFiles,
+    repoFullName: repo.fullName,
+    defaultBranch,
+    githubAccessToken: ghToken,
+    maxAttempts: 3,
+  });
+
+  if (!e2bVerification.ok) {
+    return {
+      ok: false,
+      status: 422,
+      verificationFailed: true,
+      error:
+        e2bVerification.error ||
+        "E2B Sandbox verification detected compiler errors. Push halted so AI can inspect and resolve.",
+      diagnostics: {
+        exitCode: e2bVerification.exitCode,
+        stderr: e2bVerification.stderr,
+        stdout: e2bVerification.stdout,
+        failedFiles: e2bVerification.failedFiles,
+        suggestedAction:
+          "Inspect the compiler diagnostics, update the affected files to resolve imports/syntax, test with verify_code_in_sandbox, and re-push.",
+      },
+    };
+  }
+
+  // Update fileChangesMap with any AI-repaired files from the self-healing loop
+  for (const verifiedFile of e2bVerification.verifiedFiles) {
+    fileChangesMap.set(verifiedFile.path, verifiedFile.content);
+  }
+
   const branchSuffix = Date.now().toString().slice(-5);
   const branchName = (opts.branchName || "")
     .trim()
@@ -609,9 +658,14 @@ export async function pushGitHubMigrationPr(
     }
 
     const defaultChangesList = committedFiles.map((f) => `- \`${f}\``).join("\n");
-    const bodyText =
+    const baseBodyText =
       opts.prBody?.trim() ||
       `## Graft Modernization Pull Request\n\n### Updated Files:\n${defaultChangesList}\n\n---\n*Created via Graft Modernization Engine.*`;
+
+    const verificationNote = e2bVerification.badge
+      ? `\n\n> 🛡️ **Verification**: ${e2bVerification.badge}`
+      : "";
+    const bodyText = `${baseBodyText}${verificationNote}`;
 
     const prRes = await fetch(`https://api.github.com/repos/${repo.fullName}/pulls`, {
       method: "POST",

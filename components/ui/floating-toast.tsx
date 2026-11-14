@@ -2,7 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, X } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  RefreshCw,
+  X,
+} from "lucide-react";
 
 export type FloatingToastType = "SUCCESS" | "ERROR" | "INFO";
 
@@ -23,7 +29,11 @@ interface FloatingToastProps {
 /**
  * Fixed bottom-right toast overlay that surfaces operation feedback without shifting layout flow.
  */
-export function FloatingToast({ toast, onDismiss, durationMs }: FloatingToastProps) {
+export function FloatingToast({
+  toast,
+  onDismiss,
+  durationMs,
+}: FloatingToastProps) {
   React.useEffect(() => {
     if (!toast) return;
     const timeout =

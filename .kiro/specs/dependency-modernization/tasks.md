@@ -80,3 +80,10 @@
   - [x] 15.3 Render an Obsidian/Crimson editorial badge when no usable remote image remains.
   - [x] 15.4 Add `ecoHintMap` and `newsAliases` for npm, PyPI, crates, Go, and ambiguous package names.
   - [x] 15.5 Keep the live pre-code vulnerability gate and explicit-only security/modernization PR boundaries in both AI streams.
+
+
+- [x] 16. Integrate live security auditing and autonomous GitHub webhook triggers.
+  - [x] 16.1 Integrate OSV.dev live CVE advisory auditing into Stage 1 `step-1-dependency-sentinel` and persist security counters and stage telemetry.
+  - [x] 16.2 Implement the background `/api/webhooks/github` handler with Next.js `after()`, HTTP 202 acknowledgment, HMAC validation, and user-owned vulnerability audit scheduling.
+  - [x] 16.3 Implement automated webhook registration through GitHub REST API on repository connect for push, Dependabot, and vulnerability-alert events.
+  - [x] 16.4 Route eligible webhook remediation through the E2B pre-push verifier and shared PR engine, while retaining explicit authorization as the required security hardening boundary.

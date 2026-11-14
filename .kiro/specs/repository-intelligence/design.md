@@ -272,7 +272,7 @@ The Prisma `User` model currently stores `bio` and JSON `settings` in addition t
 
 Repository intelligence now shares `repo-file-tools` with Agent Studio and Sidebar Archaeologist. The boundary resolves owned repositories, lists verified paths, searches real source lines and findings, reads GitHub files in bounded ranges/batches, and constructs grounded context from package.json, graph edges, findings, and retrieved files. AI-inspected file lists are normalized by `tab-streamer` and drive simultaneous graph halos and file-tree expansion/highlighting.
 
-The Sidebar Archaeologist receives ten shared codebase/security tools through `createSharedArchaeologyTools`; the guarded security-fix writer is confirmation-gated and must be withheld from Sidebar requests. Agent Studio composes the shared set with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.
+The Sidebar Archaeologist receives eleven shared codebase/security/sandbox tools through `createSharedArchaeologyTools`; the guarded security-fix writer and sandbox command input remain gated and must be withheld from Sidebar requests where appropriate. Agent Studio composes the shared set with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.
 
 ## Security Watch and Hydrated Dashboard Telemetry
 

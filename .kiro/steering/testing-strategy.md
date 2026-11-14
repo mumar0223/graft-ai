@@ -76,7 +76,7 @@ inclusion: always
 
 - Test both `/api/ai/stream` and `/api/ai/studio/stream` with `stopWhen: isStepCount(8)`, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
 - Test `repo-file-tools` chunking: 450-line preview threshold, 250-line large-file preview, 350-line range cap, 500-character line cap, 12-file batch cap, and ten-file grounded context cap.
-- Test the ten shared archaeology tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
+- Test the eleven shared archaeology/security/sandbox tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
 - Test `createTabStreamer`, inspected-file normalization, path matching, 60ms throttling, `.setFiles()`, `.fail()`, and error-status tab rendering.
 - Test grounded prompts reject invented files/symbols, use GFM tables, language-tagged code, quoted Mermaid labels, and raw provider errors remain sanitized.
 - Test Shiki lazy highlighting, 250-entry cache, language aliases, shared message actions, multi-file graph/tree highlighting, and explicit-only GitHub push behavior.
@@ -101,3 +101,14 @@ inclusion: always
 - Test `ecoHintMap` and `newsAliases` so npm, PyPI, crates, and Go queries cannot silently resolve an ambiguous package to the wrong ecosystem. Verify advisory cards and live news remain separately capped.
 - Test the AI pre-code vulnerability gate in both stream routes, live security summary injection, explicit confirmation before either GitHub write tool, and sanitized provider failures. Test Sidebar AI’s absolute input overlay for no canvas resize or layout shift.
 - Add a regression that detects newly introduced serif declarations in these surfaces and verifies all newly documented external URLs use `target="_blank" rel="noopener noreferrer"` where applicable.
+
+## E2B Pre-Push and Webhook Validation
+
+- Test `runIsolatedSandboxCheck` for Node, TypeScript/TSX, Python, Rust, and Go candidates, bounded commands, exit codes, stdout/stderr, malformed syntax, AST fallback, and immediate E2B teardown.
+- Test `verifyAndSelfHealWithE2B` with a first-attempt pass, one and two repair cycles, five-step repair limits, repaired-file replacement, structured `exitCode`/`stderr`/`failedFiles` diagnostics, max-attempt failure, timeout failure, and `finally` cleanup. Verify a failed gate produces no branch, commit, or PR request.
+- Test all push vectors through the verifier: Security Watch remediation, AI security-fix, Agent Studio modernization push, Inngest Stage 5, and webhook remediation. Verify repaired content is what reaches the shared GitHub engine.
+- Test path traversal, arbitrary command rejection, token-safe diagnostics, bounded clone/command execution, redacted errors, and the no-E2B AST fallback. Treat the fallback as syntax-only and do not count it as full typecheck/test verification.
+- Test Stage 3-to-Stage 4 repair continuity, ScanJob stage logs, FAILED status, diagnostic notification, and Stage 5 safety abort after three unsuccessful attempts.
+- Test repository-connect webhook registration, duplicate-hook avoidance, event subscriptions, timeout/error handling, authenticated user ownership, secret handling, constant-time HMAC verification, malformed signatures, and production behavior when the webhook secret is absent.
+- Test webhook `after()` behavior: HTTP 202 latency, push/Dependabot/vulnerability/ping dispatch, stale report recovery, user-scoped repository resolution, OSV audit execution, and explicit authorization before any automatic remediation PR.
+- Test that no `Sparkles` or magic-wand icon remains in navigation, telemetry, Agent Studio, or swarm hero surfaces, and that Bot/Workflow/Cpu/FolderGit2/Clock replacements preserve labels and routes.

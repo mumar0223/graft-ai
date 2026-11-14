@@ -238,4 +238,52 @@ Both AI stream routes inject `getPromptSecurityContextSnapshot()` and instruct t
 
 ## Sidebar AI Overlay Contract
 
-The Sidebar Archaeologist composer is positioned as an absolute `bottom-3 left-3 right-3 z-20` overlay over the map/file surface. The canvas and its local scrolling dimensions remain stable while the input is open or streaming. The Sidebar receives only the ten shared archaeology/security tools and never receives the nine Agent Studio-only tools or either GitHub write tool.
+The Sidebar Archaeologist composer is positioned as an absolute `bottom-3 left-3 right-3 z-20` overlay over the map/file surface. The canvas and its local scrolling dimensions remain stable while the input is open or streaming. The Sidebar receives only the eleven shared archaeology/security/sandbox tools and never receives the nine Agent Studio-only tools or either GitHub write tool.
+
+## Universal E2B Pre-Push Verifier
+
+`lib/sandbox/e2b-verifier.ts` provides two related boundaries. `runIsolatedSandboxCheck()` executes candidate files in an E2B micro-VM when configured and falls back to in-memory TypeScript AST diagnostics without E2B. `verifyAndSelfHealWithE2B()` keeps one VM for up to three attempts, detects the candidate ecosystem, runs a bounded syntax/compiler command, and asks Gemini for up to five repair steps between failed attempts. It returns verified or repaired files plus exit code, stderr, stdout, failed files, logs, attempts, and duration. The caller must refuse to create a branch or commit when `ok` is false.
+
+`pushGitHubMigrationPr()` invokes the verifier after building concrete file changes and before resolving the GitHub write target. Security Watch, AI security-fix, and Agent Studio paths therefore receive the same pre-push safety gate. Stage 4 invokes it directly and Stage 5 aborts when its result is not passed. The E2B object is killed in `finally` on every configured-E2B path. Candidate path traversal, arbitrary command execution, token-bearing clone URLs, full resource isolation, and complete diagnostic redaction remain hardening requirements; the AST fallback is syntax-only.
+
+## Stage 3/4/5 Safety Sequence
+
+```mermaid
+sequenceDiagram
+    participant Stage3 as AI Codemod Synthesizer
+    participant Gate as verifyAndSelfHealWithE2B
+    participant Stage4 as Isolated Sandbox Verification
+    participant Stage5 as Autonomous PR Generation
+    participant GitHub
+    participant Notify as User Notification
+
+    Stage3->>Gate: Submit candidate patch/files
+    Gate->>Stage4: Run ecosystem check in one bounded VM
+    alt Check passes
+        Gate-->>Stage4: Verified files and exitCode 0
+        Stage4-->>Stage5: passed=true
+        Stage5->>GitHub: Create branch/commit/PR
+    else Check fails
+        Gate->>Gate: Up to 5 Gemini repair steps, then retry
+        alt Retry passes
+            Gate-->>Stage4: Repaired verified files
+            Stage4-->>Stage5: passed=true
+            Stage5->>GitHub: Create authorized PR
+        else Three attempts fail
+            Gate-->>Stage4: stderr, failedFiles, exitCode
+            Stage4-->>Stage5: passed=false
+            Stage5-->>Notify: Mark ScanJob FAILED and persist redacted diagnostics
+            Stage5-xGitHub: Abort PR dispatch
+        end
+    end
+```
+
+## Webhook Registration and Background Security Audit
+
+`POST /api/repositories` creates the user-owned repository and invokes `autoRegisterRepositoryWebhook()` with the server-side OAuth token. The registrar lists existing hooks to avoid duplicate URLs and creates the Graft endpoint with push, Dependabot, and repository vulnerability alert events. `/api/webhooks/github` validates the signature, recognizes supported event types, marks the report RUNNING, and schedules OSV/registry auditing through `after()` before returning HTTP 202. Eligible remediation candidates enter the shared E2B and PR boundaries.
+
+Webhook registration must be idempotent and timeout-bounded. The event route must resolve the repository through the authenticated GitHub identity rather than a global full-name lookup, fail closed when a required production secret is absent, redact provider diagnostics, and require an explicit user or repository policy before automatic remediation PR creation. These are security hardening constraints around the current integration.
+
+## Developer-Native Visual Language
+
+The operations cockpit removes generic Sparkles iconography. Agent Studio uses Bot, autonomous modernization and swarm surfaces use Workflow, Migration Studio uses Cpu, Codebase Map uses FolderGit2, and Nightly Automations uses Clock. These changes are presentation-only and preserve navigation and authorization behavior.

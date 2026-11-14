@@ -11,6 +11,7 @@ import {
   analyzeRepositorySecuritySnapshot,
   applySecurityFixesWithPreCheck,
 } from "@/lib/security/vulnerability-advisor";
+import { runIsolatedSandboxCheck } from "@/lib/sandbox/e2b-verifier";
 import {
   buildSubAgentGroundedContext,
   fetchRealRepoFilesBatch,
@@ -894,7 +895,12 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
               alreadyFixed: Boolean(result.alreadyFixed),
               existingPrUrl: result.existingPrUrl,
               reconnectRequired: result.reconnectRequired,
+              verificationFailed: Boolean(result.verificationFailed),
+              diagnostics: result.diagnostics,
               message: result.error,
+              instruction: result.verificationFailed
+                ? "E2B Sandbox verification detected compiler/syntax errors. Inspect the compiler diagnostics, update the affected files using your code tools, test with verify_code_in_sandbox, and re-push the verified fix."
+                : undefined,
             };
           }
 
@@ -930,6 +936,80 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           return {
             status: "error",
             message: "Unable to push security remediation Pull Request right now.",
+          };
+        }
+      },
+    }),
+
+    verify_code_in_sandbox: tool({
+      description:
+        "Executes candidate files or patches in an isolated E2B cloud micro-VM to check for syntax errors, compile errors, or broken imports before proposing diffs or opening a PR. The micro-VM is immediately destroyed upon execution to save cloud costs.",
+      inputSchema: z.object({
+        files: z
+          .array(
+            z.object({
+              path: z.string().describe("Target file path in repository (e.g. 'lib/auth.ts')"),
+              content: z.string().describe("Complete candidate file content to test"),
+            })
+          )
+          .min(1)
+          .describe("Array of candidate files to write and verify in the sandbox"),
+        command: z
+          .string()
+          .optional()
+          .describe(
+            "Optional verification command to execute (e.g. 'node --check lib/auth.ts', 'python3 -m py_compile app.py'). Defaults to ecosystem syntax check."
+          ),
+      }),
+      execute: async ({ files, command }) => {
+        const toolId = `tool-e2b-${Date.now()}`;
+        ctx.onToolDelta?.({
+          toolCall: {
+            id: toolId,
+            toolName: "E2B Sandbox Verification",
+            status: "calling",
+            icon: "terminal",
+            summary: `Testing ${files.length} candidate file(s) in isolated cloud micro-VM...`,
+          },
+        });
+
+        try {
+          const res = await runIsolatedSandboxCheck({ files, command });
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "E2B Sandbox Verification",
+              status: res.passed ? "completed" : "error",
+              icon: "terminal",
+              summary: res.passed
+                ? `Sandbox verified: 0 syntax or compile errors (${files.length} file(s)).`
+                : `Sandbox check returned exit code ${res.exitCode}. Errors detected.`,
+            },
+          });
+
+          return {
+            status: res.passed ? "success" : "failed",
+            passed: res.passed,
+            exitCode: res.exitCode,
+            stdout: res.stdout,
+            stderr: res.stderr,
+            logs: res.logs,
+          };
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          ctx.onToolDelta?.({
+            toolCall: {
+              id: toolId,
+              toolName: "E2B Sandbox Verification",
+              status: "error",
+              icon: "terminal",
+              summary: "E2B Sandbox verification encountered an error.",
+            },
+          });
+          return {
+            status: "error",
+            passed: false,
+            message: msg,
           };
         }
       },

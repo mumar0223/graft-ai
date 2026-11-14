@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { autoRegisterRepositoryWebhook, AutoRegisterWebhookResult } from "@/lib/github/webhook-registrar";
 
 export async function GET() {
   const session = await getVerifiedSession();
@@ -67,11 +68,34 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({ repository: repo, success: true }, { status: 201 });
-  } catch (err: any) {
+    // Autonomously register GitHub webhook using the connected user's access token
+    let webhookRegistration: AutoRegisterWebhookResult | null = null;
+    try {
+      const userRecord = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { githubAccessToken: true },
+      });
+
+      if (userRecord?.githubAccessToken) {
+        webhookRegistration = await autoRegisterRepositoryWebhook({
+          repoFullName: repo.fullName,
+          githubAccessToken: userRecord.githubAccessToken,
+        });
+      }
+    } catch (whErr) {
+      console.warn("[Repositories] Non-fatal webhook auto-registration notice:", whErr);
+    }
+
+    return NextResponse.json({
+      repository: repo,
+      success: true,
+      webhook: webhookRegistration,
+    }, { status: 201 });
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : "Failed to import repository.";
     console.error("Error creating repository:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to import repository." },
+      { error: errorMsg },
       { status: 500 }
     );
   }

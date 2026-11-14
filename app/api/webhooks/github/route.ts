@@ -1,7 +1,10 @@
 import crypto from "crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { executeAndPersistSecurityAudit } from "@/lib/security/vulnerability-advisor";
+import {
+  applySecurityFixesWithPreCheck,
+  executeAndPersistSecurityAudit,
+} from "@/lib/security/vulnerability-advisor";
 
 function verifyGitHubSignature(payload: string, signatureHeader: string | null, secret: string): boolean {
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
@@ -66,10 +69,28 @@ export async function POST(req: NextRequest) {
     });
 
     after(async () => {
-      await executeAndPersistSecurityAudit({
+      const audit = await executeAndPersistSecurityAudit({
         userId: repo.userId,
         repositoryId: repo.id,
       });
+
+      // Autonomous auto-remediation PR upon webhook trigger:
+      // If unpatched critical/high CVEs are detected and safe fixes are available, open remediation PR
+      if (
+        audit &&
+        audit.vulnerableCount > 0 &&
+        (audit.criticalCount > 0 || audit.highCount > 0) &&
+        (audit.upgradeCount > 0 || audit.downgradeCount > 0)
+      ) {
+        try {
+          await applySecurityFixesWithPreCheck({
+            userId: repo.userId,
+            repositoryId: repo.id,
+          });
+        } catch (autoRemediateErr) {
+          console.warn("[Webhook] Autonomous security fix PR skipped/errored:", autoRemediateErr);
+        }
+      }
     });
 
     return NextResponse.json({ accepted: true, eventType, fullName }, { status: 202 });

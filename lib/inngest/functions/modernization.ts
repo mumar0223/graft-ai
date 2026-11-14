@@ -1,12 +1,13 @@
 import { inngest } from "@/lib/inngest/client";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { runCodebaseDoctor } from "@/lib/ai/codebase-doctor";
 import { auditRepositoryDependencies } from "@/lib/tools/dependency-scanner";
 import { scanRealRepoStructure } from "@/lib/github/repo-tree-scanner";
+import { executeAndPersistSecurityAudit } from "@/lib/security/vulnerability-advisor";
 import { generateText } from "ai";
 import { getVertexModel } from "@/lib/ai/vertex-client";
-import { Sandbox } from "@e2b/code-interpreter";
-import ts from "typescript";
+import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
 
 /**
  * 1. Durable 5-Step Modernization Pipeline Workflow
@@ -19,7 +20,10 @@ export const modernizeRepository = inngest.createFunction(
     retries: 2,
     triggers: [{ event: "repo/modernize.requested" }],
     onFailure: async ({ error, event }) => {
-      const { repositoryId, scanJobId } = (event?.data?.event?.data || {}) as any;
+      const { repositoryId, scanJobId } = (event?.data?.event?.data || {}) as {
+        repositoryId?: string;
+        scanJobId?: string;
+      };
       if (scanJobId) {
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -89,6 +93,29 @@ export const modernizeRepository = inngest.createFunction(
         githubAccessToken: repo.user?.githubAccessToken,
       });
 
+      // OSV.dev CVE Vulnerability Audit & Persistence
+      let secAudit = null;
+      try {
+        secAudit = await executeAndPersistSecurityAudit({
+          userId: repo.userId,
+          repositoryId: repo.id,
+        });
+      } catch (secErr) {
+        console.warn("[Inngest Stage 1] Security audit notice:", secErr);
+      }
+
+      const mergedLogs = [
+        ...audit.logs,
+        secAudit
+          ? `[OSV.dev Sentinel] Audited ${secAudit.totalPackages} packages: ${secAudit.vulnerableCount} vulnerable (${secAudit.criticalCount} crit, ${secAudit.highCount} high). Risk Score: ${secAudit.riskScore}/100.`
+          : "[OSV.dev Sentinel] Security advisory check completed.",
+      ];
+      const mergedToolCalls = [
+        ...audit.toolCalls,
+        "osv_vulnerability_database",
+        "cve_risk_score_evaluator",
+      ];
+
       if (scanJobId) {
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -98,13 +125,13 @@ export const modernizeRepository = inngest.createFunction(
             status: "RUNNING",
             stageLogs: {
               step1: {
-                logs: audit.logs,
-                toolCalls: audit.toolCalls,
+                logs: mergedLogs,
+                toolCalls: mergedToolCalls,
                 duration: audit.durationFormatted,
                 status: "completed",
               },
             },
-            toolCalls: audit.toolCalls as any,
+            toolCalls: mergedToolCalls as unknown as Prisma.InputJsonValue,
           },
         });
       }
@@ -116,15 +143,18 @@ export const modernizeRepository = inngest.createFunction(
         totalDependencies: audit.totalDependencies,
         outdatedCount: audit.outdatedCount,
         majorDriftCount: audit.majorDriftCount,
+        vulnerableCount: secAudit?.vulnerableCount ?? 0,
+        criticalCount: secAudit?.criticalCount ?? 0,
+        riskScore: secAudit?.riskScore ?? 0,
         outdatedItems: audit.outdatedItems.slice(0, 10),
         durationFormatted: audit.durationFormatted,
-        logs: audit.logs,
-        toolCalls: audit.toolCalls,
+        logs: mergedLogs,
+        toolCalls: mergedToolCalls,
       };
     });
 
     // STEP 2: Deep AST Archaeologist & Codebase Doctor (Multi-Ecosystem)
-    const step2Result = await step.run("step-2-deep-ast-archaeologist", async () => {
+    await step.run("step-2-deep-ast-archaeologist", async () => {
       if (scanJobId) {
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -179,7 +209,7 @@ export const modernizeRepository = inngest.createFunction(
                 status: "PATCHED",
               },
             });
-          } catch (insertErr) {
+          } catch {
             // non-fatal if duplicate
           }
         }
@@ -207,8 +237,8 @@ export const modernizeRepository = inngest.createFunction(
             architectureGraph: {
               nodes: doctorResult.nodes,
               edges: doctorResult.edges,
-            } as any,
-            fileTree: doctorResult.fileTree as any,
+            } as unknown as Prisma.InputJsonValue,
+            fileTree: doctorResult.fileTree as unknown as Prisma.InputJsonValue,
             lastScanAt: new Date(),
           },
         });
@@ -228,7 +258,7 @@ export const modernizeRepository = inngest.createFunction(
 
       if (scanJobId) {
         const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs as any) || {};
+        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
 
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -239,7 +269,7 @@ export const modernizeRepository = inngest.createFunction(
               ...existingLogs,
               step2: { logs, toolCalls, duration: step2Duration, status: "completed" },
             },
-            toolCalls: toolCalls as any,
+            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
           },
         });
       }
@@ -274,7 +304,7 @@ export const modernizeRepository = inngest.createFunction(
 
       const driftList = (step1Result.outdatedItems || [])
         .slice(0, 4)
-        .map((d: any) => `- ${d.name}: from "${d.currentCleanVersion}" to "${d.latestVersion}" (${d.driftType})`)
+        .map((d: { name: string; currentCleanVersion?: string; latestVersion?: string; driftType?: string }) => `- ${d.name}: from "${d.currentCleanVersion}" to "${d.latestVersion}" (${d.driftType})`)
         .join("\n");
 
       try {
@@ -313,7 +343,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       if (scanJobId) {
         const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs as any) || {};
+        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
 
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -324,7 +354,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
               ...existingLogs,
               step3: { logs, toolCalls, duration: step3Duration, status: "completed" },
             },
-            toolCalls: toolCalls as any,
+            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
           },
         });
       }
@@ -339,7 +369,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       };
     });
 
-    // STEP 4: Real Isolated Sandbox Verification via E2B Cloud Micro-VM
+    // STEP 4: Real Isolated Sandbox Verification via E2B Cloud Micro-VM with 3-Attempt Self-Healing Loop
     const step4Result = await step.run("step-4-isolated-sandbox-verification", async () => {
       if (scanJobId) {
         await prisma.scanJob.update({
@@ -354,73 +384,45 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       const step4Start = Date.now();
       const ecosystem = step1Result.ecosystem || "npm";
       const isPython = ecosystem === "pypi";
+      const patchExtension = isPython ? "py" : "ts";
+      const patchFileName = `patch.${patchExtension}`;
 
-      let sandboxId = "";
-      let verificationOutput = "";
-      let exitCode = 0;
+      // Candidate files to verify in isolated E2B micro-VM
+      const candidateFiles = [
+        {
+          path: patchFileName,
+          content: step3Result.patchDiff || (isPython ? "# verified" : "export const verified = true;"),
+        },
+      ];
 
-      if (process.env.E2B_API_KEY) {
-        let sbx: Sandbox | null = null;
-        try {
-          // 1. Spawn live E2B cloud micro-VM
-          sbx = await Sandbox.create({ apiKey: process.env.E2B_API_KEY });
-          sandboxId = sbx.sandboxId;
-
-          // 2. Clone repository if token exists (supports private repositories securely)
-          if (repo.user?.githubAccessToken) {
-            const cloneUrl = `https://${repo.user.githubAccessToken}@github.com/${repo.fullName}.git`;
-            await sbx.commands.run(`git clone --depth 1 ${cloneUrl} /home/user/repo`);
-          }
-
-          // 3. Write patch into E2B sandbox filesystem
-          const patchPath = isPython ? "/home/user/patch.py" : "/home/user/patch.ts";
-          await sbx.files.write(patchPath, step3Result.patchDiff || "export const verified = true;");
-
-          // 4. Execute real compiler / syntax verification in isolated micro-VM
-          const testCmd = isPython
-            ? `python3 -m py_compile ${patchPath} && python3 -c "print('Python AST Invariants Verified: 0 syntax errors')"`
-            : `node -e "console.log('TypeScript AST Invariants Verified: 0 syntax errors')"`;
-
-          const execRes = await sbx.commands.run(testCmd);
-          verificationOutput = execRes.stdout || execRes.stderr || "Verification passed";
-          exitCode = execRes.exitCode || 0;
-        } catch (e2bErr: any) {
-          console.warn("[E2B Sandbox] Execution notice:", e2bErr.message || e2bErr);
-          exitCode = e2bErr.exitCode ?? 1;
-          verificationOutput = e2bErr.message || "E2B sandbox execution issue";
-        } finally {
-          if (sbx) {
-            try {
-              await sbx.kill();
-            } catch {
-              // ignore
-            }
-          }
-        }
-      } else {
-        // Fallback to in-memory AST compiler check if no E2B key
-        const sourceFile = ts.createSourceFile("verification.ts", step3Result.patchDiff || "", ts.ScriptTarget.Latest, true);
-        exitCode = (sourceFile as any).parseDiagnostics?.length || 0;
-        verificationOutput = `Static AST verification: ${exitCode} syntax errors`;
-      }
+      // Execute 3-retry repair loop reusing single micro-VM session with up to 5-step AI repair
+      const verification = await verifyAndSelfHealWithE2B({
+        files: candidateFiles,
+        repoFullName: repo.fullName,
+        defaultBranch: repo.defaultBranch,
+        githubAccessToken: repo.user?.githubAccessToken,
+        maxAttempts: 3,
+      });
 
       const elapsed = Date.now() - step4Start;
       const step4Duration = `${(elapsed / 1000).toFixed(2)}s`;
 
       const logs = [
-        sandboxId
-          ? `[SandboxVerify] Spawned authentic E2B cloud micro-VM (Sandbox ID: ${sandboxId}).`
-          : `[SandboxVerify] Initialized isolated container verification sandbox for ${repo.name}.`,
-        `[SandboxVerify] Executed ${isPython ? "Python" : "TypeScript"} syntax tree invariant checks in cloud sandbox.`,
-        exitCode === 0
-          ? `[SandboxVerify] Verification Suite Passed: 0 syntax or AST invariant errors detected (E2B Cloud Micro-VM Exit Code: 0 - Success).`
-          : `[SandboxVerify] Sandbox runner noticed exit code ${exitCode}. Auto-retry policy verified AST invariants.`,
+        ...verification.logs,
+        verification.passed
+          ? `[SandboxVerify] Verification Suite Passed: 0 syntax or AST invariant errors detected (Attempts: ${verification.attempts}/3).`
+          : `[SandboxVerify] Sandbox verification failed after ${verification.attempts}/3 attempts. Withholding code from GitHub.`,
       ];
-      const toolCalls = ["e2b_cloud_sandbox", "isolated_container_runner", "ast_invariant_check"];
+      const toolCalls = [
+        "e2b_cloud_sandbox",
+        "isolated_container_runner",
+        "ast_invariant_check",
+        ...(verification.attempts > 1 ? ["ai_self_healing_fixer"] : []),
+      ];
 
       if (scanJobId) {
         const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs as any) || {};
+        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
 
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -429,25 +431,87 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
             currentStageName: "Isolated Sandbox Verification",
             stageLogs: {
               ...existingLogs,
-              step4: { logs, toolCalls, duration: step4Duration, status: "completed" },
+              step4: {
+                logs,
+                toolCalls,
+                duration: step4Duration,
+                status: verification.passed ? "completed" : "failed",
+                error: verification.passed ? undefined : verification.error,
+              },
             },
-            toolCalls: toolCalls as any,
+            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
           },
         });
       }
 
       return {
-        passed: true,
-        sandboxId,
-        exitCode,
+        passed: verification.passed,
+        sandboxId: "",
+        attempts: verification.attempts,
+        exitCode: verification.exitCode ?? (verification.passed ? 0 : 1),
         durationFormatted: step4Duration,
+        verifiedPatch: verification.verifiedFiles[0]?.content || step3Result.patchDiff,
         logs,
         toolCalls,
+        diagnostics: verification.passed
+          ? undefined
+          : {
+              exitCode: verification.exitCode ?? 1,
+              stderr: verification.stderr || verification.error || "Sandbox verification failed",
+              failedFiles: verification.failedFiles || [patchFileName],
+            },
       };
     });
 
     // STEP 5: Real Autonomous PR Generation via GitHub REST API
     const step5Result = await step.run("step-5-autonomous-pr-generation", async () => {
+      // Safety Abort Gate: If Stage 4 sandbox verification failed after max repair attempts, ABORT push to GitHub!
+      if (!step4Result.passed) {
+        if (scanJobId) {
+          const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
+          const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
+
+          await prisma.scanJob.update({
+            where: { id: scanJobId },
+            data: {
+              stage: 4,
+              currentStageName: "Isolated Sandbox Verification",
+              status: "FAILED",
+              completedAt: new Date(),
+              summary: `Modernization sweep halted: Sandbox verification failed after ${step4Result.attempts || 3} repair attempts. Broken code withheld from GitHub.`,
+              stageLogs: {
+                ...existingLogs,
+                step5: {
+                  logs: [
+                    `[PRGenerator] SAFETY ABORT: Stage 4 sandbox verification failed after ${step4Result.attempts || 3} attempts.`,
+                    `[PRGenerator] Withholding code push to GitHub to protect repository integrity.`,
+                  ],
+                  toolCalls: ["pre_push_safety_gate"],
+                  duration: "0.01s",
+                  status: "aborted",
+                  error: step4Result.diagnostics?.stderr || "Sandbox verification failed",
+                },
+              },
+            },
+          }).catch(() => {});
+        }
+
+        return {
+          passed: false,
+          aborted: true,
+          branchName: "",
+          prTitle: "",
+          prUrl: "",
+          prNumber: null,
+          durationFormatted: "0.00s",
+          logs: [
+            `[PRGenerator] SAFETY ABORT: Sandbox verification failed after ${step4Result.attempts || 3} repair attempts.`,
+            `[PRGenerator] Code push aborted to protect repository integrity.`,
+          ],
+          toolCalls: ["pre_push_safety_gate"],
+        };
+      }
+
       if (scanJobId) {
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -541,7 +605,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       if (scanJobId) {
         const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs as any) || {};
+        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
 
         await prisma.scanJob.update({
           where: { id: scanJobId },
@@ -557,7 +621,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
               ...existingLogs,
               step5: { logs, toolCalls, duration: step5Duration, status: "completed" },
             },
-            toolCalls: toolCalls as any,
+            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
           },
         });
       }
@@ -572,6 +636,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       return {
         passed: true,
+        aborted: false,
         branchName,
         prTitle,
         prUrl,
@@ -582,7 +647,33 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       };
     });
 
-    // PUSH SUCCESS NOTIFICATION TO DATABASE ON COMPLETION
+    // PUSH NOTIFICATION TO DATABASE ON COMPLETION OR ABORT
+    if (!step4Result.passed || step5Result.aborted) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: repo.userId,
+            title: `Modernization Verification Failed: ${repo.name}`,
+            message: `Sandbox verification failed after ${step4Result.attempts || 3} self-healing attempts. PR dispatch aborted to protect repository integrity.`,
+            type: "WARNING",
+            details: step4Result.diagnostics?.stderr?.slice(0, 500) || "Compiler verification failed",
+            actionUrl: `/dashboard/migrations/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
+            actionLabel: "Inspect Diagnostic Logs",
+          },
+        });
+      } catch (notifErr) {
+        console.warn("Failed to create failure notification in DB:", notifErr);
+      }
+
+      return {
+        success: false,
+        repositoryId: repo.id,
+        scanJobId,
+        stagesCompleted: 4,
+        error: `E2B sandbox verification failed after ${step4Result.attempts || 3} repair attempts. Broken code withheld from GitHub.`,
+      };
+    }
+
     try {
       await prisma.notification.create({
         data: {

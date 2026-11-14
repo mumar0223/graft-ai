@@ -167,3 +167,8 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 
 - The Sidebar Archaeologist input is an absolute overlay at `bottom-3 left-3 right-3 z-20`. It remains visually attached to the sidebar edge while graph/file content keeps its original dimensions. Use a local scroll viewport and preserve the crimson focus treatment; do not insert the composer into normal canvas flow.
 - The overlay is distinct from dashboard operations views. Dashboard home, connect, import, automation, migration, and Security Watch surfaces must not gain chat inputs or assistant controls.
+
+## Developer-Native Iconography
+
+- Remove generic consumer-AI `Sparkles` and magic-wand imagery from the operations cockpit. Use `Bot` for Agent Studio and chat sessions, `Workflow` for autonomous modernization and swarm badges, `Cpu` for Migration Studio, `FolderGit2` for Codebase Map, and `Clock` for Nightly Automations.
+- Icon swaps must preserve the existing label, route, active state, hover treatment, accessibility label, and dark/crimson visual system. Do not use iconography to imply an operation that the underlying route does not perform.

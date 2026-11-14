@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUp, Loader2, Sparkles, FileCode, Network, GitPullRequest, Clock } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowUp, Loader2, Workflow, FileCode, Network, GitPullRequest, Clock } from "lucide-react";
 
 interface StudioInputProps {
   onSend: (message: string) => void;
@@ -82,7 +81,7 @@ export function StudioInput({
         {/* Hero Title & Subtitle */}
         <div className="text-center mb-8 max-w-2xl px-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF2A5F]/10 border border-[#FF2A5F]/25 text-[#FF2A5F] text-xs font-mono mb-4 shadow-[0_0_15px_rgba(255,42,95,0.15)]">
-            <Sparkles className="h-3 w-3" />
+            <Workflow className="h-3 w-3" />
             <span>Autonomous Modernization Swarm</span>
           </div>
 

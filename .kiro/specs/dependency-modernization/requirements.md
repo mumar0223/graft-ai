@@ -123,3 +123,32 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 3. WHEN only a provider thumbnail exists THE SYSTEM SHALL preserve it, upgrade supported Google CDN URLs to `=s600`, and render it with ambient framing rather than stretching it.
 4. WHEN neither cover nor thumbnail is usable THE SYSTEM SHALL render a local editorial badge and SHALL NOT request an unbounded image source.
 5. WHEN the AI agent audits or edits repository code THE SYSTEM SHALL run the live vulnerability check first and SHALL require explicit confirmation before `apply_security_fix_pr` or `push_to_github_pr`.
+
+### Requirement 16
+**User Story:** As a maintainer, I want every generated code change verified before it reaches GitHub, so that compiler failures cannot become pull requests.
+
+#### Acceptance Criteria
+1. WHEN any Security Watch, AI, Inngest, or webhook path prepares files for a GitHub branch or commit THE SYSTEM SHALL call `verifyAndSelfHealWithE2B` before the write.
+2. WHEN the first ecosystem verification fails THE SYSTEM SHALL reuse the same bounded sandbox session for at most two additional attempts and allow no more than five Gemini repair steps per retry.
+3. WHEN verification still fails THE SYSTEM SHALL abort GitHub writes, mark the modernization job FAILED where applicable, and return `exitCode`, `stderr`, `stdout`, and `failedFiles` diagnostics.
+4. WHEN verification succeeds THE SYSTEM SHALL destroy the E2B session immediately and pass only the verified or repaired candidate files to the write engine.
+5. WHEN E2B is unavailable THE SYSTEM SHALL run and label the in-memory TypeScript AST fallback without representing it as a full compiler, test, or runtime verification.
+
+### Requirement 17
+**User Story:** As a repository owner, I want GitHub security webhooks connected automatically, so that vulnerability changes trigger timely audits without manual repository configuration.
+
+#### Acceptance Criteria
+1. WHEN an authenticated repository is connected THE SYSTEM SHALL register or reuse a webhook for `push`, `dependabot_alert`, and `repository_vulnerability_alert` through the GitHub REST API.
+2. WHEN GitHub sends a webhook THE SYSTEM SHALL verify the configured HMAC SHA-256 signature in constant time and return HTTP 202 before running the background audit.
+3. WHEN a background audit finds actionable high or critical vulnerabilities THE SYSTEM SHALL route any remediation candidate through the same E2B verification and shared PR engine.
+4. WHEN webhook registration, authentication, ownership, or remediation fails THE SYSTEM SHALL stop safely and return or persist redacted diagnostics.
+5. WHEN production requires a webhook secret but it is absent THE SYSTEM SHALL fail closed rather than accept unsigned webhook requests.
+
+### Requirement 18
+**User Story:** As a developer using the operations cockpit, I want iconography that communicates engineering workflows, so that the interface does not look like a generic consumer-AI product.
+
+#### Acceptance Criteria
+1. WHEN Agent Studio or chat sessions are shown THE SYSTEM SHALL use the developer-native `Bot` icon rather than `Sparkles`.
+2. WHEN autonomous modernization or swarm execution is shown THE SYSTEM SHALL use `Workflow`.
+3. WHEN Migration Studio, Codebase Map, or Nightly Automations are shown THE SYSTEM SHALL use `Cpu`, `FolderGit2`, and `Clock` respectively.
+4. WHEN these icons are replaced THE SYSTEM SHALL preserve routes, labels, accessibility, active states, and existing Hyper Crimson styling.
