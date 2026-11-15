@@ -151,3 +151,14 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 3. WHEN an Agent Studio request runs THE SYSTEM SHALL expose the eleven shared tools plus nine Studio-only tools, for 20 total operational tools.
 4. WHEN a GitHub PR push is requested THE SYSTEM SHALL require an explicit user instruction and route the write through the shared push engine.
 5. WHEN Inngest dispatch, GitHub, Exa, SerpApi, or AI providers fail THE SYSTEM SHALL clean up orphaned jobs where applicable and return sanitized retry-safe errors.
+
+### Requirement 16
+**User Story:** As a modernization operator, I want direct handoffs from repository intelligence and notifications to the current Migration Studio, so that review context opens without legacy route fallbacks.
+
+#### Acceptance Criteria
+
+1. WHEN a user selects `Send to Migration` from a Codebase Map node THE SYSTEM SHALL navigate directly to `/dashboard/migration-studio/review?repo=<repoId>&file=<encodedFilePath>`.
+2. WHEN a user selects a deprecation finding in Command Search THE SYSTEM SHALL navigate directly to `/dashboard/migration-studio/review?repo=<repoId>&file=<encodedFilePath>`.
+3. WHEN the review route receives a missing or unauthorized repository THE SYSTEM SHALL redirect directly to `/dashboard/migration-studio`.
+4. WHEN a sweep completes or an Inngest notification is persisted THE SYSTEM SHALL use `/dashboard/migration-studio/review?repo=<id>&job=<id>` for the review action URL.
+5. WHEN any current product surface emits a migration handoff THE SYSTEM SHALL not use `/dashboard/map`, `/dashboard/migrations`, or `/dashboard/migrations/review` and SHALL not add a fallback shim.

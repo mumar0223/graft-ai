@@ -172,3 +172,15 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 
 - Remove generic consumer-AI `Sparkles` and magic-wand imagery from the operations cockpit. Use `Bot` for Agent Studio and chat sessions, `Workflow` for autonomous modernization and swarm badges, `Cpu` for Migration Studio, `FolderGit2` for Codebase Map, and `Clock` for Nightly Automations.
 - Icon swaps must preserve the existing label, route, active state, hover treatment, accessibility label, and dark/crimson visual system. Do not use iconography to imply an operation that the underlying route does not perform.
+
+## Session History Sidebar Background Activity Indicator
+
+- `components/agent-studio/studio-history-sidebar.tsx` shows real-time execution state for every background chat.
+- An active background session displays a rotating crimson loader on the right side of its row using `w-3.5 h-3.5`, a two-pixel crimson border, a transparent top border, rounded geometry, and `animate-spin`.
+- Hovering an active row swaps the loader for Pin, Rename, and Delete controls without interrupting its stream.
+
+## App-Wide Crimson Scrollbar Tokens
+
+- Horizontal and vertical scroll containers in `SwarmTabs` and `ThinkingAccordion` use the Graft Crimson thumb `#FF2A5F`.
+- The thumb uses `[&::-webkit-scrollbar-thumb]:bg-crimson/50` with a hover state of `hover:[&::-webkit-scrollbar-thumb]:bg-crimson`.
+- The track remains transparent through `[&::-webkit-scrollbar-track]:bg-transparent`. Zinc, gray, and default browser scrollbar colors are not used on dark chat surfaces.

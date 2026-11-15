@@ -238,3 +238,36 @@ inclusion: always
 
 - Do not use generic consumer-AI `Sparkles` or magic-wand icons in navigation, buttons, telemetry, or hero badges.
 - Use `Bot` for Agent Studio and chat-session actions, `Workflow` for autonomous modernization and swarm badges, `Cpu` for Migration Studio, `FolderGit2` for Codebase Map, and `Clock` for Nightly Automations. Keep icon changes semantic and do not alter route, state, or authorization behavior.
+
+## Agent Studio Parallel Multi-Chat Background Streaming
+
+- `components/agent-studio/agent-studio-view.tsx` maintains a multi-stream session registry with `activeStreamsRef: Map<string, StreamingSessionData>` and `activeStreamMap: Record<string, StreamingSessionData>`, keyed by durable `conversationId` or a provisional client session ID.
+- Streaming runs in the background independently of the active viewport. Switching sessions or selecting `+ New Chat` leaves the existing SSE consumer running, updates that session's state closure, and persists the completed result without blocking the client.
+- The composer and Enter handler use per-chat readiness through `isCurrentChatStreaming = Boolean(activeChatId && activeStreamMap[activeChatId]?.isStreaming)`. Unoccupied chats and `+ New Chat` remain interactive so multiple sessions can run concurrently in one browser tab without reloads.
+- Returning to an active background chat reattaches to its live thinking, tool-call, and Swarm Tabs state. Returning to a completed chat hydrates its saved PostgreSQL conversation records.
+- Stream aborts and tab unmounts cancel only the associated client reader and must not contaminate other background sessions.
+
+## Swarm Tabs Arrival-Order Stability and Viewport Anchor
+
+- `components/ai/swarm-tabs.tsx` preserves first-come, first-appended tab order through `arrivalOrderRef`. A tab is appended when its sub-agent emits its first non-empty Markdown, and existing positions never shift or re-index.
+- `initialActiveTabId` anchors the viewport to the first tab that begins streaming. Secondary and tertiary tabs append silently without stealing the active reading viewport.
+- A hookless outer wrapper mounts `SwarmTabsInner` so conditional streaming mounts remain compliant with React's Rules of Hooks.
+
+## Mermaid Diagram and Dependency Blast Radius Invariants
+
+- Mermaid fenced blocks render inside a responsive SVG container with explicit height constraints and centered flex alignment.
+- Global styles must not apply blanket SVG size-collapsing selectors such as `[id^="dm_"]`. Mermaid instances use the isolated `graft_diag_<uuid>` render-ID namespace to avoid collisions with third-party extensions.
+- Parse and render failures retain a fixed-height viewport and show formatted raw diagram source with a Copy action instead of collapsing to an empty `0px` container.
+
+## SSE Stream Controller and Abort Protocol
+
+- `/api/ai/studio/stream` and `/api/ai/stream` guard controller closure with an `isClosed` flag and `safeClose()` helper, preventing `ERR_INVALID_STATE: Controller is already closed` failures.
+- Route handlers attach `req.signal` abort listeners that stop background LLM iteration, close active transformers, and release stream resources when the client disconnects or navigates away.
+
+## Pure Direct Routing and Notification Action Contract
+
+- Retired `/dashboard/map`, `/dashboard/migrations`, and `/dashboard/migrations/review` paths have no fallback shims, redirect middle layers, or compatibility aliases.
+- Canonical handoffs are `/dashboard/codebase-map` and `/dashboard/codebase-map?repo=<id>`, `/dashboard/migration-studio`, and `/dashboard/migration-studio/review?repo=<id>&file=<path>&job=<id>`.
+- Inngest modernization notifications use direct review action URLs: `/dashboard/migration-studio/review?repo=${repo.id}&job=${scanJobId}`. Dashboard pipeline and automations completion toasts use `/dashboard/migration-studio/review`.
+- The Codebase Map node inspector sends files directly to `/dashboard/migration-studio/review?repo=${activeRepoId}&file=${encodeURIComponent(node.path)}`.
+- Command-search deprecation findings navigate directly to `/dashboard/migration-studio/review?repo=${f.repositoryId}&file=${encodeURIComponent(f.filePath)}`.

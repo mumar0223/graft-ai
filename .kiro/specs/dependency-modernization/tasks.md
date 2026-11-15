@@ -87,3 +87,13 @@
   - [x] 16.2 Implement the background `/api/webhooks/github` handler with Next.js `after()`, HTTP 202 acknowledgment, HMAC validation, and user-owned vulnerability audit scheduling.
   - [x] 16.3 Implement automated webhook registration through GitHub REST API on repository connect for push, Dependabot, and vulnerability-alert events.
   - [x] 16.4 Route eligible webhook remediation through the E2B pre-push verifier and shared PR engine, while retaining explicit authorization as the required security hardening boundary.
+
+- [x] 17. Document Agent Studio and direct-routing refinements.
+  - [x] 17.1 Implement the parallel multi-chat background streaming registry with `activeStreamsRef` and `activeStreamMap`.
+  - [x] 17.2 Keep chat input non-blocking for concurrent sessions without page reloads.
+  - [x] 17.3 Show rotating background-stream activity indicators in `studio-history-sidebar.tsx` and reveal row actions on hover.
+  - [x] 17.4 Stabilize Swarm Tabs with arrival-order slotting through `arrivalOrderRef` and locked viewport anchoring.
+  - [x] 17.5 Prevent Mermaid SVG `0px` collapse with isolated `graft_diag_<uuid>` IDs and scoped rendering styles.
+  - [x] 17.6 Align Swarm Tabs and Thinking Accordion scrollbars to Hyper Crimson `#FF2A5F` tokens.
+  - [x] 17.7 Purge retired `/dashboard/map` and `/dashboard/migrations` paths from toasts, notifications, redirects, and handoffs.
+  - [x] 17.8 Harden AI SSE controller close guards and request-abort cleanup for parallel streams.

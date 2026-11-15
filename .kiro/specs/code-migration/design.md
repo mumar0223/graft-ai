@@ -315,3 +315,11 @@ A normal turn creates one user row and one assistant row. A repository selector 
 Shiki Core loads Tokyo Night languages lazily through `createJavaScriptRegexEngine` and maintains a 250-entry line cache. `MarkdownRenderer` delegates fenced code to `ShikiCodeBlock`, preserves selectable text, and shares Copy/Speak message actions with Sidebar Archaeologist.
 
 `createTabStreamer` centralizes 60ms tab deltas, file tracking, path normalization/matching, finalization, and error tabs. `ToolCallItem.files` drives simultaneous crimson inspected-node halos and auto-expanded glowing file-tree rows through `isFilePathMatch`. `codebase_doctor` is a first-class `SubAgentResultTab.type`.
+
+## Handoff and Navigation Architecture
+
+- The Codebase Map node inspector's `Send to Migration` action navigates directly to `/dashboard/migration-studio/review?repo=<repoId>&file=<encodedFilePath>` and mounts the selected file's unified diff.
+- The Command Search palette navigates flagged deprecation findings directly to `/dashboard/migration-studio/review?repo=<repoId>&file=<encodedFilePath>`.
+- A missing or unauthorized repository on `/dashboard/migration-studio/review` performs a pure redirect to `/dashboard/migration-studio`, never to a retired migration route.
+- Automated sweep completion toasts and Inngest notification rows use `/dashboard/migration-studio/review?repo=<id>&job=<id>` action URLs.
+- Canonical route handoffs must not introduce fallback shims for `/dashboard/map`, `/dashboard/migrations`, or `/dashboard/migrations/review`.
