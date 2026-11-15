@@ -45,7 +45,7 @@ export default async function MigrationReviewPage({
   });
 
   if (!repo) {
-    redirect("/dashboard/migrations");
+    redirect("/dashboard/migration-studio");
   }
 
   // Fetch real staged deprecation findings from Neon PostgreSQL

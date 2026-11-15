@@ -4,6 +4,8 @@ import type { SubAgentResultTab } from "../types";
 import { buildGroundedRulesBlock } from "./grounding";
 
 export interface MigrationSynthParams {
+  tabId?: string;
+  tabTitle?: string;
   repoName: string;
   targetFramework?: string;
   filesToMigrate?: string[];
@@ -37,9 +39,11 @@ TASK:
     params.onChunk?.(chunk);
   }
 
+  const repoShort = params.repoName.split("/").pop() || params.repoName;
+
   return {
-    id: "tab-migration-synth",
-    title: "Migration Studio PR",
+    id: params.tabId || `tab-migr-${repoShort}-${Date.now()}`,
+    title: params.tabTitle || (repoShort ? `PR: ${repoShort.slice(0, 16)}` : "Migration Studio PR"),
     type: "migration_synth",
     icon: "git-pull-request",
     summary: `Synthesized verified PR migration recipes for ${params.repoName}.`,

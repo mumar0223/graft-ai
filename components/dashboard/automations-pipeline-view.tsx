@@ -130,7 +130,7 @@ export function AutomationsPipelineView({
             setPipelineToast({
               type: "SUCCESS",
               message: "All 5 stages completed! Exit Code 0 in Cloud Micro-VM.",
-              actionUrl: `/dashboard/migrations/review?repo=${repository.id}${job.id ? `&job=${job.id}` : ""}`,
+              actionUrl: `/dashboard/migration-studio/review?repo=${repository.id}${job.id ? `&job=${job.id}` : ""}`,
             });
             window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
           } else if (job?.status === "FAILED") {

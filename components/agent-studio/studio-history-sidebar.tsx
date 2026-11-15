@@ -14,6 +14,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   MoreVertical,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,7 @@ export interface StudioSessionSummary {
 interface StudioHistorySidebarProps {
   conversations: StudioSessionSummary[];
   activeChatId?: string | null;
+  streamingChatIds?: string[];
   isOpen: boolean;
   onToggle: () => void;
   onSelectChat: (id: string) => void;
@@ -41,6 +43,7 @@ interface StudioHistorySidebarProps {
 export function StudioHistorySidebar({
   conversations = [],
   activeChatId,
+  streamingChatIds = [],
   isOpen,
   onToggle,
   onSelectChat,
@@ -184,7 +187,7 @@ export function StudioHistorySidebar({
   function renderItem(conv: StudioSessionSummary) {
     const isActive = conv.id === activeChatId;
     const isEditing = editingId === conv.id;
-    const isMenuOpen = menuOpenId === conv.id;
+    const isGenerating = streamingChatIds.includes(conv.id);
 
     if (isEditing) {
       return (
@@ -240,43 +243,60 @@ export function StudioHistorySidebar({
           <span className="truncate">{conv.title}</span>
         </div>
 
-        {/* Hover / Active Actions */}
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            type="button"
-            title={conv.pinned ? "Unpin session" : "Pin session"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePin(conv.id, !conv.pinned);
-            }}
+        {/* Right side: Circular Loader (Default) -> Replaced by Action Buttons on Hover */}
+        <div className="flex items-center shrink-0">
+          {/* Circular loader when generating; hides automatically on group hover */}
+          {isGenerating && (
+            <div className="flex items-center justify-center h-6 w-6 group-hover:hidden text-zinc-400">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+            </div>
+          )}
+
+          {/* Hover / Active Actions: Hidden when generating until hovered, opacity-0 otherwise */}
+          <div
             className={cn(
-              "h-6 w-6 rounded flex items-center justify-center hover:bg-secondary/80 transition-colors cursor-pointer",
-              conv.pinned ? "text-crimson" : "text-muted-foreground hover:text-foreground"
+              "items-center gap-1 transition-opacity",
+              isGenerating
+                ? "hidden group-hover:flex"
+                : "opacity-0 group-hover:opacity-100 flex"
             )}
           >
-            {conv.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
-          </button>
+            <button
+              type="button"
+              title={conv.pinned ? "Unpin session" : "Pin session"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePin(conv.id, !conv.pinned);
+              }}
+              className={cn(
+                "h-6 w-6 rounded flex items-center justify-center hover:bg-secondary/80 transition-colors cursor-pointer",
+                conv.pinned ? "text-crimson" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {conv.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+            </button>
 
-          <button
-            type="button"
-            title="Rename session"
-            onClick={(e) => startRename(conv, e)}
-            className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-          >
-            <Edit2 className="h-3 w-3" />
-          </button>
+            <button
+              type="button"
+              title="Rename session"
+              onClick={(e) => startRename(conv, e)}
+              className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+            >
+              <Edit2 className="h-3 w-3" />
+            </button>
 
-          <button
-            type="button"
-            title="Delete session"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDeleteChat(conv.id);
-            }}
-            className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-rose-400 hover:bg-secondary/80 transition-colors cursor-pointer"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
+            <button
+              type="button"
+              title="Delete session"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteChat(conv.id);
+              }}
+              className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-rose-400 hover:bg-secondary/80 transition-colors cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
         </div>
       </div>
     );

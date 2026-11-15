@@ -4,6 +4,8 @@ import type { SubAgentResultTab } from "../types";
 import { buildGroundedRulesBlock } from "./grounding";
 
 export interface DependencyTraceParams {
+  tabId?: string;
+  tabTitle?: string;
   repoName: string;
   entryFile?: string;
   depth?: number;
@@ -37,9 +39,11 @@ TASK:
     params.onChunk?.(chunk);
   }
 
+  const repoShort = params.repoName.split("/").pop() || params.repoName;
+
   return {
-    id: "tab-dependency-tracer",
-    title: "Dependency Blast Radius",
+    id: params.tabId || `tab-dep-${repoShort}-${Date.now()}`,
+    title: params.tabTitle || (repoShort ? `Deps: ${repoShort.slice(0, 16)}` : "Dependency Blast Radius"),
     type: "dependency_tracer",
     icon: "network",
     summary: `Traced dependency graph and blast radius for ${params.entryFile || "core modules"}.`,

@@ -488,7 +488,7 @@ export function CodebaseMapCockpit({
                 onBack={handleBackToRepos}
                 isSidebarOpen={isAiSidebarOpen}
                 onSendToMigration={(node) => {
-                  router.push(`/dashboard/migration-studio?file=${encodeURIComponent(node.path)}`);
+                  router.push(`/dashboard/migration-studio/review?${activeRepoId ? `repo=${activeRepoId}&` : ""}file=${encodeURIComponent(node.path)}`);
                 }}
               />
             ) : (

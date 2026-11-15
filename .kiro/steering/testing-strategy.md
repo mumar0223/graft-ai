@@ -42,7 +42,7 @@ inclusion: always
 ## Migration Studio and PR Validation
 
 - Run `npx tsc --noEmit` and verify zero TypeScript errors for Migration Studio, migration APIs, pipeline clients, and notifications.
-- Test SSR metrics and query ownership for `/dashboard/migrations` and `/dashboard/migrations/review`, including PATCHED/PENDING/PR_OPENED counts and Unscanned health state.
+- Test SSR metrics and query ownership for `/dashboard/migration-studio` and `/dashboard/migration-studio/review`, including PATCHED/PENDING/PR_OPENED counts and Unscanned health state.
 - Test the shared diff scroll container, Split/Unified modes, full-file context, syntax tokens, line gutters, search matches, changed-file tree, collapse tab, and repository/branch footer.
 - Test synthesis and push APIs with owned and unauthorized findings/repositories, GitHub branch-head responses, branch creation, PR creation, finding status updates, ScanJob summaries, and SUCCESS notifications.
 - Test E2B success/failure/fallback, `/home/user/repo` and `/home/user/patch.*` paths, cleanup, exit codes, stage logs, and ERROR notifications.

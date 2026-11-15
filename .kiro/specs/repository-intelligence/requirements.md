@@ -71,7 +71,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 **User Story:** As an authenticated repository maintainer, I want to explore a codebase architecture map and ask a grounded AI archaeologist questions, so that I can understand deprecated dependencies before starting migration work.
 
 #### Acceptance Criteria
-1. WHEN an authenticated user opens `/dashboard/map` without a `repo` query parameter THE SYSTEM SHALL render a two-column connected-repository intelligence grid with search, repository cards, inspection metrics, and an architecture-map action.
+1. WHEN an authenticated user opens `/dashboard/codebase-map` without a `repo` query parameter THE SYSTEM SHALL render a two-column connected-repository intelligence grid with search, repository cards, inspection metrics, and an architecture-map action.
 2. WHEN a user selects a repository THE SYSTEM SHALL update `?repo=<id>` through browser history without a full page reload and render the direct-background architecture canvas.
 3. WHEN the architecture graph is active THE SYSTEM SHALL provide All Nodes, Deprecated Only, Controllers & Routes, and Root Configs filters, zoom/pan controls, a floating legend, and a node inspector.
 4. WHEN the code-files view is active THE SYSTEM SHALL provide an icon-only back control, full-width file search, and a recursive file tree with deprecation and AI-inspecting indicators.

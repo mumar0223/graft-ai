@@ -28,7 +28,9 @@ export async function autoRegisterRepositoryWebhook(opts: {
     };
   }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://graft.dev").replace(/\/+$/, "");
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || "https://graft.dev"
+  ).replace(/\/+$/, "");
   const webhookUrl = `${appUrl}/api/webhooks/github`;
   const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET || "";
 
@@ -40,9 +42,12 @@ export async function autoRegisterRepositoryWebhook(opts: {
 
   try {
     // 1. Check existing webhooks to avoid duplicates
-    const listRes = await fetch(`https://api.github.com/repos/${repoFullName}/hooks`, {
-      headers: ghHeaders,
-    });
+    const listRes = await fetch(
+      `https://api.github.com/repos/${repoFullName}/hooks`,
+      {
+        headers: ghHeaders,
+      },
+    );
 
     if (listRes.ok) {
       const hooks = (await listRes.json()) as Array<{
@@ -67,24 +72,31 @@ export async function autoRegisterRepositoryWebhook(opts: {
     }
 
     // 2. Register the webhook via GitHub REST API
-    const createRes = await fetch(`https://api.github.com/repos/${repoFullName}/hooks`, {
-      method: "POST",
-      headers: {
-        ...ghHeaders,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: "web",
-        active: true,
-        events: ["push", "dependabot_alert", "repository_vulnerability_alert"],
-        config: {
-          url: webhookUrl,
-          content_type: "json",
-          secret: webhookSecret,
-          insecure_ssl: "0",
+    const createRes = await fetch(
+      `https://api.github.com/repos/${repoFullName}/hooks`,
+      {
+        method: "POST",
+        headers: {
+          ...ghHeaders,
+          "Content-Type": "application/json",
         },
-      }),
-    });
+        body: JSON.stringify({
+          name: "web",
+          active: true,
+          events: [
+            "push",
+            "dependabot_alert",
+            "repository_vulnerability_alert",
+          ],
+          config: {
+            url: webhookUrl,
+            content_type: "json",
+            secret: webhookSecret,
+            insecure_ssl: "0",
+          },
+        }),
+      },
+    );
 
     if (createRes.status === 201) {
       const createdHook = (await createRes.json()) as { id: number };
@@ -110,7 +122,10 @@ export async function autoRegisterRepositoryWebhook(opts: {
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    console.warn(`[WebhookRegistrar] Non-fatal auto-registration notice for ${repoFullName}:`, errorMsg);
+    console.warn(
+      `[WebhookRegistrar] Non-fatal auto-registration notice for ${repoFullName}:`,
+      errorMsg,
+    );
     return {
       success: false,
       message: `Failed to auto-register webhook: ${errorMsg}`,

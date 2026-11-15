@@ -230,7 +230,7 @@ export function CommandSearchDialog({ isOpen, onClose }: CommandSearchDialogProp
                   {findings.map((f) => (
                     <div
                       key={f.id}
-                      onClick={() => handleSelect(`/dashboard/migration-studio`)}
+                      onClick={() => handleSelect(`/dashboard/migration-studio/review?repo=${f.repositoryId}&file=${encodeURIComponent(f.filePath)}`)}
                       className="group flex items-center justify-between px-3 py-2.5 rounded-xl border border-transparent hover:border-amber-500/40 hover:bg-secondary/40 cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-3">

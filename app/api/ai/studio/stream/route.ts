@@ -153,14 +153,33 @@ export async function POST(req: NextRequest) {
 
     const stream = new ReadableStream({
       async start(controller) {
+        let isClosed = false;
+
+        const safeClose = () => {
+          if (isClosed) return;
+          isClosed = true;
+          try {
+            controller.close();
+          } catch {
+            // Already closed by client abort or stream runtime
+          }
+        };
+
+        const onAbort = () => {
+          safeClose();
+        };
+
+        req.signal.addEventListener("abort", onAbort);
+
         const sendEvent = (event: string, data: unknown) => {
-          if (req.signal.aborted) return;
+          if (isClosed || req.signal.aborted) return;
           try {
             controller.enqueue(
               encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
             );
           } catch {
             // Stream closed by client
+            safeClose();
           }
         };
 
@@ -350,11 +369,15 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
             });
           }
 
-          controller.close();
+          safeClose();
         } catch (err) {
-          console.error("[Agent Studio Stream] Error:", err);
-          sendEvent("error", { error: "An error occurred while generating a response. Please try again later." });
-          controller.close();
+          if (!req.signal.aborted && !isClosed) {
+            console.error("[Agent Studio Stream] Error:", err);
+            sendEvent("error", { error: "An error occurred while generating a response. Please try again later." });
+          }
+          safeClose();
+        } finally {
+          req.signal.removeEventListener("abort", onAbort);
         }
       },
     });

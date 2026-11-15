@@ -535,7 +535,7 @@ function generateCleanSamplePaths(fullName: string): string[] {
     "src/app/api/repositories/route.ts",
     "src/app/api/modernize/route.ts",
     "src/app/dashboard/page.tsx",
-    "src/app/dashboard/map/page.tsx",
+    "src/app/dashboard/codebase-map/page.tsx",
     "src/app/dashboard/settings/page.tsx",
     "src/components/navbar.tsx",
     "src/components/sidebar.tsx",

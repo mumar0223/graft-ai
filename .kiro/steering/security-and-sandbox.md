@@ -50,7 +50,7 @@ inclusion: always
 
 ## Migration Studio and Notification Security
 
-- Protect `/dashboard/migrations`, `/dashboard/migrations/review`, `/api/migrations/synthesize`, `/api/migrations/push`, `/api/modernize/stream`, and `/api/notifications` with `getVerifiedSession()`.
+- Protect `/dashboard/migration-studio`, `/dashboard/migration-studio/review`, `/api/migrations/synthesize`, `/api/migrations/push`, `/api/modernize/stream`, and `/api/notifications` with `getVerifiedSession()`.
 - Scope findings, ScanJobs, repositories, notifications, synthesis, push, and targeted SSE by the verified `userId`. A caller-provided `scanJobId` must never bypass repository ownership.
 - Keep GitHub and Vertex credentials server-side. Do not return raw GitHub response bodies, Vertex errors, E2B traces, database paths, or stack traces to the browser or notification details.
 - Treat E2B as a non-root micro-VM. Use `/home/user/repo` and `/home/user/patch.*`, destroy the sandbox after verification, and record only redacted exit-code and invariant receipts.

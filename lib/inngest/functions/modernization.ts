@@ -657,7 +657,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
             message: `Sandbox verification failed after ${step4Result.attempts || 3} self-healing attempts. PR dispatch aborted to protect repository integrity.`,
             type: "WARNING",
             details: step4Result.diagnostics?.stderr?.slice(0, 500) || "Compiler verification failed",
-            actionUrl: `/dashboard/migrations/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
+            actionUrl: `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
             actionLabel: "Inspect Diagnostic Logs",
           },
         });
@@ -684,7 +684,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
             : `All 5 stages completed with Exit Code 0 in Cloud Micro-VM. Staged in PostgreSQL.`,
           type: "SUCCESS",
           details: `Branch: ${step5Result.branchName}. AST invariants verified in cloud sandbox.`,
-          actionUrl: `/dashboard/migrations/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
+          actionUrl: `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
           actionLabel: "Review Modernization Diff",
         },
       });

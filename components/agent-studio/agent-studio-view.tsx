@@ -37,14 +37,52 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
   const [activeChatId, setActiveChatId] = React.useState<string | null>(initialChatId || null);
   const [messages, setMessages] = React.useState<StudioMessageItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(true);
-  const [isLoading, setIsLoading] = React.useState(false);
   const [isLoadingChat, setIsLoadingChat] = React.useState(Boolean(initialChatId));
   const [chatError, setChatError] = React.useState<"not_found" | "failed" | null>(null);
   const [availableRepos, setAvailableRepos] = React.useState<RepoItem[]>([]);
   const [showScrollBottom, setShowScrollBottom] = React.useState(false);
   const [continuationMessageId, setContinuationMessageId] = React.useState<string | null>(null);
 
-  // Streaming assistant message state
+  // Background Parallel Multi-Chat Streaming Registry
+  const [activeStreamMap, setActiveStreamMap] = React.useState<
+    Record<
+      string,
+      {
+        conversationId: string;
+        streamingAssistant: {
+          text: string;
+          thoughts: string;
+          toolCalls: ToolCallItem[];
+          subAgentTabs: SubAgentResultTab[];
+          interactiveUi: StudioInteractiveUi | null;
+        };
+        continuationMessageId: string | null;
+        isStreaming: boolean;
+      }
+    >
+  >({});
+  const activeStreamsRef = React.useRef<
+    Map<
+      string,
+      {
+        conversationId: string;
+        streamingAssistant: {
+          text: string;
+          thoughts: string;
+          toolCalls: ToolCallItem[];
+          subAgentTabs: SubAgentResultTab[];
+          interactiveUi: StudioInteractiveUi | null;
+        };
+        continuationMessageId: string | null;
+        isStreaming: boolean;
+      }
+    >
+  >(new Map());
+  const conversationMessagesMap = React.useRef<Map<string, StudioMessageItem[]>>(new Map());
+  const activeChatIdRef = React.useRef<string | null>(activeChatId);
+  activeChatIdRef.current = activeChatId;
+
+  // Streaming assistant message state for the currently viewed chat
   const [streamingAssistant, setStreamingAssistant] = React.useState<{
     text: string;
     thoughts: string;
@@ -52,6 +90,14 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     subAgentTabs: SubAgentResultTab[];
     interactiveUi: StudioInteractiveUi | null;
   } | null>(null);
+
+  const isCurrentChatStreaming = Boolean(
+    activeChatId
+      ? activeStreamMap[activeChatId]?.isStreaming
+      : Object.values(activeStreamMap).some(
+          (s) => s.isStreaming && s.conversationId.startsWith("temp-")
+        )
+  );
 
   const scrollViewportRef = React.useRef<HTMLDivElement>(null);
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
@@ -191,24 +237,52 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     try {
       setIsLoadingChat(true);
       setChatError(null);
+      setActiveChatId(id);
+      updateUrlParam(id);
+
+      // Check if this chat is currently actively streaming in the background!
+      const activeSession = activeStreamsRef.current.get(id);
+      if (activeSession && activeSession.isStreaming) {
+        const cached = conversationMessagesMap.current.get(id) || [];
+        setMessages(cached);
+        setStreamingAssistant(activeSession.streamingAssistant);
+        setContinuationMessageId(activeSession.continuationMessageId);
+        setIsLoadingChat(false);
+        return;
+      }
+
+      // Check if we have cached messages in memory
+      const cached = conversationMessagesMap.current.get(id);
+      if (cached && cached.length > 0) {
+        setMessages(cached);
+        setStreamingAssistant(null);
+        setContinuationMessageId(null);
+        setIsLoadingChat(false);
+        return;
+      }
+
       const res = await fetch(`/api/ai/studio/chats/${id}`);
       if (res.status === 404) {
         setChatError("not_found");
         setMessages([]);
+        setStreamingAssistant(null);
         setActiveChatId(id);
         return;
       }
       if (!res.ok) {
         setChatError("failed");
         setMessages([]);
+        setStreamingAssistant(null);
         setActiveChatId(id);
         return;
       }
       const data = await res.json();
-      setMessages(data.conversation?.messages || []);
-      setActiveChatId(id);
+      const loaded = data.conversation?.messages || [];
+      conversationMessagesMap.current.set(id, loaded);
+      setMessages(loaded);
+      setStreamingAssistant(null);
+      setContinuationMessageId(null);
       setChatError(null);
-      updateUrlParam(id);
     } catch (err) {
       console.warn("Failed to load chat:", err);
       setChatError("failed");
@@ -223,6 +297,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     setIsLoadingChat(false);
     setMessages([]);
     setStreamingAssistant(null);
+    setContinuationMessageId(null);
     updateUrlParam(null);
   };
 
@@ -268,19 +343,34 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     }
   };
 
-  // Helper to execute SSE stream
-  const executeStream = async (bodyPayload: any) => {
-    setIsLoading(true);
+  // Helper to execute SSE stream in background parallel registry
+  const executeStream = async (bodyPayload: any, streamTargetChatId: string) => {
+    let currentAssignedChatId = streamTargetChatId;
     const targetMsgId = bodyPayload.assistantMessageId || null;
-    setContinuationMessageId(targetMsgId);
 
-    setStreamingAssistant({
-      text: "",
-      thoughts: "",
-      toolCalls: [],
-      subAgentTabs: [],
-      interactiveUi: null,
-    });
+    const initialSession = {
+      conversationId: currentAssignedChatId,
+      streamingAssistant: {
+        text: "",
+        thoughts: "",
+        toolCalls: [] as ToolCallItem[],
+        subAgentTabs: [] as SubAgentResultTab[],
+        interactiveUi: null as StudioInteractiveUi | null,
+      },
+      continuationMessageId: targetMsgId,
+      isStreaming: true,
+    };
+
+    activeStreamsRef.current.set(currentAssignedChatId, initialSession);
+    setActiveStreamMap((prev) => ({
+      ...prev,
+      [currentAssignedChatId]: initialSession,
+    }));
+
+    if (activeChatIdRef.current === currentAssignedChatId || activeChatIdRef.current === null) {
+      setContinuationMessageId(targetMsgId);
+      setStreamingAssistant(initialSession.streamingAssistant);
+    }
 
     try {
       const res = await fetch("/api/ai/studio/stream", {
@@ -304,6 +394,29 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       let currentTools: ToolCallItem[] = [];
       let currentTabs: SubAgentResultTab[] = [];
       let currentInteractiveUi: StudioInteractiveUi | null = null;
+
+      const updateLiveSession = () => {
+        const updatedAssistant = {
+          text: currentText,
+          thoughts: currentThoughts,
+          toolCalls: currentTools,
+          subAgentTabs: currentTabs,
+          interactiveUi: currentInteractiveUi,
+        };
+
+        const session = activeStreamsRef.current.get(currentAssignedChatId);
+        if (session) {
+          session.streamingAssistant = updatedAssistant;
+        }
+
+        // If user is currently looking at this session, update visible state
+        if (
+          activeChatIdRef.current === currentAssignedChatId ||
+          (activeChatIdRef.current === null && currentAssignedChatId.startsWith("temp-"))
+        ) {
+          setStreamingAssistant(updatedAssistant);
+        }
+      };
 
       while (true) {
         const { done, value } = await reader.read();
@@ -334,83 +447,89 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             const data = JSON.parse(dataStr);
 
             if (eventName === "conversation_init") {
-              if (data.conversationId && data.conversationId !== activeChatId) {
-                setActiveChatId(data.conversationId);
-                updateUrlParam(data.conversationId);
+              const realId = data.conversationId;
+              if (realId && realId !== currentAssignedChatId) {
+                const oldSession = activeStreamsRef.current.get(currentAssignedChatId);
+                if (oldSession) {
+                  activeStreamsRef.current.delete(currentAssignedChatId);
+                  oldSession.conversationId = realId;
+                  activeStreamsRef.current.set(realId, oldSession);
+                  setActiveStreamMap((prev) => {
+                    const next = { ...prev };
+                    delete next[currentAssignedChatId];
+                    next[realId] = oldSession;
+                    return next;
+                  });
+                }
+
+                const cachedMsgs = conversationMessagesMap.current.get(currentAssignedChatId);
+                if (cachedMsgs) {
+                  conversationMessagesMap.current.delete(currentAssignedChatId);
+                  conversationMessagesMap.current.set(realId, cachedMsgs);
+                }
+
+                if (activeChatIdRef.current === null || activeChatIdRef.current === currentAssignedChatId) {
+                  setActiveChatId(realId);
+                  updateUrlParam(realId);
+                }
+                currentAssignedChatId = realId;
                 fetchConversations();
               }
             } else if (eventName === "thought_delta") {
               currentThoughts += data.delta;
-              setStreamingAssistant({
-                text: currentText,
-                thoughts: currentThoughts,
-                toolCalls: currentTools,
-                subAgentTabs: currentTabs,
-                interactiveUi: currentInteractiveUi,
-              });
+              updateLiveSession();
             } else if (eventName === "tool_update") {
               if (Array.isArray(data.toolCalls)) currentTools = data.toolCalls;
               if (Array.isArray(data.subAgentTabs)) currentTabs = data.subAgentTabs;
               if (data.interactiveUi) currentInteractiveUi = data.interactiveUi;
-
-              setStreamingAssistant({
-                text: currentText,
-                thoughts: currentThoughts,
-                toolCalls: currentTools,
-                subAgentTabs: currentTabs,
-                interactiveUi: currentInteractiveUi,
-              });
+              updateLiveSession();
             } else if (eventName === "text_delta") {
               currentText += data.delta;
-              setStreamingAssistant({
-                text: currentText,
-                thoughts: currentThoughts,
-                toolCalls: currentTools,
-                subAgentTabs: currentTabs,
-                interactiveUi: currentInteractiveUi,
-              });
+              updateLiveSession();
             } else if (eventName === "done") {
               const targetId = targetMsgId || data.assistantMessageId;
 
-              setMessages((prev) => {
-                const hasMatch = prev.some((m) => m.id === targetId || m.id === targetMsgId || m.id === data.assistantMessageId);
-                if (hasMatch) {
-                  return prev.map((m) =>
-                    m.id === targetId || m.id === targetMsgId || m.id === data.assistantMessageId
-                      ? {
-                          ...m,
-                          id: data.assistantMessageId || m.id,
-                          content: currentText || m.content,
-                          thinking: {
-                            durationSeconds: data.durationSeconds,
-                            thoughts: data.thoughts || currentThoughts,
-                          },
-                          toolCalls: data.toolCalls || currentTools,
-                          subAgentTabs: data.subAgentTabs || currentTabs,
-                          interactiveUi: data.interactiveUi !== undefined ? data.interactiveUi : m.interactiveUi,
-                        }
-                      : m
-                  );
-                } else {
-                  const assistantMsg: StudioMessageItem = {
-                    id: data.assistantMessageId || `asst-${Date.now()}`,
-                    role: "assistant",
-                    content: currentText,
-                    thinking: {
-                      durationSeconds: data.durationSeconds,
-                      thoughts: data.thoughts || currentThoughts,
-                    },
-                    toolCalls: data.toolCalls || currentTools,
-                    subAgentTabs: data.subAgentTabs || currentTabs,
-                    interactiveUi: data.interactiveUi || currentInteractiveUi || null,
-                    createdAt: new Date().toISOString(),
-                  };
-                  return [...prev, assistantMsg];
-                }
+              const completedAssistantMsg: StudioMessageItem = {
+                id: data.assistantMessageId || targetId || `asst-${Date.now()}`,
+                role: "assistant",
+                content: currentText,
+                thinking: {
+                  durationSeconds: data.durationSeconds,
+                  thoughts: data.thoughts || currentThoughts,
+                },
+                toolCalls: data.toolCalls || currentTools,
+                subAgentTabs: data.subAgentTabs || currentTabs,
+                interactiveUi: data.interactiveUi || currentInteractiveUi || null,
+                createdAt: new Date().toISOString(),
+              };
+
+              const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
+              let updatedMsgs: StudioMessageItem[];
+              const hasMatch = prevMsgs.some((m) => m.id === targetId || m.id === targetMsgId || m.id === data.assistantMessageId);
+              if (hasMatch) {
+                updatedMsgs = prevMsgs.map((m) =>
+                  m.id === targetId || m.id === targetMsgId || m.id === data.assistantMessageId
+                    ? completedAssistantMsg
+                    : m
+                );
+              } else {
+                updatedMsgs = [...prevMsgs, completedAssistantMsg];
+              }
+              conversationMessagesMap.current.set(currentAssignedChatId, updatedMsgs);
+
+              if (activeChatIdRef.current === currentAssignedChatId) {
+                setMessages(updatedMsgs);
+                setContinuationMessageId(null);
+                setStreamingAssistant(null);
+              }
+
+              activeStreamsRef.current.delete(currentAssignedChatId);
+              setActiveStreamMap((prev) => {
+                const next = { ...prev };
+                delete next[currentAssignedChatId];
+                return next;
               });
 
-              setContinuationMessageId(null);
-              setStreamingAssistant(null);
               fetchConversations();
             } else if (eventName === "error") {
               console.error("AI Studio stream error event:", data.error);
@@ -422,27 +541,38 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       }
     } catch (err: any) {
       console.error("Failed to stream AI message:", err);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: "assistant",
-          content: "",
-          isError: true,
-          error: "Something went wrong. Please try again.",
-          createdAt: new Date().toISOString(),
-        },
-      ]);
-      setContinuationMessageId(null);
-      setStreamingAssistant(null);
-    } finally {
-      setIsLoading(false);
+      const errMsg: StudioMessageItem = {
+        id: `err-${Date.now()}`,
+        role: "assistant",
+        content: "",
+        isError: true,
+        error: "Something went wrong. Please try again.",
+        createdAt: new Date().toISOString(),
+      };
+
+      const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
+      const updated = [...prevMsgs, errMsg];
+      conversationMessagesMap.current.set(currentAssignedChatId, updated);
+
+      if (activeChatIdRef.current === currentAssignedChatId) {
+        setMessages(updated);
+        setContinuationMessageId(null);
+        setStreamingAssistant(null);
+      }
+
+      activeStreamsRef.current.delete(currentAssignedChatId);
+      setActiveStreamMap((prev) => {
+        const next = { ...prev };
+        delete next[currentAssignedChatId];
+        return next;
+      });
     }
   };
 
   // In-place retry for failed turns (re-triggers stream in the same conversation without extra bubbles)
   const handleRetry = async (errorMsgId: string) => {
-    if (isLoading) return;
+    if (isCurrentChatStreaming) return;
+    const streamChatId = activeChatId || `temp-${Date.now()}`;
 
     // Find the last user prompt before this error
     const errIdx = messages.findIndex((m) => m.id === errorMsgId);
@@ -457,19 +587,27 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     }
 
     // Remove the error message from state
-    setMessages((prev) => prev.filter((m) => m.id !== errorMsgId));
+    const filtered = messages.filter((m) => m.id !== errorMsgId);
+    conversationMessagesMap.current.set(streamChatId, filtered);
+    setMessages(filtered);
 
     if (promptToRetry) {
-      await executeStream({
-        prompt: promptToRetry,
-        conversationId: activeChatId || undefined,
-      });
+      await executeStream(
+        {
+          prompt: promptToRetry,
+          conversationId: activeChatId || undefined,
+        },
+        streamChatId
+      );
     }
   };
 
   // 1. Send normal user message (creates user bubble)
   const handleSendMessage = async (promptText: string) => {
-    if (!promptText.trim() || isLoading) return;
+    if (!promptText.trim()) return;
+    if (activeChatId && activeStreamMap[activeChatId]?.isStreaming) return;
+
+    const streamChatId = activeChatId || `temp-${Date.now()}`;
 
     // Optimistically append user message
     const userMsg: StudioMessageItem = {
@@ -478,22 +616,35 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       content: promptText,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, userMsg]);
 
-    await executeStream({
-      prompt: promptText,
-      conversationId: activeChatId || undefined,
-    });
+    const currentList = conversationMessagesMap.current.get(streamChatId) || messages;
+    const nextList = [...currentList, userMsg];
+    conversationMessagesMap.current.set(streamChatId, nextList);
+
+    if (activeChatIdRef.current === streamChatId || activeChatIdRef.current === null) {
+      setMessages(nextList);
+    }
+
+    await executeStream(
+      {
+        prompt: promptText,
+        conversationId: activeChatId || undefined,
+      },
+      streamChatId
+    );
   };
 
   // 2. Tool Continuation (ZERO new user bubbles! Continues within SAME turn)
   const handleToolContinuation = async (toolResponse: any, assistantMessageId?: string) => {
-    if (isLoading) return;
-    await executeStream({
-      conversationId: activeChatId || undefined,
-      toolResponse,
-      assistantMessageId,
-    });
+    const streamChatId = activeChatId || `temp-${Date.now()}`;
+    await executeStream(
+      {
+        conversationId: activeChatId || undefined,
+        toolResponse,
+        assistantMessageId,
+      },
+      streamChatId
+    );
   };
 
   const isNewChatView =
@@ -502,6 +653,24 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     !chatError &&
     messages.length === 0 &&
     !streamingAssistant;
+
+  // Merge live streaming sessions (including newly triggered sessions) into the history list
+  const displayConversations = React.useMemo(() => {
+    const list = [...conversations];
+    for (const [id, session] of Object.entries(activeStreamMap)) {
+      if (session.isStreaming && !list.some((c) => c.id === id)) {
+        const promptSnippet = conversationMessagesMap.current.get(id)?.[0]?.content?.slice(0, 36);
+        list.unshift({
+          id,
+          title: promptSnippet || "New Modernization Session",
+          pinned: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+    return list;
+  }, [conversations, activeStreamMap]);
 
   return (
     <div className="relative flex h-full w-full overflow-hidden bg-transparent text-foreground font-sans">
@@ -545,7 +714,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
           <div className="w-full h-full overflow-y-auto flex flex-col justify-center items-center py-12">
             <StudioInput
               onSend={(msg) => handleSendMessage(msg)}
-              isLoading={isLoading}
+              isLoading={isCurrentChatStreaming}
               isCentered={true}
             />
           </div>
@@ -797,7 +966,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
 
                   <StudioInput
                     onSend={(msg) => handleSendMessage(msg)}
-                    isLoading={isLoading || isLoadingChat}
+                    isLoading={isCurrentChatStreaming || isLoadingChat}
                     isCentered={false}
                   />
                 </div>
@@ -809,8 +978,9 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
 
       {/* Right History Sidebar */}
       <StudioHistorySidebar
-        conversations={conversations}
+        conversations={displayConversations}
         activeChatId={activeChatId}
+        streamingChatIds={Object.keys(activeStreamMap).filter((id) => activeStreamMap[id]?.isStreaming)}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         onSelectChat={(id) => loadChat(id)}

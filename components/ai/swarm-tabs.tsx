@@ -7,7 +7,6 @@ import {
   GitPullRequest,
   Compass,
   MessageSquare,
-  Loader2,
   Cpu,
 } from "lucide-react";
 import type { SubAgentResultTab } from "@/lib/ai/types";
@@ -19,80 +18,120 @@ interface SwarmTabsProps {
   isStreaming?: boolean;
 }
 
+/**
+ * Top-level SwarmTabs container matching VyaparSetu SwarmTabsCard architecture:
+ * Filters active sub-agent tabs. If no sub-agent tabs have started or emitted content yet,
+ * renders main content directly without mounting inner tab state.
+ * When sub-agent tabs exist, mounts SwarmTabsInner where hooks are unconditionally guaranteed.
+ */
 export function SwarmTabs({
   mainContent = "",
   subAgentTabs = [],
   isStreaming = false,
 }: SwarmTabsProps) {
-  // Only mount tabs when the sub-agent has actually started streaming markdown content!
-  // Whichever sub-agent streams first gets index 0 and is displayed. Max 10 tabs.
-  const activeTabs = React.useMemo(() => {
-    return (subAgentTabs || [])
-      .filter(
-        (tab) =>
-          typeof tab.markdown === "string" && tab.markdown.trim().length > 0,
-      )
-      .slice(0, 10);
-  }, [subAgentTabs]);
+  // Only mount tabs when the sub-agent has streamed markdown content!
+  // No premature tabs with loaders - tabs ONLY appear when text streaming begins.
+  // First come, first served: whichever sub-agent streams first gets index 0. Max 10 tabs.
+  const activeTabs = (subAgentTabs || [])
+    .filter(
+      (tab) => typeof tab.markdown === "string" && tab.markdown.trim().length > 0,
+    )
+    .slice(0, 10);
 
   const hasTabs = activeTabs.length > 0;
   const hasMainText = Boolean(mainContent && mainContent.trim().length > 0);
 
-  // If no sub-agent tabs have streamed content yet, render main markdown directly (or null)
+  // If no sub-agent tabs exist yet, render main markdown directly (or null)
   if (!hasTabs) {
     return hasMainText ? (
       <MarkdownRenderer content={mainContent} isStreaming={isStreaming} />
     ) : null;
   }
 
-  const [userSelectedTabId, setUserSelectedTabId] = React.useState<
-    string | null
-  >(null);
+  return (
+    <SwarmTabsInner
+      activeTabs={activeTabs}
+      mainContent={mainContent}
+      hasMainText={hasMainText}
+      isStreaming={isStreaming}
+    />
+  );
+}
 
-  // Default to user selected tab or first active tab (index 0)
-  const activeTabId =
-    userSelectedTabId && activeTabs.some((t) => t.id === userSelectedTabId)
-      ? userSelectedTabId
-      : activeTabs[0]?.id || "";
+/**
+ * Inner component mounted ONLY when active sub-agent tabs exist.
+ * Replicates VyaparSetu SwarmTabsCardInner logic:
+ * - Unconditional hook allocation
+ * - Pure derived activeTabId fallback to index 0 unless explicitly clicked
+ * - First come, first served tab persistence with zero tab-switching glitching
+ */
+function SwarmTabsInner({
+  activeTabs,
+  mainContent,
+  hasMainText,
+  isStreaming,
+}: {
+  activeTabs: SubAgentResultTab[];
+  mainContent: string;
+  hasMainText: boolean;
+  isStreaming: boolean;
+}) {
+  // Track user manual selection (null until user explicitly clicks a tab)
+  const [userSelectedTabId, setUserSelectedTabId] = React.useState<string | null>(null);
 
-  // Keep active tab valid if list updates
-  React.useEffect(() => {
-    if (
-      !activeTabs.some((t) => t.id === activeTabId) &&
-      activeTabs.length > 0
-    ) {
-      setUserSelectedTabId(activeTabs[0].id);
+  // Stable first-arrival ordering: newly streaming tabs are strictly appended to the right,
+  // existing tabs never re-arrange or swap positions.
+  const arrivalOrderRef = React.useRef<string[]>([]);
+  activeTabs.forEach((tab) => {
+    if (!arrivalOrderRef.current.includes(tab.id)) {
+      arrivalOrderRef.current.push(tab.id);
     }
-  }, [activeTabs, activeTabId]);
+  });
+
+  const stableTabs = React.useMemo(() => {
+    return [...activeTabs].sort((a, b) => {
+      const idxA = arrivalOrderRef.current.indexOf(a.id);
+      const idxB = arrivalOrderRef.current.indexOf(b.id);
+      return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
+    });
+  }, [activeTabs]);
+
+  // Lock the very first tab that began streaming so incoming parallel tabs NEVER steal focus or jump
+  const initialActiveTabIdRef = React.useRef<string | null>(null);
+  if (!initialActiveTabIdRef.current && stableTabs.length > 0) {
+    initialActiveTabIdRef.current = stableTabs[0].id;
+  }
+
+  const activeTabId =
+    userSelectedTabId && stableTabs.some((t) => t.id === userSelectedTabId)
+      ? userSelectedTabId
+      : initialActiveTabIdRef.current && stableTabs.some((t) => t.id === initialActiveTabIdRef.current)
+        ? initialActiveTabIdRef.current
+        : stableTabs[0]?.id || "";
 
   const currentTab =
-    activeTabs.find((t) => t.id === activeTabId) || activeTabs[0];
+    stableTabs.find((t) => t.id === activeTabId) || stableTabs[0];
 
   return (
-    <div className="w-full space-y-2 font-sans animate-in fade-in duration-200">
-      {/* ── Dynamic Tab Bar: Sleek Pills (VyaparSetu Image 5 Parity, Rendered when count >= 2) ── */}
-      {activeTabs.length > 1 && (
-        <div className="flex items-center gap-1.5 py-0.5 overflow-x-auto no-scrollbar">
-          {activeTabs.map((tab, idx) => {
+    <div className="w-full space-y-2.5 font-sans animate-in fade-in duration-200">
+      {/* ── Dynamic Tab Bar: Sleek Pills with app crimson horizontal scrolling ── */}
+      {stableTabs.length > 0 && (
+        <div className="flex items-center gap-1.5 pb-1.5 pt-0.5 overflow-x-auto scrollbar-thin scrollbar-thumb-[#FF2A5F]/40 hover:scrollbar-thumb-[#FF2A5F]/80 scrollbar-track-transparent">
+          {stableTabs.map((tab, idx) => {
             const isActive = tab.id === activeTabId;
-            const isCalling = tab.status === "calling";
 
             return (
               <button
                 key={tab.id || `tab-${idx}`}
                 type="button"
                 onClick={() => setUserSelectedTabId(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap select-none ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap select-none shrink-0 ${
                   isActive
                     ? "bg-[#FF2A5F] text-white font-bold shadow-[0_0_12px_rgba(255,42,95,0.35)]"
                     : "text-zinc-400 hover:text-white bg-[#1A0F20] hover:bg-[#25152D] border border-[#2B1832]"
                 }`}
               >
-                {isCalling ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-white" />
-                ) : (
-                  renderTabIcon(tab.icon || tab.id)
-                )}
+                {renderTabIcon(tab.icon || tab.id)}
                 <span>{tab.title}</span>
               </button>
             );
@@ -100,12 +139,12 @@ export function SwarmTabs({
         </div>
       )}
 
-      {/* ── Native Content Viewport: Renders Directly on Canvas Without Artificial Boxed Cards ── */}
-      {currentTab?.markdown && (
+      {/* ── Native Content Viewport: Renders currentTab streaming/completed markdown directly (zero placeholder loaders) ── */}
+      {currentTab && currentTab.markdown && (
         <div className="w-full text-foreground [&_h1:first-child]:mt-1 [&_h2:first-child]:mt-1 [&_h3:first-child]:mt-1 [&>*:first-child]:mt-0.5">
           <MarkdownRenderer
             content={currentTab.markdown}
-            isStreaming={isStreaming}
+            isStreaming={currentTab.status === "calling" || isStreaming}
           />
         </div>
       )}

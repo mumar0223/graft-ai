@@ -4,6 +4,8 @@ import type { SubAgentResultTab } from "../types";
 import { buildGroundedRulesBlock } from "./grounding";
 
 export interface CustomSubAgentParams {
+  tabId?: string;
+  tabTitle?: string;
   repoName: string;
   topic: string;
   query: string;
@@ -42,8 +44,8 @@ Provide a strictly verified, evidence-backed codebase audit dossier using ONLY t
   }
 
   return {
-    id: `tab-custom-${Date.now()}`,
-    title: params.topic.slice(0, 24),
+    id: params.tabId || `tab-custom-${Date.now()}`,
+    title: params.tabTitle || params.topic.slice(0, 24),
     type: "custom",
     icon: "compass",
     summary: `Custom codebase investigation complete for "${params.topic}".`,

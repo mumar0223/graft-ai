@@ -1,7 +1,7 @@
 import { Flame, Terminal } from "lucide-react";
 import { LandingNavbar } from "@/components/navigation/landing-navbar";
-import { DualWindowShowcase } from "@/components/landing/dual-window-showcase";
-import { CapabilityCards } from "@/components/landing/capability-cards";
+import { AgentStudioShowcase } from "@/components/landing/showcase/agent-studio-showcase";
+import { AlternatingShowcaseSection } from "@/components/landing/showcase/alternating-showcase-section";
 import { ModernizationSlider } from "@/components/landing/modernization-slider";
 import { HeroActionButtons } from "@/components/landing/hero-action-buttons";
 import { FooterCtaButton } from "@/components/landing/footer-cta-button";
@@ -19,9 +19,9 @@ export default async function LandingPage() {
       {/* 1. SMART SESSION-AWARE NAVBAR */}
       <LandingNavbar initialSession={session} />
 
-      <main className="relative z-10 space-y-28 pb-20">
+      <main className="relative z-10 space-y-28 md:space-y-36 pb-20">
         {/* ========================================================= */}
-        {/* 2. SECTION 1 — HERO & CURSOR/GEMINI-STYLE APP WINDOW */}
+        {/* 2. SECTION 1 — HERO & FLAGSHIP AGENT STUDIO SHOWCASE      */}
         {/* ========================================================= */}
         <section id="engine" className="pt-32 md:pt-40 text-center">
           <div className="mx-auto max-w-5xl px-6">
@@ -45,31 +45,32 @@ export default async function LandingPage() {
 
             {/* Dynamic CTA Buttons with Zero URL # Hash */}
             <HeroActionButtons initialSession={session} />
+          </div>
 
-            {/* Dual-Window Animated Showcase (Cursor/Gemini Style) */}
-            <div id="simulation" className="pt-4">
-              <DualWindowShowcase />
-            </div>
+          {/* Flagship Hero Agent Studio Showcase (100% Native Desktop Scale) */}
+          <div id="simulation" className="pt-10 px-4 sm:px-6 max-w-6xl mx-auto">
+            <AgentStudioShowcase />
           </div>
         </section>
 
         {/* ========================================================= */}
-        {/* 3. SECTION 2 — INTERACTIVE 3-CARD CAPABILITY SHOWCASE */}
+        {/* 3. SECTION 2 — 4 ALTERNATING CARDS CAPABILITY SHOWCASE     */}
         {/* ========================================================= */}
-        <section id="pipeline" className="mx-auto max-w-5xl px-6">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#FF2A5F]">
-              Autonomous Engine
+        <section id="pipeline" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-16 md:mb-24">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#FF2A5F] font-bold">
+              Autonomous Systems Cockpit
             </span>
-            <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            <h2 className="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
               Built for Zero-Regression Modernization
             </h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              Three synchronized systems running continuously to keep your monorepos alive.
+            <p className="mt-3 text-base text-zinc-400 leading-relaxed">
+              Real-time telemetry across Security Watch, 3D Architecture, Codemod Diffs, and Nightly Inngest Sweeps.
             </p>
           </div>
 
-          <CapabilityCards />
+          {/* 4 Alternating Zig-Zag Capability Cards (No Tabs) */}
+          <AlternatingShowcaseSection />
         </section>
 
         {/* ========================================================= */}
@@ -116,11 +117,6 @@ export default async function LandingPage() {
               {/* Dynamic Single Primary Button */}
               <FooterCtaButton initialSession={session} />
             </div>
-          </div>
-
-          {/* Simple Bottom Credit */}
-          <div className="mt-12 text-center text-xs font-mono text-zinc-600">
-            GRAFT // Revive • Next.js 16 • Tailwind v4 • Prisma 7 • Inngest • Kiroween 2026
           </div>
         </section>
       </main>

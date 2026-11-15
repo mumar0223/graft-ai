@@ -4,6 +4,8 @@ import type { SubAgentResultTab } from "../types";
 import { buildGroundedRulesBlock } from "./grounding";
 
 export interface AstScanParams {
+  tabId?: string;
+  tabTitle?: string;
   repoName: string;
   targetFiles?: string[];
   focusPackage?: string;
@@ -42,9 +44,11 @@ Perform a strictly factual AST and API deprecation audit based ONLY on the retri
     params.onChunk?.(chunk);
   }
 
+  const repoShort = params.repoName.split("/").pop() || params.repoName;
+
   return {
-    id: "tab-ast-deprecation",
-    title: "AST Deprecations",
+    id: params.tabId || `tab-ast-${repoShort}-${Date.now()}`,
+    title: params.tabTitle || (repoShort ? `AST: ${repoShort.slice(0, 16)}` : "AST Deprecations"),
     type: "ast_deprecation",
     icon: "file-code",
     summary: `AST audit identified deprecated patterns across ${params.targetFiles?.length || "core"} modules.`,

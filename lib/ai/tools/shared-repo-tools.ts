@@ -333,12 +333,17 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
       }),
       execute: async ({ repoName, targetFiles, focusPackage }) => {
         const targetName = repoName || ctx.defaultRepoName || "connected repository";
-        const toolId = `tool-ast-${Date.now()}`;
+        const repoClean = targetName.split("/").pop()?.replace(/[^a-zA-Z0-9_.-]/g, "") || "repo";
+        const toolId = `tool-ast-${repoClean}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const tabId = `tab-ast-${repoClean}-${toolId}`;
+        const tabTitle = targetName !== "connected repository" && targetName !== "repo"
+          ? `AST: ${repoClean.slice(0, 16)}`
+          : "AST Deprecations";
         const initialFiles = normalizeInspectedFiles(targetFiles ?? []);
 
         const initialTab: SubAgentResultTab = {
-          id: "tab-ast-deprecation",
-          title: "AST Deprecations",
+          id: tabId,
+          title: tabTitle,
           type: "ast_deprecation",
           icon: "file-code",
           summary: `Auditing AST syntax trees for ${targetName}...`,
@@ -347,7 +352,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
         };
         const initialToolCall: ToolCallItem = {
           id: toolId,
-          toolName: "AST Deprecation Agent",
+          toolName: `AST Audit: ${repoClean.slice(0, 16)}`,
           status: "calling",
           icon: "file-code",
           files: initialFiles.length > 0 ? initialFiles : undefined,
@@ -370,6 +375,8 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           }
 
           const tab = await runAstDeprecationSubAgent({
+            tabId,
+            tabTitle,
             repoName: grounded?.repoFullName || targetName,
             targetFiles,
             focusPackage,
@@ -406,12 +413,17 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
       }),
       execute: async ({ repoName, entryFile, depth }) => {
         const targetName = repoName || ctx.defaultRepoName || "connected repository";
-        const toolId = `tool-dep-${Date.now()}`;
+        const repoClean = targetName.split("/").pop()?.replace(/[^a-zA-Z0-9_.-]/g, "") || "repo";
+        const toolId = `tool-dep-${repoClean}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const tabId = `tab-dep-${repoClean}-${toolId}`;
+        const tabTitle = targetName !== "connected repository" && targetName !== "repo"
+          ? `Deps: ${repoClean.slice(0, 16)}`
+          : "Dependency Blast Radius";
         const initialFiles = normalizeInspectedFiles([entryFile]);
 
         const initialTab: SubAgentResultTab = {
-          id: "tab-dependency-tracer",
-          title: "Dependency Blast Radius",
+          id: tabId,
+          title: tabTitle,
           type: "dependency_tracer",
           icon: "network",
           summary: `Tracing dependency blast radius for ${entryFile || targetName}...`,
@@ -420,7 +432,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
         };
         const initialToolCall: ToolCallItem = {
           id: toolId,
-          toolName: "Dependency Tracer",
+          toolName: `Dependency Tracer: ${repoClean.slice(0, 16)}`,
           status: "calling",
           icon: "network",
           files: initialFiles.length > 0 ? initialFiles : undefined,
@@ -443,6 +455,8 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           }
 
           const tab = await runDependencyTracerSubAgent({
+            tabId,
+            tabTitle,
             repoName: grounded?.repoFullName || targetName,
             entryFile,
             depth,
@@ -479,12 +493,17 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
       }),
       execute: async ({ repoName, targetFramework, filesToMigrate }) => {
         const targetName = repoName || ctx.defaultRepoName || "connected repository";
-        const toolId = `tool-mig-${Date.now()}`;
+        const repoClean = targetName.split("/").pop()?.replace(/[^a-zA-Z0-9_.-]/g, "") || "repo";
+        const toolId = `tool-mig-${repoClean}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const tabId = `tab-migr-${repoClean}-${toolId}`;
+        const tabTitle = targetName !== "connected repository" && targetName !== "repo"
+          ? `PR: ${repoClean.slice(0, 16)}`
+          : "Migration Studio PR";
         const initialFiles = normalizeInspectedFiles(filesToMigrate ?? []);
 
         const initialTab: SubAgentResultTab = {
-          id: "tab-migration-synth",
-          title: "Migration Studio PR",
+          id: tabId,
+          title: tabTitle,
           type: "migration_synth",
           icon: "git-pull-request",
           summary: `Synthesizing migration diffs for ${targetName}...`,
@@ -493,7 +512,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
         };
         const initialToolCall: ToolCallItem = {
           id: toolId,
-          toolName: "Migration Synthesizer",
+          toolName: `Migration Synth: ${repoClean.slice(0, 16)}`,
           status: "calling",
           icon: "git-pull-request",
           files: initialFiles.length > 0 ? initialFiles : undefined,
@@ -516,6 +535,8 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           }
 
           const tab = await runMigrationSynthesizerSubAgent({
+            tabId,
+            tabTitle,
             repoName: grounded?.repoFullName || targetName,
             targetFramework,
             filesToMigrate,
@@ -553,13 +574,15 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
       }),
       execute: async ({ repoName, topic, query, targetFiles }) => {
         const targetName = repoName || ctx.defaultRepoName || "connected repository";
-        const toolId = `tool-custom-${Date.now()}`;
-        const tabId = `tab-custom-${Date.now()}`;
+        const repoClean = targetName.split("/").pop()?.replace(/[^a-zA-Z0-9_.-]/g, "") || "repo";
+        const toolId = `tool-custom-${repoClean}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const tabId = `tab-custom-${repoClean}-${toolId}`;
+        const tabTitle = `${topic.slice(0, 14)}: ${repoClean.slice(0, 10)}`;
         const initialFiles = normalizeInspectedFiles(targetFiles ?? []);
 
         const initialTab: SubAgentResultTab = {
           id: tabId,
-          title: topic.slice(0, 24),
+          title: tabTitle,
           type: "custom",
           icon: "compass",
           summary: `Investigating ${topic}...`,
@@ -591,6 +614,8 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
           }
 
           const tab = await runCustomArchaeologistSubAgent({
+            tabId,
+            tabTitle,
             repoName: grounded?.repoFullName || targetName,
             topic,
             query,

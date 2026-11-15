@@ -43,12 +43,22 @@ function getMermaid() {
         themeVariables: {
           darkMode: true,
           background: "#0E0812",
+          mainBkg: "#140D18",
+          nodeBorder: "#FF2A5F",
+          textColor: "#F8FAFC",
+          nodeTextColor: "#F8FAFC",
+          labelColor: "#F8FAFC",
+          edgeLabelBackground: "#140D18",
           primaryColor: "#FF2A5F",
-          primaryTextColor: "#F8FAFC",
+          primaryTextColor: "#FFFFFF",
           primaryBorderColor: "#FF2A5F",
-          lineColor: "#F43F5E",
-          secondaryColor: "#140D18",
+          lineColor: "#FF2A5F",
+          secondaryColor: "#1A0F20",
           tertiaryColor: "#09060C",
+          clusterBkg: "#140D18",
+          clusterBorder: "#28192D",
+          defaultLinkColor: "#FF2A5F",
+          titleColor: "#F8FAFC",
         },
       });
       return m.default;
@@ -61,7 +71,7 @@ function cleanMermaidDomErrors() {
   if (typeof document === "undefined") return;
   try {
     const errorEls = document.querySelectorAll(
-      "[id^='dmermaid'], [id^='dm_'], .error-icon, .mermaid-error"
+      "[id^='dmermaid'], .error-icon, .mermaid-error"
     );
     errorEls.forEach((el) => {
       try {
@@ -373,16 +383,18 @@ function MermaidBlock({ chart, isStreaming }: { chart: string; isStreaming?: boo
   const [isLightboxOpen, setIsLightboxOpen] = React.useState(false);
 
   React.useEffect(() => {
-    const cached = mermaidCache.get(rawChart);
-    if (cached) {
-      setSvgHtml(cached);
-      setHasSyntaxError(false);
-      return;
-    }
-
     let isMounted = true;
     const timer = setTimeout(async () => {
       try {
+        const cached = mermaidCache.get(rawChart);
+        if (cached) {
+          if (isMounted) {
+            setSvgHtml(cached);
+            setHasSyntaxError(false);
+          }
+          return;
+        }
+
         const mermaid = await getMermaid();
         
         // Pre-validate diagram syntax if parse is supported
@@ -394,11 +406,20 @@ function MermaidBlock({ chart, isStreaming }: { chart: string; isStreaming?: boo
           }
         }
 
-        const renderId = `m_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+        const renderId = `graft_diag_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
         const { svg } = await mermaid.render(renderId, rawChart);
         cleanMermaidDomErrors();
 
-        const cleanedSvg = svg.replace(/max-width:\s*[\d.]+px;?/gi, "");
+        // Ensure max-width is 100% and SVG has explicit responsive dimensions so it never collapses to 0px
+        const cleanedSvg = svg
+          .replace(/max-width:\s*[\d.]+px;?/gi, "max-width: 100%;")
+          .replace(/<svg\s+([^>]*)\s*>/i, (match, attrs) => {
+            let nextAttrs = attrs;
+            if (!nextAttrs.includes("width=")) {
+              nextAttrs = `width="100%" ${nextAttrs}`;
+            }
+            return `<svg ${nextAttrs}>`;
+          });
         mermaidCache.set(rawChart, cleanedSvg);
 
         if (isMounted) {
@@ -498,7 +519,7 @@ function MermaidBlock({ chart, isStreaming }: { chart: string; isStreaming?: boo
               className="w-full h-full flex items-center justify-center cursor-zoom-in group relative"
             >
               <div
-                className="w-full h-full flex items-center justify-center [&_svg]:max-h-[250px] [&_svg]:w-auto [&_svg]:max-w-full"
+                className="w-full h-full flex items-center justify-center [&_svg]:w-full [&_svg]:h-auto [&_svg]:max-h-[260px] [&_svg]:max-w-full [&_svg]:object-contain"
                 dangerouslySetInnerHTML={{ __html: svgHtml }}
               />
               <div className="pointer-events-none absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity rounded-md border border-[#28192D] bg-[#140D18]/90 px-2 py-0.5 text-[10px] font-mono text-zinc-200 flex items-center gap-1">

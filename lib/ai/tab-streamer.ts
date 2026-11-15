@@ -100,7 +100,10 @@ export function createTabStreamer(
         trackedFiles = normalizeInspectedFiles([...trackedFiles, ...extraFiles]);
       }
       const completedTab: SubAgentResultTab = {
+        ...initialTab,
         ...finalTab,
+        id: initialTab.id,
+        title: finalTab.title || initialTab.title,
         markdown: finalTab.markdown || accumulatedMarkdown,
         status: "completed",
       };

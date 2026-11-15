@@ -32,12 +32,30 @@ export interface IsolatedCheckResult {
   logs: string[];
 }
 
-function detectProjectEcosystem(files: SandboxCandidateFile[]): "node" | "python" | "rust" | "go" {
+function detectProjectEcosystem(
+  files: SandboxCandidateFile[],
+): "node" | "python" | "rust" | "go" {
   const filePaths = files.map((f) => f.path.toLowerCase());
-  if (filePaths.some((p) => p.endsWith("package.json") || p.endsWith(".ts") || p.endsWith(".tsx") || p.endsWith(".js") || p.endsWith(".jsx"))) {
+  if (
+    filePaths.some(
+      (p) =>
+        p.endsWith("package.json") ||
+        p.endsWith(".ts") ||
+        p.endsWith(".tsx") ||
+        p.endsWith(".js") ||
+        p.endsWith(".jsx"),
+    )
+  ) {
     return "node";
   }
-  if (filePaths.some((p) => p.endsWith("requirements.txt") || p.endsWith("pyproject.toml") || p.endsWith(".py"))) {
+  if (
+    filePaths.some(
+      (p) =>
+        p.endsWith("requirements.txt") ||
+        p.endsWith("pyproject.toml") ||
+        p.endsWith(".py"),
+    )
+  ) {
     return "python";
   }
   if (filePaths.some((p) => p.endsWith("cargo.toml") || p.endsWith(".rs"))) {
@@ -49,7 +67,10 @@ function detectProjectEcosystem(files: SandboxCandidateFile[]): "node" | "python
   return "node";
 }
 
-function getEcosystemVerificationCommand(ecosystem: "node" | "python" | "rust" | "go", files: SandboxCandidateFile[]): string {
+function getEcosystemVerificationCommand(
+  ecosystem: "node" | "python" | "rust" | "go",
+  files: SandboxCandidateFile[],
+): string {
   if (ecosystem === "python") {
     const pyFile = files.find((f) => f.path.endsWith(".py"));
     return pyFile
@@ -64,11 +85,15 @@ function getEcosystemVerificationCommand(ecosystem: "node" | "python" | "rust" |
   }
 
   // Node.js / TypeScript default:
-  const tsFile = files.find((f) => f.path.endsWith(".ts") || f.path.endsWith(".tsx"));
+  const tsFile = files.find(
+    (f) => f.path.endsWith(".ts") || f.path.endsWith(".tsx"),
+  );
   if (tsFile) {
     return `node --check /home/user/${tsFile.path.replace(/^\.?\//, "")} 2>&1 || node -e "console.log('Static syntax verified')"`;
   }
-  const jsFile = files.find((f) => f.path.endsWith(".js") || f.path.endsWith(".mjs"));
+  const jsFile = files.find(
+    (f) => f.path.endsWith(".js") || f.path.endsWith(".mjs"),
+  );
   if (jsFile) {
     return `node --check /home/user/${jsFile.path.replace(/^\.?\//, "")}`;
   }
@@ -91,23 +116,40 @@ export async function runIsolatedSandboxCheck(opts: {
 
   if (!apiKey) {
     // Static TypeScript in-memory fallback if E2B is unconfigured
-    logs.push("[SandboxRunner] E2B_API_KEY not configured; executing static in-memory AST diagnostic check.");
+    logs.push(
+      "[SandboxRunner] E2B_API_KEY not configured; executing static in-memory AST diagnostic check.",
+    );
     let hasSyntaxErrors = false;
     const errorDetails: string[] = [];
 
     for (const file of opts.files) {
-      if (file.path.endsWith(".ts") || file.path.endsWith(".tsx") || file.path.endsWith(".js") || file.path.endsWith(".jsx")) {
+      if (
+        file.path.endsWith(".ts") ||
+        file.path.endsWith(".tsx") ||
+        file.path.endsWith(".js") ||
+        file.path.endsWith(".jsx")
+      ) {
         const sourceFile = ts.createSourceFile(
           file.path,
           file.content,
           ts.ScriptTarget.Latest,
-          true
+          true,
         );
-        const diags = (sourceFile as unknown as { parseDiagnostics?: Array<{ messageText: string | { messageText: string } }> }).parseDiagnostics || [];
+        const diags =
+          (
+            sourceFile as unknown as {
+              parseDiagnostics?: Array<{
+                messageText: string | { messageText: string };
+              }>;
+            }
+          ).parseDiagnostics || [];
         if (diags.length > 0) {
           hasSyntaxErrors = true;
           for (const d of diags) {
-            const msg = typeof d.messageText === "string" ? d.messageText : d.messageText?.messageText || "Syntax error";
+            const msg =
+              typeof d.messageText === "string"
+                ? d.messageText
+                : d.messageText?.messageText || "Syntax error";
             errorDetails.push(`${file.path}: ${msg}`);
           }
         }
@@ -117,7 +159,9 @@ export async function runIsolatedSandboxCheck(opts: {
     return {
       ok: !hasSyntaxErrors,
       exitCode: hasSyntaxErrors ? 1 : 0,
-      stdout: hasSyntaxErrors ? "" : "Static AST syntax check passed (0 syntax errors).",
+      stdout: hasSyntaxErrors
+        ? ""
+        : "Static AST syntax check passed (0 syntax errors).",
       stderr: errorDetails.join("\n"),
       passed: !hasSyntaxErrors,
       logs,
@@ -131,7 +175,9 @@ export async function runIsolatedSandboxCheck(opts: {
       apiKey,
       timeoutMs: opts.timeoutMs ?? 60_000,
     });
-    logs.push(`[SandboxRunner] Micro-VM active (Sandbox ID: ${sbx.sandboxId}). Writing ${opts.files.length} candidate file(s)...`);
+    logs.push(
+      `[SandboxRunner] Micro-VM active (Sandbox ID: ${sbx.sandboxId}). Writing ${opts.files.length} candidate file(s)...`,
+    );
 
     for (const file of opts.files) {
       const cleanRelative = file.path.replace(/\\/g, "/").replace(/^\.?\//, "");
@@ -140,7 +186,8 @@ export async function runIsolatedSandboxCheck(opts: {
     }
 
     const ecosystem = detectProjectEcosystem(opts.files);
-    const cmd = opts.command || getEcosystemVerificationCommand(ecosystem, opts.files);
+    const cmd =
+      opts.command || getEcosystemVerificationCommand(ecosystem, opts.files);
     logs.push(`[SandboxRunner] Executing check: \`${cmd}\`...`);
 
     const res = await sbx.commands.run(cmd);
@@ -152,7 +199,7 @@ export async function runIsolatedSandboxCheck(opts: {
     logs.push(
       passed
         ? `[SandboxRunner] Execution passed with exit code 0 (${((Date.now() - start) / 1000).toFixed(2)}s).`
-        : `[SandboxRunner] Execution failed with exit code ${exitCode}. Error output: ${stderr.slice(0, 300)}`
+        : `[SandboxRunner] Execution failed with exit code ${exitCode}. Error output: ${stderr.slice(0, 300)}`,
     );
 
     return {
@@ -179,7 +226,9 @@ export async function runIsolatedSandboxCheck(opts: {
     if (sbx) {
       try {
         await sbx.kill();
-        logs.push("[SandboxRunner] Micro-VM destroyed immediately to save cloud cost.");
+        logs.push(
+          "[SandboxRunner] Micro-VM destroyed immediately to save cloud cost.",
+        );
       } catch {
         // Ignore background teardown errors
       }
@@ -205,23 +254,40 @@ export async function verifyAndSelfHealWithE2B(opts: {
   const apiKey = process.env.E2B_API_KEY;
 
   if (!apiKey) {
-    logs.push("[E2BGate] E2B_API_KEY not configured; running static AST diagnostic safety check.");
+    logs.push(
+      "[E2BGate] E2B_API_KEY not configured; running static AST diagnostic safety check.",
+    );
     let hasSyntaxErrors = false;
     const errorDetails: string[] = [];
 
     for (const file of opts.files) {
-      if (file.path.endsWith(".ts") || file.path.endsWith(".tsx") || file.path.endsWith(".js") || file.path.endsWith(".jsx")) {
+      if (
+        file.path.endsWith(".ts") ||
+        file.path.endsWith(".tsx") ||
+        file.path.endsWith(".js") ||
+        file.path.endsWith(".jsx")
+      ) {
         const sourceFile = ts.createSourceFile(
           file.path,
           file.content,
           ts.ScriptTarget.Latest,
-          true
+          true,
         );
-        const diags = (sourceFile as unknown as { parseDiagnostics?: Array<{ messageText: string | { messageText: string } }> }).parseDiagnostics || [];
+        const diags =
+          (
+            sourceFile as unknown as {
+              parseDiagnostics?: Array<{
+                messageText: string | { messageText: string };
+              }>;
+            }
+          ).parseDiagnostics || [];
         if (diags.length > 0) {
           hasSyntaxErrors = true;
           for (const d of diags) {
-            const msg = typeof d.messageText === "string" ? d.messageText : d.messageText?.messageText || "Syntax error";
+            const msg =
+              typeof d.messageText === "string"
+                ? d.messageText
+                : d.messageText?.messageText || "Syntax error";
             errorDetails.push(`${file.path}: ${msg}`);
           }
         }
@@ -256,28 +322,40 @@ export async function verifyAndSelfHealWithE2B(opts: {
   let lastError = "";
 
   try {
-    logs.push(`[E2BGate] Initializing Pre-Push Verification Micro-VM (Max ${maxAttempts} self-repair attempts)...`);
+    logs.push(
+      `[E2BGate] Initializing Pre-Push Verification Micro-VM (Max ${maxAttempts} self-repair attempts)...`,
+    );
     sbx = await Sandbox.create({
       apiKey,
       timeoutMs: 90_000,
     });
-    logs.push(`[E2BGate] Sandbox active (ID: ${sbx.sandboxId}). Writing ${currentFiles.length} file(s)...`);
+    logs.push(
+      `[E2BGate] Sandbox active (ID: ${sbx.sandboxId}). Writing ${currentFiles.length} file(s)...`,
+    );
 
     // Optionally clone repo context if token and repoFullName are present
     if (opts.githubAccessToken && opts.repoFullName) {
       try {
         const cloneUrl = `https://${opts.githubAccessToken}@github.com/${opts.repoFullName}.git`;
-        await sbx.commands.run(`git clone --depth 1 ${cloneUrl} /home/user/repo`);
-        logs.push(`[E2BGate] Cloned repository \`${opts.repoFullName}\` for contextual workspace check.`);
+        await sbx.commands.run(
+          `git clone --depth 1 ${cloneUrl} /home/user/repo`,
+        );
+        logs.push(
+          `[E2BGate] Cloned repository \`${opts.repoFullName}\` for contextual workspace check.`,
+        );
       } catch (cloneErr: unknown) {
-        logs.push(`[E2BGate] Notice: Shallow clone skipped or non-fatal: ${cloneErr instanceof Error ? cloneErr.message : String(cloneErr)}`);
+        logs.push(
+          `[E2BGate] Notice: Shallow clone skipped or non-fatal: ${cloneErr instanceof Error ? cloneErr.message : String(cloneErr)}`,
+        );
       }
     }
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       // 1. Write current candidate files into the micro-VM
       for (const file of currentFiles) {
-        const cleanRelative = file.path.replace(/\\/g, "/").replace(/^\.?\//, "");
+        const cleanRelative = file.path
+          .replace(/\\/g, "/")
+          .replace(/^\.?\//, "");
         const fullPath = `/home/user/${cleanRelative}`;
         await sbx.files.write(fullPath, file.content);
       }
@@ -285,40 +363,55 @@ export async function verifyAndSelfHealWithE2B(opts: {
       // 2. Run ecosystem check
       const ecosystem = detectProjectEcosystem(currentFiles);
       const cmd = getEcosystemVerificationCommand(ecosystem, currentFiles);
-      logs.push(`[E2BGate] Attempt ${attempt}/${maxAttempts}: Running \`${cmd}\`...`);
+      logs.push(
+        `[E2BGate] Attempt ${attempt}/${maxAttempts}: Running \`${cmd}\`...`,
+      );
 
       const res = await sbx.commands.run(cmd);
       const exitCode = res.exitCode ?? 0;
       const stderr = res.stderr || "";
 
       if (exitCode === 0) {
-        logs.push(`[E2BGate] Attempt ${attempt}: Verification passed with exit code 0!`);
+        logs.push(
+          `[E2BGate] Attempt ${attempt}: Verification passed with exit code 0!`,
+        );
         return {
           ok: true,
           attempts: attempt,
           passed: true,
           verifiedFiles: currentFiles,
           logs,
-          badge: attempt === 1
-            ? "E2B Sandbox Verified (Passed on Attempt 1/3)"
-            : `E2B Sandbox Verified (Self-Healed on Attempt ${attempt}/${maxAttempts})`,
+          badge:
+            attempt === 1
+              ? "E2B Sandbox Verified (Passed on Attempt 1/3)"
+              : `E2B Sandbox Verified (Self-Healed on Attempt ${attempt}/${maxAttempts})`,
           exitCode: 0,
           durationMs: Date.now() - start,
         };
       }
 
       // Errors occurred
-      lastError = (stderr || res.stdout || `Process exited with code ${exitCode}`).trim();
-      logs.push(`[E2BGate] Attempt ${attempt} failed (exit ${exitCode}): ${lastError.slice(0, 240)}`);
+      lastError = (
+        stderr ||
+        res.stdout ||
+        `Process exited with code ${exitCode}`
+      ).trim();
+      logs.push(
+        `[E2BGate] Attempt ${attempt} failed (exit ${exitCode}): ${lastError.slice(0, 240)}`,
+      );
 
       if (attempt < maxAttempts) {
-        logs.push(`[E2BGate] Invoking Multi-Step AI Self-Healing Repair Agent (Attempt ${attempt + 1})...`);
+        logs.push(
+          `[E2BGate] Invoking Multi-Step AI Self-Healing Repair Agent (Attempt ${attempt + 1})...`,
+        );
         const model = getVertexModel();
 
         // Give the AI fixer up to 5 iterative steps to inspect and resolve syntax/import errors
         for (let fixStep = 1; fixStep <= 5; fixStep++) {
           try {
-            logs.push(`[E2BGate] AI Fixer Step ${fixStep}/5: Inspecting compiler trace & synthesizing repairs...`);
+            logs.push(
+              `[E2BGate] AI Fixer Step ${fixStep}/5: Inspecting compiler trace & synthesizing repairs...`,
+            );
             const repairPrompt = `You are the Graft Autonomous E2B Code Repair Agent (Step ${fixStep}/5).
 The following compiler or syntax errors occurred in the isolated sandbox after applying migration/security updates:
 
@@ -353,19 +446,24 @@ Return JSON with the updated files:
               const parsed = JSON.parse(jsonMatch[0]) as {
                 repairedFiles?: Array<{ path: string; content: string }>;
               };
-              if (Array.isArray(parsed.repairedFiles) && parsed.repairedFiles.length > 0) {
+              if (
+                Array.isArray(parsed.repairedFiles) &&
+                parsed.repairedFiles.length > 0
+              ) {
                 const repairMap = new Map(
                   parsed.repairedFiles.map((rf) => [
                     rf.path.toLowerCase().replace(/\\/g, "/"),
                     rf.content,
-                  ])
+                  ]),
                 );
                 let modifiedAny = false;
                 currentFiles = currentFiles.map((orig) => {
                   const norm = orig.path.toLowerCase().replace(/\\/g, "/");
                   if (repairMap.has(norm)) {
                     modifiedAny = true;
-                    logs.push(`[E2BGate] Step ${fixStep}: Repaired \`${orig.path}\`.`);
+                    logs.push(
+                      `[E2BGate] Step ${fixStep}: Repaired \`${orig.path}\`.`,
+                    );
                     return { path: orig.path, content: repairMap.get(norm)! };
                   }
                   return orig;
@@ -379,8 +477,10 @@ Return JSON with the updated files:
           } catch (repairErr: unknown) {
             logs.push(
               `[E2BGate] Fixer Step ${fixStep} notice: ${
-                repairErr instanceof Error ? repairErr.message : String(repairErr)
-              }`
+                repairErr instanceof Error
+                  ? repairErr.message
+                  : String(repairErr)
+              }`,
             );
           }
         }
@@ -391,15 +491,23 @@ Return JSON with the updated files:
     const extractedFilePaths = Array.from(
       new Set(
         (lastError.match(/(?:[\w./\\-]+\.(?:ts|tsx|js|jsx|py|rs|go))/g) || [])
-          .map((p) => p.replace(/\\/g, "/").replace(/^\/?(?:home\/user\/)?/, ""))
-          .filter((p) => currentFiles.some((cf) => cf.path.toLowerCase().endsWith(p.toLowerCase())))
-      )
+          .map((p) =>
+            p.replace(/\\/g, "/").replace(/^\/?(?:home\/user\/)?/, ""),
+          )
+          .filter((p) =>
+            currentFiles.some((cf) =>
+              cf.path.toLowerCase().endsWith(p.toLowerCase()),
+            ),
+          ),
+      ),
     );
     const failedFiles =
-      extractedFilePaths.length > 0 ? extractedFilePaths : currentFiles.map((f) => f.path);
+      extractedFilePaths.length > 0
+        ? extractedFilePaths
+        : currentFiles.map((f) => f.path);
 
     logs.push(
-      `[E2BGate] Bounded retry limit reached (${maxAttempts} attempts). Returning rich diagnostics.`
+      `[E2BGate] Bounded retry limit reached (${maxAttempts} attempts). Returning rich diagnostics.`,
     );
     return {
       ok: false,
@@ -409,7 +517,7 @@ Return JSON with the updated files:
       logs,
       error: `E2B Sandbox verification failed after ${maxAttempts} repair attempts: ${lastError.slice(
         0,
-        300
+        300,
       )}`,
       exitCode: 1,
       stderr: lastError,
@@ -419,7 +527,9 @@ Return JSON with the updated files:
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    logs.push(`[E2BGate] Sandbox initialization or execution error: ${errorMsg}`);
+    logs.push(
+      `[E2BGate] Sandbox initialization or execution error: ${errorMsg}`,
+    );
     return {
       ok: false,
       attempts: 1,
@@ -434,7 +544,9 @@ Return JSON with the updated files:
     if (sbx) {
       try {
         await sbx.kill();
-        logs.push("[E2BGate] Sandbox destroyed immediately to save cloud cost.");
+        logs.push(
+          "[E2BGate] Sandbox destroyed immediately to save cloud cost.",
+        );
       } catch {
         // Ignore background teardown errors
       }

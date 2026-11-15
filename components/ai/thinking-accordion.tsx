@@ -24,19 +24,13 @@ export function ThinkingAccordion({
   toolCalls = [],
   completedDurationSeconds,
 }: ThinkingAccordionProps) {
-  const [seconds, setSeconds] = React.useState(0);
+  const [seconds, setSeconds] = React.useState(completedDurationSeconds || 0);
   const [isOpen, setIsOpen] = React.useState(false);
-  const lastDurationRef = React.useRef(completedDurationSeconds || 0);
 
   React.useEffect(() => {
     if (!isStreaming) return;
-    const start =
-      Date.now() -
-      (lastDurationRef.current > 0 ? lastDurationRef.current * 1000 : 0);
     const interval = setInterval(() => {
-      const elapsed = Math.max(1, Math.round((Date.now() - start) / 1000));
-      lastDurationRef.current = elapsed;
-      setSeconds(elapsed);
+      setSeconds((prev) => prev + 1);
     }, 1000);
 
     return () => clearInterval(interval);
@@ -63,20 +57,18 @@ export function ThinkingAccordion({
     return null;
   }
 
-  const resolvedDuration =
+  const finalDuration =
     typeof completedDurationSeconds === "number" && completedDurationSeconds > 0
       ? completedDurationSeconds
-      : lastDurationRef.current > 0
-        ? lastDurationRef.current
-        : seconds > 0
-          ? seconds
-          : undefined;
+      : seconds > 0
+        ? seconds
+        : undefined;
 
   const formatted = seconds < 10 ? `0${seconds}` : `${seconds}`;
   const headerText = isStreaming
     ? `Thinking... ${seconds > 0 ? `(${formatted}s)` : ""}`
-    : resolvedDuration !== undefined
-      ? `Thought for ${resolvedDuration}s`
+    : finalDuration !== undefined
+      ? `Thought for ${finalDuration}s`
       : "Thought";
 
   return (
@@ -104,12 +96,12 @@ export function ThinkingAccordion({
 
       {/* Expanded Accordion Body (clean tool actions list only, ZERO thought text, ZERO card wrappers) */}
       {isOpen && (
-        <div className="mt-2 pl-2 space-y-2 text-xs text-zinc-300 animate-in fade-in-50 duration-150">
+        <div className="mt-2 pl-2 space-y-2 text-xs text-zinc-300 animate-in fade-in-50 duration-150 overflow-x-auto scrollbar-thin scrollbar-thumb-[#FF2A5F]/40 hover:scrollbar-thumb-[#FF2A5F]/80 scrollbar-track-transparent pb-1">
           {toolCalls.map((tc, idx) => {
             const isCalling = tc.status === "calling";
             const isError = tc.status === "error";
             return (
-              <div key={idx} className="flex items-center gap-2 py-0.5">
+              <div key={idx} className="flex items-center gap-2 py-0.5 whitespace-nowrap">
                 <span className="shrink-0">
                   {isCalling ? (
                     <Loader2 className="h-3.5 w-3.5 text-[#FF2A5F] animate-spin" />

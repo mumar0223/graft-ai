@@ -248,7 +248,7 @@
 }
 
 /* Suppress Mermaid.js automatic error DOM element injection into document.body */
-[id^="dmermaid"], [id^="dm_"], .error-icon, .mermaid-error {
+[id^="dmermaid"], .error-icon, .mermaid-error {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
