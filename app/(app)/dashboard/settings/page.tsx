@@ -4,11 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { SettingsMainView } from "@/components/dashboard/settings-main-view";
 
 const DEFAULT_SETTINGS = {
-  themeMode: "dark",
-  colorAccent: "crimson",
   isolatedContainer: true,
   autoOpenPRs: false,
-  strictTypeScript: true,
+  strictInvariants: true,
 };
 
 export default async function SettingsPage() {
@@ -27,8 +25,8 @@ export default async function SettingsPage() {
   const initialSettings = {
     ...DEFAULT_SETTINGS,
     ...userSettings,
-    themeMode: "dark" as const,
-    colorAccent: "crimson" as const,
+    strictInvariants:
+      userSettings.strictInvariants ?? userSettings.strictTypeScript ?? DEFAULT_SETTINGS.strictInvariants,
   };
 
   return <SettingsMainView user={session.user} initialSettings={initialSettings} />;

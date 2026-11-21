@@ -3,11 +3,9 @@ import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
 const DEFAULT_SETTINGS = {
-  themeMode: "dark",
-  colorAccent: "crimson",
   isolatedContainer: true,
   autoOpenPRs: false,
-  strictTypeScript: true,
+  strictInvariants: true,
 };
 
 export async function GET() {
@@ -27,6 +25,8 @@ export async function GET() {
     settings: {
       ...DEFAULT_SETTINGS,
       ...userSettings,
+      strictInvariants:
+        userSettings.strictInvariants ?? userSettings.strictTypeScript ?? DEFAULT_SETTINGS.strictInvariants,
     },
   });
 }
@@ -46,16 +46,24 @@ export async function PATCH(req: Request) {
     });
 
     const currentSettings = (user?.settings as Record<string, any>) || DEFAULT_SETTINGS;
+    const strictInvariants =
+      typeof body.strictInvariants === "boolean"
+        ? body.strictInvariants
+        : typeof body.strictTypeScript === "boolean"
+          ? body.strictTypeScript
+          : undefined;
 
-    // Merge incoming changes
-    const updatedSettings = {
+    // Merge incoming changes (clean operational settings only)
+    const updatedSettings: Record<string, any> = {
       ...currentSettings,
-      ...(typeof body.themeMode === "string" ? { themeMode: body.themeMode } : {}),
-      ...(typeof body.colorAccent === "string" ? { colorAccent: body.colorAccent } : {}),
       ...(typeof body.isolatedContainer === "boolean" ? { isolatedContainer: body.isolatedContainer } : {}),
       ...(typeof body.autoOpenPRs === "boolean" ? { autoOpenPRs: body.autoOpenPRs } : {}),
-      ...(typeof body.strictTypeScript === "boolean" ? { strictTypeScript: body.strictTypeScript } : {}),
+      ...(strictInvariants !== undefined ? { strictInvariants, strictTypeScript: strictInvariants } : {}),
     };
+
+    // Remove obsolete ghost fields if present
+    delete updatedSettings.themeMode;
+    delete updatedSettings.colorAccent;
 
     await prisma.user.update({
       where: { id: session.user.id },

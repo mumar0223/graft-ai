@@ -38,6 +38,7 @@ export interface RepositoryOption {
 interface CodebaseMapCockpitProps {
   repositories: RepositoryOption[];
   initialRepoId?: string | null;
+  initialChatId?: string | null;
   initialMapData?: {
     graph: { nodes: GraphNode[]; edges: GraphEdge[] };
     fileTree: FileNodeItem[];
@@ -47,6 +48,7 @@ interface CodebaseMapCockpitProps {
 export function CodebaseMapCockpit({
   repositories,
   initialRepoId = null,
+  initialChatId = null,
   initialMapData = null,
 }: CodebaseMapCockpitProps) {
   const router = useRouter();
@@ -66,6 +68,9 @@ export function CodebaseMapCockpit({
     null,
   );
   const [reviewedFiles, setReviewedFiles] = React.useState<string[]>([]);
+  const handleFileReview = React.useCallback((files: string[]) => {
+    setReviewedFiles(files);
+  }, []);
   const [searchRepoQuery, setSearchRepoQuery] = React.useState("");
 
   // Map data & Client cache
@@ -626,9 +631,10 @@ export function CodebaseMapCockpit({
       <AiChatSidebar
         repoName={selectedRepo?.name || "Codebase"}
         repositoryId={selectedRepo?.id}
+        initialChatId={initialChatId}
         isOpen={isAiSidebarOpen}
         onToggleOpen={() => setIsAiSidebarOpen(!isAiSidebarOpen)}
-        onFileReview={(files) => setReviewedFiles(files)}
+        onFileReview={handleFileReview}
       />
     </div>
   );

@@ -60,7 +60,7 @@ inclusion: always
 ## Agent Studio Validation
 
 - Test direct `/dashboard/agent-studio?chatId=<id>` hydration without a welcome-screen flash and verify conversation/message ownership.
-- Test Agent Studio SSE event ordering, `stopWhen: isStepCount(8)`, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
+- Test Agent Studio SSE event ordering, `runAutonomousStreamSession` multi-round continuation, bounded retry backoff/jitter, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
 - Test parallel sub-agent execution, 60ms `createTabStreamer` throttling, live SwarmTabs, Executive Briefing placement, and ThinkingAccordion null behavior when no tools are called.
 - Test StudioInput typing during streams, send-button disable state, Shift+Enter, scroll lock, scroll-to-bottom pill, retry-in-place error cards, history rail actions, and in-chat repository selection.
 
@@ -74,7 +74,7 @@ inclusion: always
 
 ## Shared AI and Grounding Validation
 
-- Test both `/api/ai/stream` and `/api/ai/studio/stream` with `stopWhen: isStepCount(8)`, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
+- Test both `/api/ai/stream` and `/api/ai/studio/stream` with `runAutonomousStreamSession`, multi-round continuation inside one assistant bubble and SSE connection, bounded retry backoff/jitter, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
 - Test `repo-file-tools` chunking: 450-line preview threshold, 250-line large-file preview, 350-line range cap, 500-character line cap, 12-file batch cap, and ten-file grounded context cap.
 - Test the eleven shared archaeology/security/sandbox tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
 - Test `createTabStreamer`, inspected-file normalization, path matching, 60ms throttling, `.setFiles()`, `.fail()`, and error-status tab rendering.

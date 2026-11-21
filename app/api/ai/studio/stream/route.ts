@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { streamText, isStepCount } from "ai";
+import { runAutonomousStreamSession } from "@/lib/ai/autonomous-runner";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getStudioTools, type StudioInteractiveUi } from "@/lib/ai/studio-tools";
 import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
@@ -264,40 +264,35 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
 - FORMATTING: Use GitHub-Flavored Markdown tables (\`| Col | Col |\`), NEVER ASCII \`+---+\` box tables inside code blocks. Tag every code block cleanly (\`\`\`ts, \`\`\`tsx, \`\`\`diff, \`\`\`json). In \`\`\`mermaid diagrams, quote node labels with spaces or punctuation (\`A["label"]\`). When visualizing real metrics or counts retrieved by tools, you may emit an interactive \`\`\`chart JSON block (\`{ "chartType": "bar" | "line" | "area" | "pie", "title": "...", "data": [...] }\`).
 - CASUAL CHAT & DIRECT QUESTIONS: If the user sends a greeting or general question that doesn't require repo tools, answer conversationally without invoking tools.`;
 
-          const result = streamText({
-            model,
-            system: systemPrompt,
-            messages: rawMessages,
-            tools,
-            stopWhen: isStepCount(8),
-            abortSignal: req.signal,
-            temperature: 0.2,
-          });
-
-          let fullAssistantText = "";
-
-          for await (const part of result.fullStream) {
-            if (req.signal.aborted) break;
-            if (part.type === "reasoning-delta") {
-              const partObj = part as { textDelta?: string; text?: string };
-              const delta = partObj.textDelta || partObj.text || "";
-              if (delta) {
-                fullThoughtsText += delta;
-                sendEvent("thought_delta", { delta });
-              }
-            } else if (part.type === "text-delta") {
-              const partObj = part as { textDelta?: string; text?: string };
-              const delta = partObj.textDelta || partObj.text || "";
-              if (delta) {
-                fullAssistantText += delta;
-                sendEvent("text_delta", { delta });
-              }
-            }
-          }
+          const { fullAssistantText, fullThoughtsText: sessionThoughts } =
+            await runAutonomousStreamSession({
+              model,
+              system: systemPrompt,
+              initialMessages: rawMessages,
+              tools,
+              abortSignal: req.signal,
+              callbacks: {
+                onThoughtDelta: (delta) => {
+                  fullThoughtsText += delta;
+                  sendEvent("thought_delta", { delta });
+                },
+                onTextDelta: (delta) => {
+                  sendEvent("text_delta", { delta });
+                },
+              },
+              options: {
+                maxRounds: 5,
+                maxStepsPerRound: 10,
+                temperature: 0.2,
+                rolePromptContext: "autonomous codebase modernization and architecture inspection",
+              },
+            });
 
           const currentDuration = Math.max(1, Math.round((Date.now() - startTime) / 1000));
           const totalDuration = baseDuration + currentDuration;
-          const combinedThoughts = [baseThoughts, fullThoughtsText.trim()].filter(Boolean).join("\n");
+          const combinedThoughts = [baseThoughts, (sessionThoughts || fullThoughtsText).trim()]
+            .filter(Boolean)
+            .join("\n");
 
           let finalAssistantMessageId = assistantMessageId;
 

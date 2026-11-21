@@ -1,5 +1,6 @@
 import { Sandbox } from "@e2b/code-interpreter";
 import { generateText } from "ai";
+import { withAiRetry } from "@/lib/ai/autonomous-runner";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import ts from "typescript";
 
@@ -434,11 +435,15 @@ Return JSON with the updated files:
   ]
 }`;
 
-            const repairRes = await generateText({
-              model,
-              prompt: repairPrompt,
-              temperature: 0.1,
-            });
+            const repairRes = await withAiRetry(
+              () =>
+                generateText({
+                  model,
+                  prompt: repairPrompt,
+                  temperature: 0.1,
+                }),
+              { label: "E2B Autonomous Code Repair" }
+            );
 
             const rawText = repairRes.text.trim();
             const jsonMatch = rawText.match(/\{[\s\S]*\}/);

@@ -1,4 +1,4 @@
-import { streamText } from "ai";
+import { streamTextWithRetry } from "../autonomous-runner";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
 import { buildGroundedRulesBlock } from "./grounding";
@@ -31,17 +31,15 @@ Provide a strictly verified, evidence-backed codebase audit dossier using ONLY t
 - Include real language-tagged code excerpts or \`\`\`diff fixes derived from the actual source lines, and use GFM Markdown tables (never ASCII box tables).
 - Clearly distinguish verified facts from anything not yet retrieved.`;
 
-  const result = streamText({
-    model,
-    prompt,
-    temperature: 0.3,
-  });
-
-  let fullText = "";
-  for await (const chunk of result.textStream) {
-    fullText += chunk;
-    params.onChunk?.(chunk);
-  }
+  const fullText = await streamTextWithRetry(
+    {
+      model,
+      prompt,
+      temperature: 0.3,
+      onChunk: params.onChunk,
+    },
+    { label: "Custom Archaeologist SubAgent" }
+  );
 
   return {
     id: params.tabId || `tab-custom-${Date.now()}`,

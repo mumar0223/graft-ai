@@ -11,11 +11,9 @@ import {
 } from "lucide-react";
 
 interface SettingsState {
-  themeMode?: string;
-  colorAccent?: string;
   isolatedContainer: boolean;
   autoOpenPRs: boolean;
-  strictTypeScript: boolean;
+  strictInvariants: boolean;
 }
 
 interface SettingsMainViewProps {
@@ -24,17 +22,16 @@ interface SettingsMainViewProps {
     email: string;
     name?: string | null;
   };
-  initialSettings?: Partial<SettingsState>;
+  initialSettings?: Partial<SettingsState & { strictTypeScript?: boolean }>;
 }
 
 export function SettingsMainView({ user, initialSettings }: SettingsMainViewProps) {
   // Master Settings State
   const [settings, setSettings] = React.useState<SettingsState>({
-    themeMode: initialSettings?.themeMode || "dark",
-    colorAccent: initialSettings?.colorAccent || "crimson",
     isolatedContainer: initialSettings?.isolatedContainer ?? true,
     autoOpenPRs: initialSettings?.autoOpenPRs ?? false,
-    strictTypeScript: initialSettings?.strictTypeScript ?? true,
+    strictInvariants:
+      initialSettings?.strictInvariants ?? initialSettings?.strictTypeScript ?? true,
   });
 
   // Floating Toast State
@@ -100,11 +97,9 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
   // Reset to Defaults
   const handleResetDefaults = () => {
     const defaults: SettingsState = {
-      themeMode: "dark",
-      colorAccent: "crimson",
       isolatedContainer: true,
       autoOpenPRs: false,
-      strictTypeScript: true,
+      strictInvariants: true,
     };
     setSettings(defaults);
     scheduleDebouncedSave(defaults);
@@ -171,7 +166,7 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                     </p>
                     <div className="mt-2 text-[11px] font-mono text-muted-foreground/80 bg-secondary/40 p-2.5 rounded-lg border border-border/40">
                       <span className="text-emerald-400 font-semibold">How it works: </span>
-                      Graft spins up a dedicated Linux micro-VM with Node.js and tests whether modified packages compile and run tests in complete isolation before proposing changes to your dashboard.
+                      Graft spins up a dedicated Linux micro-VM with Node.js, Python, Rust, and Go runtimes to test whether modified packages compile and run tests in complete isolation before proposing changes.
                     </div>
                   </div>
                 </div>
@@ -205,8 +200,12 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                       <h3 className="text-xs font-mono font-bold text-foreground">
                         Auto-Open Pull Requests on Nightly Pass
                       </h3>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-secondary text-muted-foreground border border-border/60">
-                        Staged (Human Review)
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                        settings.autoOpenPRs
+                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                          : "bg-secondary text-muted-foreground border-border/60"
+                      }`}>
+                        {settings.autoOpenPRs ? "Autonomous (Direct PR)" : "Staged (Human Review)"}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
@@ -214,7 +213,7 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                     </p>
                     <div className="mt-2 text-[11px] font-mono text-muted-foreground/80 bg-secondary/40 p-2.5 rounded-lg border border-border/40">
                       <span className="text-crimson font-semibold">How it works: </span>
-                      When active, nightly cron jobs that successfully pass AST verification immediately create a git branch and submit a GitHub Pull Request with the unified diff. When disabled, changes wait in your Staged Diffs queue.
+                      When active, nightly cron jobs that successfully pass sandbox verification immediately create a git branch and submit a GitHub Pull Request with the unified diff. When disabled, changes wait safely in your Staged Diffs queue.
                     </div>
                   </div>
                 </div>
@@ -237,7 +236,7 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                 </button>
               </div>
 
-              {/* Toggle 3: Strict TypeScript AST Validation */}
+              {/* Toggle 3: AI Command Runner & Multi-Ecosystem Invariant Gate */}
               <div className="p-5 rounded-2xl bg-card border border-border/60 shadow-md flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3.5">
                   <div className="p-2 rounded-xl bg-secondary border border-border/60 text-foreground mt-0.5">
@@ -245,14 +244,14 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                   </div>
                   <div>
                     <h3 className="text-xs font-mono font-bold text-foreground">
-                      Strict TypeScript Compiler Invariant Validation
+                      AI Command Runner &amp; Multi-Ecosystem Invariant Gate
                     </h3>
                     <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                      Enforce zero TS compiler errors and invariant validation before proposing patches.
+                      Enforce zero compiler errors, syntax regressions, and broken test invariants before proposing patches.
                     </p>
                     <div className="mt-2 text-[11px] font-mono text-muted-foreground/80 bg-secondary/40 p-2.5 rounded-lg border border-border/40">
                       <span className="text-sky-400 font-semibold">How it works: </span>
-                      Executes a strict TypeScript compile pass (<code className="text-foreground">tsc --noEmit</code>) on patched files. If an upgrade breaks any types or interfaces, the sweep automatically reverts or prompts for human approval.
+                      Executes AI-selected verification commands (TypeScript/TSX compiler passes, Python byte-compilation, Cargo checks, or Go vet) inside E2B. If an error is detected, Graft initiates an autonomous 3-attempt AI self-healing repair cycle before staging.
                     </div>
                   </div>
                 </div>
@@ -261,15 +260,15 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={settings.strictTypeScript}
-                  onClick={() => updateSetting("strictTypeScript", !settings.strictTypeScript)}
+                  aria-checked={settings.strictInvariants}
+                  onClick={() => updateSetting("strictInvariants", !settings.strictInvariants)}
                   className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    settings.strictTypeScript ? "bg-crimson" : "bg-neutral-800"
+                    settings.strictInvariants ? "bg-crimson" : "bg-neutral-800"
                   }`}
                 >
                   <span
                     className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                      settings.strictTypeScript ? "translate-x-5" : "translate-x-0"
+                      settings.strictInvariants ? "translate-x-5" : "translate-x-0"
                     }`}
                   />
                 </button>

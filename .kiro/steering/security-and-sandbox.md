@@ -44,7 +44,7 @@ inclusion: always
 - Protect Migration Studio, review, synthesis, push, stream, and notification routes with `getVerifiedSession()`.
 - Verify repository ownership before loading findings, synthesizing code, creating branches, updating ScanJobs, changing finding status, or creating notifications.
 - Keep GitHub tokens server-side. GitHub branch and PR requests must use the authenticated user's token and must never log or return raw token data.
-- Treat E2B Micro-VM paths as isolated execution boundaries. Use `/home/user/repo` and `/home/user/patch.*`, limit credentials and filesystem access, clean up sandboxes, and redact verification diagnostics.
+- Treat E2B Micro-VM paths as isolated execution boundaries. Use `/home/user/repo` and `/home/user/patch.*`, limit credentials and filesystem access, clean up sandboxes, and redact verification diagnostics. Stage 4 must honor the user-owned `settings.isolatedContainer` choice: E2B when true, in-memory static AST checks when false, with the weaker mode clearly recorded.
 - Sanitize GitHub, Vertex, E2B, Prisma, and notification error messages before returning them to clients or storing them in user-visible `Notification.details`.
 - Scope targeted SSE by both `scanJobId` and the verified session user. A scan-job identifier must never be sufficient to stream another user's pipeline.
 
@@ -54,13 +54,13 @@ inclusion: always
 - Scope findings, ScanJobs, repositories, notifications, synthesis, push, and targeted SSE by the verified `userId`. A caller-provided `scanJobId` must never bypass repository ownership.
 - Keep GitHub and Vertex credentials server-side. Do not return raw GitHub response bodies, Vertex errors, E2B traces, database paths, or stack traces to the browser or notification details.
 - Treat E2B as a non-root micro-VM. Use `/home/user/repo` and `/home/user/patch.*`, destroy the sandbox after verification, and record only redacted exit-code and invariant receipts.
-- GitHub push must verify the base branch head, write only to an authorized repository, and record the resulting PR URL and finding status under the same user boundary.
+- GitHub push must verify the base branch head, write only to an authorized repository, and record the resulting PR URL and finding status under the same user boundary. Stage 5 must honor `settings.autoOpenPRs`: when false, do not create a branch, commit, or PR; persist the verified diff as `STAGED` and create an in-app review notification. When true, continue only after all verification and authorization gates pass.
 
 ## Profile, Settings, Search, and Upload Security
 
 - Protect `/api/user/profile`, `/api/user/settings`, `/api/search`, and UploadThing profile-image middleware with `getVerifiedSession()` and the authenticated user ID.
 - Profile updates may change display name, bio, and avatar URL only. Email and GitHub username remain OAuth-bound and cannot be edited through the profile API.
-- Persist only the three approved sandbox settings: `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript`. Validate boolean types and merge settings within the authenticated user's JSON field.
+- Persist only the three approved operational settings: `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`. Accept `strictTypeScript` only as a backward-compatible alias for `strictInvariants`; reject and ignore retired cosmetic `themeMode` and `colorAccent` fields at the settings API boundary. Validate boolean types and merge settings within the authenticated user's JSON field.
 - Search results must query only repositories and findings owned by the verified session user. Never include GitHub tokens, password hashes, or internal database fields in command-search results.
 - UploadThing profile image middleware must authorize the user before accepting files, limit image size/count, and persist the resulting CDN URL only to that user's avatar field.
 - Sanitize profile/settings/upload/search errors. Do not return raw Prisma errors, filesystem paths, UploadThing credentials, or provider tokens.
@@ -98,6 +98,7 @@ inclusion: always
 - Security remediation PRs must use the authenticated user's GitHub token, require explicit user action, update only matched user-owned findings, and pass through the shared safe PR engine.
 - When `GITHUB_WEBHOOK_SECRET` is configured, require constant-time HMAC SHA-256 validation. Production webhook deployment must fail closed if a signing secret is required but absent.
 - Never persist raw provider errors, tokens, hostnames, or stack traces in `VulnerabilityReport.error`, notifications, dashboard responses, or AI tool output.
+- Keep the AI Command Runner & Multi-Ecosystem Invariant Gate bounded across TypeScript/TSX, Python, Rust, and Go. It may use up to three verification attempts and up to five AI repair steps per retry, with diagnostics redacted before persistence or display.
 - Next.js `after()` scans must mark reports RUNNING before scheduling, recover stale reports, and preserve user ownership if the request returns before background execution completes.
 
 ## GitHub Scope, Fork, and Reconnect Security

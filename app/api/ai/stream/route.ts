@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { streamText, isStepCount } from "ai";
+import { runAutonomousStreamSession } from "@/lib/ai/autonomous-runner";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getOrchestratorTools } from "@/lib/ai/orchestrator";
 import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
@@ -178,36 +178,31 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
 - TABBED SUB-AGENT FLOW: Each sub-agent streams its detailed dossier into dedicated Swarm Tabs. When sub-agent tabs are produced, provide a crisp 2-4 sentence Executive Briefing below the tabs without duplicating sub-agent diffs or tables.
 - FORMATTING: Use GitHub-Flavored Markdown tables (\`| Col | Col |\`), NEVER ASCII \`+---+\` box tables inside code blocks. Tag every code block with its language (e.g. \`\`\`ts, \`\`\`tsx, \`\`\`diff). In \`\`\`mermaid diagrams, quote labels with spaces or symbols (\`A["label"]\`). When plotting real numeric metrics, findings counts, or comparisons derived from inspected data, you may also emit an interactive \`\`\`chart JSON block (\`{ "chartType": "bar" | "line" | "area" | "pie", "title": "...", "data": [...] }\`).`;
 
-          const result = streamText({
-            model,
-            system: systemPrompt,
-            messages: rawMessages,
-            tools,
-            stopWhen: isStepCount(8),
-            abortSignal: req.signal,
-            temperature: 0.2,
-          });
+          const { fullAssistantText, fullThoughtsText: sessionThoughts } =
+            await runAutonomousStreamSession({
+              model,
+              system: systemPrompt,
+              initialMessages: rawMessages,
+              tools,
+              abortSignal: req.signal,
+              callbacks: {
+                onThoughtDelta: (delta) => {
+                  fullThoughtsText += delta;
+                  sendEvent("thought_delta", { delta });
+                },
+                onTextDelta: (delta) => {
+                  sendEvent("text_delta", { delta });
+                },
+              },
+              options: {
+                maxRounds: 5,
+                maxStepsPerRound: 10,
+                temperature: 0.2,
+                rolePromptContext: "codebase investigation and vulnerability remediation",
+              },
+            });
 
-          let fullAssistantText = "";
-
-          for await (const part of result.fullStream) {
-            if (req.signal.aborted) break;
-            const chunkPart = part as { type: string; textDelta?: string; text?: string };
-            if (part.type === "reasoning-delta") {
-              const delta = chunkPart.textDelta || chunkPart.text || "";
-              if (delta) {
-                fullThoughtsText += delta;
-                sendEvent("thought_delta", { delta });
-              }
-            } else if (part.type === "text-delta") {
-              const delta = chunkPart.textDelta || chunkPart.text || "";
-              if (delta) {
-                fullAssistantText += chunkSafe(delta);
-                sendEvent("text_delta", { delta });
-              }
-            }
-          }
-
+          const accumulatedThoughts = sessionThoughts || fullThoughtsText;
           const durationSeconds = Math.max(1, Math.round((Date.now() - startTime) / 1000));
 
           if (!req.signal.aborted) {
@@ -219,7 +214,7 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
                 content: fullAssistantText,
                 thinking: JSON.stringify({
                   durationSeconds,
-                  thoughts: fullThoughtsText.trim(),
+                  thoughts: accumulatedThoughts.trim(),
                 }),
                 toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
                 subAgentData: JSON.stringify(subAgentTabs),
@@ -229,7 +224,7 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
             sendEvent("done", {
               conversationId: convId,
               durationSeconds,
-              thoughts: fullThoughtsText.trim(),
+              thoughts: accumulatedThoughts.trim(),
               toolCalls: Array.from(toolCallsMap.values()),
               subAgentTabs,
             });

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowUp,
   ArrowDown,
@@ -14,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  AlertCircle,
 } from "lucide-react";
 import type { ChatMessageItem, ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 import { ThinkingAccordion } from "./thinking-accordion";
@@ -25,6 +27,7 @@ import { normalizeInspectedFiles } from "@/lib/ai/tab-streamer";
 interface AiChatSidebarProps {
   repoName?: string;
   repositoryId?: string | null;
+  initialChatId?: string | null;
   isOpen: boolean;
   onToggleOpen: () => void;
   onFileReview?: (files: string[]) => void;
@@ -76,14 +79,20 @@ function extractInspectedFilesFromToolCalls(toolCalls: ToolCallItem[]): string[]
 export function AiChatSidebar({
   repoName = "Codebase",
   repositoryId,
+  initialChatId = null,
   isOpen,
   onToggleOpen,
   onFileReview,
 }: AiChatSidebarProps) {
+  const searchParams = useSearchParams();
+  const urlChatId = searchParams.get("chatId") || initialChatId || null;
+
   const [messages, setMessages] = React.useState<SidebarMessageItem[]>([]);
   const [inputText, setInputText] = React.useState("");
   const [isStreaming, setIsStreaming] = React.useState(false);
-  const [activeChatId, setActiveChatId] = React.useState<string | null>(null);
+  const [activeChatId, setActiveChatId] = React.useState<string | null>(urlChatId);
+  const [isLoadingChat, setIsLoadingChat] = React.useState(Boolean(urlChatId));
+  const [chatError, setChatError] = React.useState<"not_found" | "failed" | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [showScrollBottom, setShowScrollBottom] = React.useState(false);
   const [speakingMessageId, setSpeakingMessageId] = React.useState<string | null>(null);
@@ -96,7 +105,11 @@ export function AiChatSidebar({
   const scrollViewportRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const showScrollBottomRef = React.useRef(false);
-  const initialUrlLoadedRef = React.useRef(false);
+  const loadSeqRef = React.useRef(0);
+  const loadedTargetRef = React.useRef<string | null>(null);
+  const hasMountedRef = React.useRef(false);
+  const onFileReviewRef = React.useRef(onFileReview);
+  onFileReviewRef.current = onFileReview;
 
   const updateUrlParam = React.useCallback((chatId: string | null) => {
     if (typeof window === "undefined") return;
@@ -111,31 +124,90 @@ export function AiChatSidebar({
 
   const loadChat = React.useCallback(
     async (id: string) => {
+      const seq = ++loadSeqRef.current;
+      loadedTargetRef.current = id;
       try {
-        const res = await fetch(`/api/ai/chats/${id}`);
-        if (res.ok) {
-          const data = await res.json();
-          const loaded: SidebarMessageItem[] = data.conversation?.messages || [];
-          setMessages(loaded);
-          setActiveChatId(id);
-          updateUrlParam(id);
+        setIsLoadingChat(true);
+        setChatError(null);
+        setActiveChatId(id);
+        updateUrlParam(id);
 
-          // Re-highlight files from the last assistant turn if present
-          const lastAssistant = [...loaded]
-            .reverse()
-            .find((m) => m.role === "assistant" && m.toolCalls);
-          if (lastAssistant?.toolCalls) {
-            onFileReview?.(extractInspectedFilesFromToolCalls(lastAssistant.toolCalls));
-          } else {
-            onFileReview?.([]);
-          }
+        const res = await fetch(`/api/ai/chats/${id}`);
+        // Strict sequence & URL check: drop stale responses if user moved away
+        if (loadSeqRef.current !== seq) return;
+        const currentParam = typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("chatId")
+          : null;
+        if (currentParam !== id) {
+          // URL is no longer this chatId (e.g. user switched to New Conversation or another chat) -> drop!
+          return;
         }
-      } catch {
-        // ignore
+
+        if (res.status === 404) {
+          setChatError("not_found");
+          setMessages([]);
+          setActiveChatId(id);
+          return;
+        }
+        if (!res.ok) {
+          setChatError("failed");
+          setMessages([]);
+          setActiveChatId(id);
+          return;
+        }
+
+        const data = await res.json();
+        if (loadSeqRef.current !== seq) return;
+        if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("chatId") !== id) return;
+
+        const loaded: SidebarMessageItem[] = data.conversation?.messages || [];
+        setMessages(loaded);
+        setChatError(null);
+        onFileReviewRef.current?.([]);
+      } catch (err) {
+        if (loadSeqRef.current !== seq) return;
+        console.warn("Failed to load chat:", err);
+        setChatError("failed");
+        setMessages([]);
+      } finally {
+        if (loadSeqRef.current === seq) {
+          setIsLoadingChat(false);
+        }
       }
     },
-    [onFileReview, updateUrlParam]
+    [updateUrlParam]
   );
+
+  const handleNewChat = React.useCallback(() => {
+    loadSeqRef.current++;
+    loadedTargetRef.current = null;
+    setMessages([]);
+    setActiveChatId(null);
+    setChatError(null);
+    setIsLoadingChat(false);
+    setCurrentAssistantText("");
+    setCurrentToolCalls([]);
+    setCurrentSubAgentTabs([]);
+    onFileReviewRef.current?.([]);
+    updateUrlParam(null);
+  }, [updateUrlParam]);
+
+  // Reactively sync with URL ?chatId=
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const currentParam = searchParams.get("chatId");
+    // Fall back to initialChatId strictly on initial mount only
+    const targetId = currentParam || (!hasMountedRef.current ? initialChatId : null) || null;
+    hasMountedRef.current = true;
+
+    if (targetId) {
+      if (targetId !== loadedTargetRef.current) {
+        loadChat(targetId);
+      }
+    } else if (loadedTargetRef.current !== null || activeChatId !== null) {
+      handleNewChat();
+    }
+  }, [searchParams, initialChatId, loadChat, handleNewChat]);
 
   // Clean up speech synthesis on unmount
   React.useEffect(() => {
@@ -153,40 +225,6 @@ export function AiChatSidebar({
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
     }
   }, [inputText]);
-
-  // Initial load from URL search params without reload
-  React.useEffect(() => {
-    if (typeof window === "undefined" || initialUrlLoadedRef.current) return;
-    initialUrlLoadedRef.current = true;
-    const params = new URLSearchParams(window.location.search);
-    const chatId = params.get("chatId");
-    if (!chatId) return;
-
-    let cancelled = false;
-    fetch(`/api/ai/chats/${chatId}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const loaded: SidebarMessageItem[] = data.conversation?.messages || [];
-        setMessages(loaded);
-        setActiveChatId(chatId);
-        const lastAssistant = [...loaded]
-          .reverse()
-          .find((m) => m.role === "assistant" && m.toolCalls);
-        if (lastAssistant?.toolCalls) {
-          onFileReview?.(extractInspectedFilesFromToolCalls(lastAssistant.toolCalls));
-        } else {
-          onFileReview?.([]);
-        }
-      })
-      .catch(() => {
-        // ignore
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [onFileReview]);
 
   const handleToggleSpeak = (msgId: string, text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -249,22 +287,12 @@ export function AiChatSidebar({
     }
   }, [currentAssistantText, currentToolCalls, currentSubAgentTabs]);
 
-  const handleNewChat = () => {
-    setMessages([]);
-    setActiveChatId(null);
-    setCurrentAssistantText("");
-    setCurrentToolCalls([]);
-    setCurrentSubAgentTabs([]);
-    onFileReview?.([]);
-    updateUrlParam(null);
-  };
-
   const streamAssistantTurn = async (text: string) => {
     setIsStreaming(true);
     setCurrentAssistantText("");
     setCurrentToolCalls([]);
     setCurrentSubAgentTabs([]);
-    onFileReview?.([]);
+    onFileReviewRef.current?.([]);
 
     let accumulatedText = "";
     let latestToolCalls: ToolCallItem[] = [];
@@ -329,10 +357,8 @@ export function AiChatSidebar({
             throw new Error(data.error || "An error occurred. Please try again later.");
           } else if (eventType === "done") {
             receivedDone = true;
-            const finalFiles = extractInspectedFilesFromToolCalls(data.toolCalls || latestToolCalls);
-            if (finalFiles.length > 0) {
-              onFileReview?.(finalFiles);
-            }
+            // Completion reached: restore 3D architecture graph selection back to normal
+            onFileReview?.([]);
 
             const assistantMessage: SidebarMessageItem = {
               id: nextSidebarMsgId("asst"),
@@ -396,6 +422,7 @@ export function AiChatSidebar({
       setCurrentSubAgentTabs([]);
     } finally {
       setIsStreaming(false);
+      onFileReviewRef.current?.([]);
     }
   };
 
@@ -452,6 +479,13 @@ export function AiChatSidebar({
     { label: "Synthesize Next.js 16 migration PR", icon: GitPullRequest },
   ];
 
+  const isNewChatView =
+    !activeChatId &&
+    !isLoadingChat &&
+    !chatError &&
+    messages.length === 0 &&
+    !isStreaming;
+
   return (
     <>
       {/* CLOSED STATE: Sticking Edge Tab on right border */}
@@ -489,7 +523,10 @@ export function AiChatSidebar({
           isOpen={isHistoryOpen}
           onClose={() => setIsHistoryOpen(false)}
           activeChatId={activeChatId}
-          onSelectChat={loadChat}
+          onSelectChat={(id) => {
+            loadedTargetRef.current = id;
+            loadChat(id);
+          }}
           onNewChat={handleNewChat}
         />
 
@@ -531,8 +568,49 @@ export function AiChatSidebar({
             onScroll={handleScroll}
             className="h-full overflow-y-auto px-4 pt-4 pb-28 flex flex-col space-y-4 select-text"
           >
-          {/* INITIAL CENTERED STATE (Empty Chat) */}
-          {messages.length === 0 && !isStreaming ? (
+          {/* LOADER, ERROR, OR INITIAL CENTERED STATE (Empty Chat) */}
+          {chatError ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center select-none animate-in fade-in duration-200">
+              <div className="max-w-[280px] w-full p-5 rounded-2xl border border-[#28192D] bg-[#140D18]/90 backdrop-blur-xl shadow-2xl flex flex-col items-center space-y-3.5">
+                <div className="h-10 w-10 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+                  <AlertCircle className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs font-semibold text-white">Could not load conversation</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    {chatError === "not_found"
+                      ? "This session was not found or has been deleted."
+                      : "Failed to load chat messages."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 pt-1 w-full">
+                  {activeChatId && (
+                    <button
+                      type="button"
+                      onClick={() => loadChat(activeChatId)}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg border border-[#28192D] bg-[#1A0E1B] hover:bg-[#251528] text-xs text-zinc-300 font-medium transition-colors cursor-pointer"
+                    >
+                      Try again
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleNewChat}
+                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#FF2A5F] hover:bg-[#E11D48] text-xs text-white font-medium shadow-[0_0_12px_rgba(255,42,95,0.35)] transition-all cursor-pointer"
+                  >
+                    New Chat
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : isLoadingChat ? (
+            /* CENTER LOADER WHILE FETCHING CHAT - EXACTLY LIKE AI STUDIO */
+            <div className="flex-1 flex flex-col items-center justify-center py-24 select-none animate-in fade-in duration-150">
+              <Loader2 className="h-6 w-6 text-[#FF2A5F] animate-spin mb-3" />
+              <span className="text-xs text-zinc-400 font-mono">Loading conversation...</span>
+            </div>
+          ) : isNewChatView ? (
+            /* INITIAL CENTERED STATE (Empty Chat) */
             <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6 space-y-6 select-none">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_25px_rgba(255,42,95,0.35)]">
                 <Compass className="h-6 w-6" />
@@ -686,10 +764,10 @@ export function AiChatSidebar({
 
               <button
                 type="submit"
-                disabled={!inputText.trim() || isStreaming}
+                disabled={!inputText.trim() || isStreaming || isLoadingChat}
                 className="cursor-pointer shrink-0 h-8 w-8 rounded-xl bg-[#FF2A5F] text-white shadow-[0_0_12px_rgba(255,42,95,0.4)] hover:bg-[#E11D48] transition-all disabled:opacity-30 disabled:hover:bg-[#FF2A5F] flex items-center justify-center"
               >
-                {isStreaming ? (
+                {isStreaming || isLoadingChat ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <ArrowUp className="h-3.5 w-3.5" />

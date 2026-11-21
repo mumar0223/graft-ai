@@ -6,7 +6,7 @@ import { CodebaseMapCockpit } from "@/components/map/codebase-map-cockpit";
 export default async function CodebaseMapPage({
   searchParams,
 }: {
-  searchParams: Promise<{ repo?: string }>;
+  searchParams: Promise<{ repo?: string; chatId?: string }>;
 }) {
   const session = await getVerifiedSession();
 
@@ -14,7 +14,7 @@ export default async function CodebaseMapPage({
     redirect("/login");
   }
 
-  const { repo } = await searchParams;
+  const { repo, chatId } = await searchParams;
 
   // Fetch real repositories owned by this user with findings summary and saved graph data
   const repositories = await prisma.repository.findMany({
@@ -86,6 +86,7 @@ export default async function CodebaseMapPage({
     <CodebaseMapCockpit
       repositories={formattedRepos}
       initialRepoId={repo || null}
+      initialChatId={chatId || null}
       initialMapData={initialMapData}
     />
   );

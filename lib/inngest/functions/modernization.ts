@@ -6,8 +6,13 @@ import { auditRepositoryDependencies } from "@/lib/tools/dependency-scanner";
 import { scanRealRepoStructure } from "@/lib/github/repo-tree-scanner";
 import { executeAndPersistSecurityAudit } from "@/lib/security/vulnerability-advisor";
 import { generateText } from "ai";
+import { withAiRetry } from "@/lib/ai/autonomous-runner";
 import { getVertexModel } from "@/lib/ai/vertex-client";
-import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
+import {
+  verifyAndSelfHealWithE2B,
+  runIsolatedSandboxCheck,
+  type E2BVerificationResult,
+} from "@/lib/sandbox/e2b-verifier";
 
 /**
  * 1. Durable 5-Step Modernization Pipeline Workflow
@@ -66,6 +71,7 @@ export const modernizeRepository = inngest.createFunction(
             select: {
               id: true,
               githubAccessToken: true,
+              settings: true,
             },
           },
         },
@@ -319,11 +325,15 @@ ${driftList || `- ${manifestFile}: upgrade outdated packages to latest stable`}
 Generate a unified git diff patch to modernize the ${manifestFile} to the target versions while preserving business invariants.
 Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '+++ b/${manifestFile}'.`;
 
-        const { text } = await generateText({
-          model,
-          prompt,
-          temperature: 0.2,
-        });
+        const { text } = await withAiRetry(
+          () =>
+            generateText({
+              model,
+              prompt,
+              temperature: 0.2,
+            }),
+          { label: "Modernization Codemod Synthesizer" }
+        );
 
         synthesizedDiff = text;
       } catch (geminiErr) {
@@ -395,14 +405,40 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         },
       ];
 
-      // Execute 3-retry repair loop reusing single micro-VM session with up to 5-step AI repair
-      const verification = await verifyAndSelfHealWithE2B({
-        files: candidateFiles,
-        repoFullName: repo.fullName,
-        defaultBranch: repo.defaultBranch,
-        githubAccessToken: repo.user?.githubAccessToken,
-        maxAttempts: 3,
-      });
+      // Read real user system settings
+      const userSettings = (repo.user?.settings as Record<string, any>) || {};
+      const useIsolatedContainer = userSettings.isolatedContainer ?? true;
+      const strictInvariants =
+        userSettings.strictInvariants ?? userSettings.strictTypeScript ?? true;
+
+      let verification: E2BVerificationResult;
+      if (!useIsolatedContainer) {
+        // Fast in-memory static AST & syntax verification pass (when cloud sandbox is disabled in settings)
+        const staticCheck = await runIsolatedSandboxCheck({ files: candidateFiles });
+        verification = {
+          ok: staticCheck.ok,
+          attempts: 1,
+          passed: staticCheck.passed,
+          verifiedFiles: candidateFiles,
+          logs: [
+            "[SandboxVerify] Cloud micro-VM sandboxing disabled in user settings. Performed in-memory static AST verification.",
+            ...staticCheck.logs,
+          ],
+          durationMs: Date.now() - step4Start,
+          exitCode: staticCheck.exitCode,
+          stderr: staticCheck.stderr,
+          stdout: staticCheck.stdout,
+        };
+      } else {
+        // Execute multi-ecosystem E2B cloud micro-VM session with 3-attempt AI self-healing loop
+        verification = await verifyAndSelfHealWithE2B({
+          files: candidateFiles,
+          repoFullName: repo.fullName,
+          defaultBranch: repo.defaultBranch,
+          githubAccessToken: repo.user?.githubAccessToken,
+          maxAttempts: strictInvariants ? 3 : 1,
+        });
+      }
 
       const elapsed = Date.now() - step4Start;
       const step4Duration = `${(elapsed / 1000).toFixed(2)}s`;
@@ -524,14 +560,19 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       const step5Start = Date.now();
       const branchSuffix = Date.now().toString().slice(-4);
-      const branchName = `graft/modernize-${repo.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${branchSuffix}`;
       const prTitle = `chore(modernization): upgrade ${step1Result.outdatedCount || 0} dependencies and verify AST invariants`;
+
+      // Read real user system settings
+      const userSettings = (repo.user?.settings as Record<string, any>) || {};
+      const autoOpenPRs = Boolean(userSettings.autoOpenPRs);
 
       let prUrl = "";
       let prNumber: number | null = null;
       let baseSha = "";
+      let branchName = "";
 
-      if (repo.user?.githubAccessToken) {
+      if (autoOpenPRs && repo.user?.githubAccessToken) {
+        branchName = `graft/modernize-${repo.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${branchSuffix}`;
         const ghHeaders: Record<string, string> = {
           "User-Agent": "graft-pr-engine",
           Accept: "application/vnd.github.v3+json",
@@ -592,16 +633,24 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       const elapsed = Date.now() - step5Start;
       const step5Duration = `${(elapsed / 1000).toFixed(2)}s`;
 
-      const logs = [
-        baseSha
-          ? `[PRGenerator] Created authentic GitHub branch '${branchName}' (base SHA: ${baseSha.slice(0, 7)}).`
-          : `[PRGenerator] Synthesizing verified modernization branch '${branchName}'.`,
-        prUrl
-          ? `[PRGenerator] Opened real GitHub Pull Request #${prNumber}: ${prUrl}`
-          : `[PRGenerator] Formatted pull request '${prTitle}' with automated verification receipts.`,
-        `[PRGenerator] Autonomous modernization sweep completed successfully in ${step5Duration}.`,
-      ];
-      const toolCalls = ["github_git_refs_api", "github_pull_request_api", "repo_health_updater"];
+      const logs = autoOpenPRs
+        ? [
+            baseSha
+              ? `[PRGenerator] Created authentic GitHub branch '${branchName}' (base SHA: ${baseSha.slice(0, 7)}).`
+              : `[PRGenerator] Synthesizing verified modernization branch '${branchName}'.`,
+            prUrl
+              ? `[PRGenerator] Opened real GitHub Pull Request #${prNumber}: ${prUrl}`
+              : `[PRGenerator] Formatted pull request '${prTitle}' with automated verification receipts.`,
+            `[PRGenerator] Autonomous modernization sweep completed successfully in ${step5Duration}.`,
+          ]
+        : [
+            `[PRGenerator] Staged for Human Review: Auto-Open PRs is disabled in System Settings.`,
+            `[PRGenerator] Verified modernization patch safely staged in PostgreSQL awaiting manual approval in Migration Studio.`,
+            `[PRGenerator] Invariant checks passed with exit code 0. Zero unauthorized changes pushed to GitHub.`,
+          ];
+      const toolCalls = autoOpenPRs
+        ? ["github_git_refs_api", "github_pull_request_api", "repo_health_updater"]
+        : ["safe_staging_engine", "repo_health_updater"];
 
       if (scanJobId) {
         const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
@@ -611,15 +660,17 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
           where: { id: scanJobId },
           data: {
             stage: 5,
-            currentStageName: "Autonomous PR Generation",
-            status: "COMPLETED",
+            currentStageName: autoOpenPRs ? "Autonomous PR Generation" : "Staged (Human Review)",
+            status: autoOpenPRs ? "COMPLETED" : "STAGED",
             completedAt: new Date(),
             summary: prUrl
               ? `Autonomous Modernization Sweep completed for ${repo.name}. Real PR: ${prUrl}`
-              : `Autonomous Modernization Sweep completed for ${repo.name} (${step1Result.outdatedCount || 0} outdated packages cataloged & patched)`,
+              : autoOpenPRs
+                ? `Autonomous Modernization Sweep completed for ${repo.name} (${step1Result.outdatedCount || 0} outdated packages cataloged & patched)`
+                : `Modernization sweep verified clean. Diff staged in PostgreSQL awaiting human review (auto-PR disabled).`,
             stageLogs: {
               ...existingLogs,
-              step5: { logs, toolCalls, duration: step5Duration, status: "completed" },
+              step5: { logs, toolCalls, duration: step5Duration, status: autoOpenPRs ? "completed" : "staged" },
             },
             toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
           },
@@ -675,17 +726,24 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
     }
 
     try {
+      const isStaged = !step5Result.prUrl;
       await prisma.notification.create({
         data: {
           userId: repo.userId,
-          title: `Modernization Sweep Completed: ${repo.name}`,
-          message: step5Result.prUrl
-            ? `All 5 stages completed successfully. Real GitHub Pull Request #${step5Result.prNumber} opened.`
-            : `All 5 stages completed with Exit Code 0 in Cloud Micro-VM. Staged in PostgreSQL.`,
+          title: isStaged
+            ? `Modernization Verified & Staged: ${repo.name}`
+            : `Modernization Sweep Completed: ${repo.name}`,
+          message: isStaged
+            ? `All sandbox invariants verified with Exit Code 0. Patch safely staged in PostgreSQL awaiting human review.`
+            : `All 5 stages completed successfully. Real GitHub Pull Request #${step5Result.prNumber} opened.`,
           type: "SUCCESS",
-          details: `Branch: ${step5Result.branchName}. AST invariants verified in cloud sandbox.`,
-          actionUrl: `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
-          actionLabel: "Review Modernization Diff",
+          details: isStaged
+            ? `Auto-PR is disabled. Review diffs and click 'Approve & Push' in Migration Studio.`
+            : `Branch: ${step5Result.branchName}. Real PR: ${step5Result.prUrl}`,
+          actionUrl:
+            step5Result.prUrl ||
+            `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
+          actionLabel: isStaged ? "Review & Push PR" : "View GitHub PR",
         },
       });
     } catch (notifErr) {

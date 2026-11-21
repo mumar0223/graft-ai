@@ -57,10 +57,6 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
         {/* Left: Brand logo with glowing crimson pulse icon and name */}
         <Link href="/" className="flex items-center gap-3 group shrink-0">
           <div className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_14px_rgba(255,42,95,0.45)] transition-transform group-hover:scale-105">
-            <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FF2A5F] opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FF2A5F]" />
-            </span>
             <Flame className="h-4 w-4 fill-[#FF2A5F]" />
           </div>
           <div className="flex items-center gap-2 font-sans font-bold text-base tracking-tight text-white">

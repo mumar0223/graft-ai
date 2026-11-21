@@ -1,4 +1,4 @@
-import { streamText } from "ai";
+import { streamTextWithRetry } from "../autonomous-runner";
 import { getVertexModel } from "../vertex-client";
 import type { SubAgentResultTab } from "../types";
 import { buildGroundedRulesBlock } from "./grounding";
@@ -27,17 +27,15 @@ TASK:
 2. Provide clean unified Git diff blocks \`\`\`diff derived directly from the real file lines shown above.
 3. Summarize any real \`package.json\` dependency updates and exact verification steps in a GFM Markdown table.`;
 
-  const result = streamText({
-    model,
-    prompt,
-    temperature: 0.2,
-  });
-
-  let fullText = "";
-  for await (const chunk of result.textStream) {
-    fullText += chunk;
-    params.onChunk?.(chunk);
-  }
+  const fullText = await streamTextWithRetry(
+    {
+      model,
+      prompt,
+      temperature: 0.2,
+      onChunk: params.onChunk,
+    },
+    { label: "Migration Synthesizer SubAgent" }
+  );
 
   const repoShort = params.repoName.split("/").pop() || params.repoName;
 

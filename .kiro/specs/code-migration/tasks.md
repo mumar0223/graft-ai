@@ -56,17 +56,20 @@
 - [x] 12. Implement Agent Studio and autonomous swarm orchestration.
   - [x] 12.1 Add protected `/dashboard/agent-studio` with `?chatId=<id>` server hydration and parent shell placement.
   - [x] 12.2 Add AgentStudioConversation and AgentStudioMessage persistence with user-owned chat history.
-  - [x] 12.3 Add Vertex AI AI SDK 7 SSE streaming with `stopWhen: isStepCount(8)` and continuation events.
+  - [x] 12.3 Add Vertex AI SSE streaming through `runAutonomousStreamSession` with multi-round continuation, `withAiRetry`/`streamTextWithRetry`, and abort-aware persistence.
   - [x] 12.4 Add the 20 operational tools, parallel sub-agent dispatch, sandbox verification, and 60ms `createTabStreamer` deltas.
   - [x] 12.5 Add SwarmTabs, Executive Briefing, tool-only ThinkingAccordion, and in-chat repository selection.
   - [x] 12.6 Add local scroll lock, scroll-to-bottom pill, typeable textarea, history rail, dark-rose retry, and same-bubble continuation behavior.
 
-- [x] 13. Refine Agent Studio continuation, swarm presentation, Mermaid rendering, and notification presentation.
+- [x] 13. Refine Agent Studio continuation, autonomous streaming, sidebar lifecycle, settings enforcement, swarm presentation, Mermaid rendering, and notification presentation.
   - [x] 13.1 Persist submitted repository selector state and merge continuations into the same assistant message after reload.
   - [x] 13.2 Render cardless lazy SwarmTabs with a maximum of 10 tabs and a streamed `codebase_doctor` architecture tab.
   - [x] 13.3 Stabilize Mermaid loading/render/source/error states at fixed 320px height with cache, debounce, and DOM-error suppression.
   - [x] 13.4 Add Thinking shimmer, tool-only accordion behavior, Copy/Read Aloud assistant actions, local scroll controls, and collapsed history pill.
   - [x] 13.5 Make notification popover clear/dismiss presentation-only with local cutoff and dismissed-ID persistence.
+  - [x] 13.6 Implement autonomous continuation through `runAutonomousStreamSession` with bounded exponential-backoff/jitter retry helpers across the AI stream and sub-agent calls.
+  - [x] 13.7 Harden AI Archaeologist sidebar lifecycle with `loadedTargetRef`, monotonic `loadSeqRef`, URL-match guards, synchronous reload loading state, and Option C graph-selection reset.
+  - [x] 13.8 Remove settings ghost fields and wire `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` through settings validation and Stage 4/5 pipeline behavior.
 
 - [x] 14. Implement shared grounded AI tools, rendering parity, and safe write boundaries.
   - [x] 14.1 Add chunked real GitHub file listing, search, parallel reads, and grounded sub-agent context.

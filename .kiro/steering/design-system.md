@@ -113,7 +113,7 @@ inclusion: always
 ## Profile, Settings, and Command Search Views
 
 - `/dashboard/profile` uses the standard protected cockpit with profile identity fields, read-only email/GitHub identity, editable display name and bio, circular avatar crop/upload, repository/finding/sweep telemetry, Modernization Lead badge, and GitHub OAuth status.
-- `/dashboard/settings` uses `pb-8` content breathing room, a Reset Defaults action, floating feedback toast, and three persistent sandbox controls: `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript`. Sync changes to `/api/user/settings` after a 600ms debounce.
+- `/dashboard/settings` uses `pb-8` content breathing room, a Reset Defaults action, floating feedback toast, and three persistent sandbox controls: `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`, with `strictTypeScript` accepted only as a compatibility alias. Cosmetic theme/color fields are retired. Sync changes to `/api/user/settings` after a 600ms debounce.
 - The dashboard navbar command search opens `CommandSearchDialog` through click or `Cmd/Ctrl+K`, searches repositories, deprecation findings, and quick navigation through `/api/search`, and closes with Escape or backdrop click.
 - UploadThing profile images use a circular crop workflow and CDN URL persistence. The upload control must preserve the dark-only cockpit and crimson focus treatment.
 

@@ -1,4 +1,5 @@
 import { generateText } from "ai";
+import { withAiRetry } from "./autonomous-runner";
 import { getVertexModel } from "./vertex-client";
 import { scanRealRepoStructure } from "@/lib/github/repo-tree-scanner";
 import { auditRepositoryDependencies } from "@/lib/tools/dependency-scanner";
@@ -87,11 +88,15 @@ Respond ONLY with a valid JSON object matching this exact format:
   "diagnosticSummary": "Architecture verified with 2 minor deprecations."
 }`;
 
-    const { text } = await generateText({
-      model,
-      prompt,
-      temperature: 0.2,
-    });
+    const { text } = await withAiRetry(
+      () =>
+        generateText({
+          model,
+          prompt,
+          temperature: 0.2,
+        }),
+      { label: "Codebase Doctor Diagnostics" }
+    );
 
     // Safely parse JSON from LLM response
     const jsonMatch = text.match(/\{[\s\S]*\}/);

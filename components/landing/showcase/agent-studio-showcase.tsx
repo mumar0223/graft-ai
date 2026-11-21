@@ -617,10 +617,6 @@ export function AgentStudioShowcase() {
             {/* Brand Header */}
             <div className="flex items-center gap-3 px-2.5 py-1 mb-5 text-left">
               <div className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-crimson/40 bg-crimson/15 text-crimson shadow-crimson-glow">
-                <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-crimson opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-crimson" />
-                </span>
                 <Flame className="h-4 w-4 fill-crimson text-crimson" />
               </div>
               <div className="flex flex-col text-left">

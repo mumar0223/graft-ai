@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowDown, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
 import { StudioHistorySidebar, type StudioSessionSummary } from "./studio-history-sidebar";
 import { StudioInput } from "./studio-input";
@@ -32,6 +32,10 @@ interface AgentStudioViewProps {
 
 export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const loadSeqRef = React.useRef(0);
+  const loadedTargetRef = React.useRef<string | null>(null);
+  const hasMountedRef = React.useRef(false);
 
   const [conversations, setConversations] = React.useState<StudioSessionSummary[]>([]);
   const [activeChatId, setActiveChatId] = React.useState<string | null>(initialChatId || null);
@@ -211,17 +215,21 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     fetchConversations();
   }, [fetchConversations]);
 
-  // Handle URL chatId param or initialChatId on mount
+  // Handle URL chatId param or initialChatId reactively on mount and navigation
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const targetId = initialChatId || params.get("chatId");
-    if (targetId && targetId !== activeChatId) {
-      loadChat(targetId);
-    } else if (initialChatId && messages.length === 0) {
-      loadChat(initialChatId);
+    const currentParam = searchParams.get("chatId");
+    // Fall back to initialChatId strictly on initial mount only
+    const targetId = currentParam || (!hasMountedRef.current ? initialChatId : null) || null;
+    hasMountedRef.current = true;
+
+    if (targetId) {
+      if (targetId !== loadedTargetRef.current) {
+        loadChat(targetId);
+      }
+    } else if (loadedTargetRef.current !== null || activeChatId !== null) {
+      handleNewChat();
     }
-  }, [initialChatId]);
+  }, [searchParams]);
 
   const updateUrlParam = (chatId: string | null) => {
     const url = new URL(window.location.href);
@@ -234,6 +242,8 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
   };
 
   const loadChat = async (id: string) => {
+    const seq = ++loadSeqRef.current;
+    loadedTargetRef.current = id;
     try {
       setIsLoadingChat(true);
       setChatError(null);
@@ -243,6 +253,11 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       // Check if this chat is currently actively streaming in the background!
       const activeSession = activeStreamsRef.current.get(id);
       if (activeSession && activeSession.isStreaming) {
+        if (loadSeqRef.current !== seq) return;
+        const currentParam = typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("chatId")
+          : null;
+        if (currentParam !== id) return;
         const cached = conversationMessagesMap.current.get(id) || [];
         setMessages(cached);
         setStreamingAssistant(activeSession.streamingAssistant);
@@ -254,6 +269,11 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       // Check if we have cached messages in memory
       const cached = conversationMessagesMap.current.get(id);
       if (cached && cached.length > 0) {
+        if (loadSeqRef.current !== seq) return;
+        const currentParam = typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("chatId")
+          : null;
+        if (currentParam !== id) return;
         setMessages(cached);
         setStreamingAssistant(null);
         setContinuationMessageId(null);
@@ -262,6 +282,13 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       }
 
       const res = await fetch(`/api/ai/studio/chats/${id}`);
+      // Strict sequence & URL check: drop stale responses if user moved away
+      if (loadSeqRef.current !== seq) return;
+      const currentParam = typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("chatId")
+        : null;
+      if (currentParam !== id) return;
+
       if (res.status === 404) {
         setChatError("not_found");
         setMessages([]);
@@ -277,6 +304,9 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         return;
       }
       const data = await res.json();
+      if (loadSeqRef.current !== seq) return;
+      if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("chatId") !== id) return;
+
       const loaded = data.conversation?.messages || [];
       conversationMessagesMap.current.set(id, loaded);
       setMessages(loaded);
@@ -284,14 +314,19 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       setContinuationMessageId(null);
       setChatError(null);
     } catch (err) {
+      if (loadSeqRef.current !== seq) return;
       console.warn("Failed to load chat:", err);
       setChatError("failed");
     } finally {
-      setIsLoadingChat(false);
+      if (loadSeqRef.current === seq) {
+        setIsLoadingChat(false);
+      }
     }
   };
 
   const handleNewChat = () => {
+    loadSeqRef.current++;
+    loadedTargetRef.current = null;
     setActiveChatId(null);
     setChatError(null);
     setIsLoadingChat(false);
@@ -983,7 +1018,10 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         streamingChatIds={Object.keys(activeStreamMap).filter((id) => activeStreamMap[id]?.isStreaming)}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        onSelectChat={(id) => loadChat(id)}
+        onSelectChat={(id) => {
+          loadedTargetRef.current = id;
+          loadChat(id);
+        }}
         onNewChat={handleNewChat}
         onDeleteChat={handleDeleteChat}
         onRenameChat={handleRenameChat}

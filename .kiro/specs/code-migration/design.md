@@ -272,7 +272,7 @@ The Migration Studio uses permanent dark mode with Hyper Crimson accents, global
 
 ### SSE and AI SDK Contract
 
-`POST /api/ai/studio/stream` uses Vertex AI through AI SDK 7 `streamText` with `stopWhen: isStepCount(8)`. It emits `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events. Normal turns persist a user message and a new assistant message. Tool continuations receive `toolResponse.selection`, persist no new user bubble, and update the existing assistant message by ID.
+`POST /api/ai/studio/stream` uses `runAutonomousStreamSession` with Vertex AI through bounded `streamTextWithRetry` calls. It emits `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events while allowing multiple model/tool rounds inside one assistant bubble and one SSE connection. Normal turns persist one user row and one assistant row; continuations update the authorized assistant row without duplicate bubbles.
 
 The Lead Architect has 20 operational tools: eleven shared archaeology/security/sandbox tools and nine Studio-only tools. Multi-facet requests dispatch the AST Deprecation, Dependency Tracer, Migration Synthesizer, and Custom Archaeologist sub-agents in parallel. Each sub-agent uses `streamText` and forwards chunks through `createTabStreamer`, which emits updates no more often than every 60ms. `SwarmTabs` renders live tabs and the Head Architect's 2–4 sentence briefing below them. `ThinkingAccordion` renders only tool calls and returns null when the tool list is empty.
 

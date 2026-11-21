@@ -109,7 +109,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 
 #### Acceptance Criteria
 1. WHEN an authenticated user opens `/dashboard/profile` THE SYSTEM SHALL provide editable name/bio, read-only email/GitHub identity, avatar crop/upload, telemetry, and integration status.
-2. WHEN an authenticated user opens `/dashboard/settings` THE SYSTEM SHALL provide `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` controls with debounced persistence.
+2. WHEN an authenticated user opens `/dashboard/settings` THE SYSTEM SHALL provide `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` controls with debounced persistence, accepting `strictTypeScript` only as a backward-compatible alias and rejecting retired `themeMode` and `colorAccent` fields.
 3. WHEN a user presses Cmd/Ctrl+K or clicks the navbar search THE SYSTEM SHALL open a command dialog backed by user-scoped `/api/search` results.
 4. WHEN a profile image is uploaded THE SYSTEM SHALL authorize the UploadThing request and persist only the returned CDN URL for the verified user.
 5. WHEN the application renders THE SYSTEM SHALL remain permanently dark with Hyper Crimson tokens, global crimson scrollbars, and standardized `pb-8` dashboard spacing.
@@ -122,7 +122,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 
 #### Acceptance Criteria
 1. WHEN an authenticated user opens `/dashboard/agent-studio?chatId=<id>` THE SYSTEM SHALL load the owned conversation server-side through `initialChatId` without flashing the welcome screen.
-2. WHEN an Agent Studio request is submitted THE SYSTEM SHALL stream Vertex AI events through `/api/ai/studio/stream` with a maximum of eight AI SDK steps.
+2. WHEN an Agent Studio request is submitted THE SYSTEM SHALL stream through `/api/ai/studio/stream` using `runAutonomousStreamSession` with multi-round continuation over one SSE connection and bounded retry backoff, without an artificial `isStepCount(8)` termination.
 3. WHEN multiple operations are requested THE SYSTEM SHALL dispatch the appropriate AST, dependency, migration, and custom sub-agents concurrently and stream each result into dedicated Swarm Tabs.
 4. WHEN a sub-agent streams output THE SYSTEM SHALL emit throttled 60ms tab deltas through `createTabStreamer` and render a concise executive briefing below the tabs.
 5. WHEN a repository selector tool is confirmed THE SYSTEM SHALL update the existing assistant message in place without creating duplicate user or assistant bubbles.

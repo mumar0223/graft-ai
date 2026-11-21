@@ -144,7 +144,7 @@ inclusion: always
 
 - Keep `/dashboard/profile` and `/dashboard/settings` as protected cockpit views under the persistent sidebar/navbar shell. Profile reads and writes must remain user-scoped through `/api/user/profile`; settings persist through `/api/user/settings`.
 - The profile API may edit display name, bio, and avatar URL, but must keep email and GitHub identity OAuth-bound and read-only. Profile image uploads use the authenticated UploadThing `profileImage` route and persist only the returned CDN URL.
-- Store user preferences in the Prisma `User.settings` JSON field. The supported sandbox controls are `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript`; dark/crimson values are the only accepted theme baseline.
+- Store user preferences in the Prisma `User.settings` JSON field. The supported operational controls are `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`; accept `strictTypeScript` only as a backward-compatible alias. Retired cosmetic `themeMode` and `colorAccent` fields are not accepted.
 - `components/dashboard/command-search-dialog.tsx` is opened from the dashboard navbar or `Cmd/Ctrl+K`. It searches user-owned repositories and deprecation findings through `/api/search` and exposes quick navigation to `/dashboard/codebase-map`, `/dashboard/migration-studio`, `/dashboard/profile`, and `/dashboard/settings`.
 - Keep `/api/uploadthing`, `lib/uploadthing.ts`, and `lib/uploadthing-client.ts` server/client boundaries separate. Upload middleware must verify the session and bind uploaded profile images to the authenticated user.
 
@@ -160,7 +160,7 @@ inclusion: always
 - Keep `/dashboard/agent-studio` inside the protected dashboard route group under the persistent 250px `DashboardSidebar` and 64px `DashboardNavbar` shell. Enforce `getVerifiedSession()` on the page and every `/api/ai/studio/*` route.
 - Accept `?chatId=<id>` in the server page and pass it as `initialChatId` so direct session links hydrate messages server-side without flashing the welcome hero.
 - Persist Agent Studio sessions with `AgentStudioConversation` (`id`, `userId`, `title`, `pinned`, `createdAt`, `updatedAt`, `messages`) and `AgentStudioMessage` (`id`, `conversationId`, `role`, `content`, `thinking`, `toolCalls`, `subAgentData`, `interactiveUi`, `createdAt`).
-- Use `/api/ai/studio/stream` as the Vertex AI SSE boundary with AI SDK `streamText`, `stopWhen: isStepCount(8)`, `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events.
+- Use `/api/ai/studio/stream` as the Vertex AI SSE boundary with `runAutonomousStreamSession`, bounded retry helpers, continuous multi-round continuation, `conversation_init`, `thought_delta`, `text_delta`, `tool_update`, `done`, and `error` events.
 - Validate supplied `conversationId` and `assistantMessageId` against the verified user's conversation ownership before updating or continuing an existing assistant message. Tool confirmations must update the same assistant row and never create duplicate user or assistant bubbles.
 - When a request has multiple facets, the Lead Architect dispatches `run_ast_deprecation_subagent`, `run_dependency_tracer_subagent`, `run_migration_synthesizer_subagent`, and `run_custom_subagent` concurrently through the operational tool suite.
 - All sub-agents use Vertex `streamText` with `onChunk`. `createTabStreamer` throttles tab deltas to 60ms, emits live `SwarmTabs`, and finalizes each tab independently. The Lead Architect executive briefing is 2–4 sentences below the tabs.
@@ -298,3 +298,27 @@ inclusion: always
 - `components/dashboard/dashboard-navbar.tsx` derives GitHub connection state from the sanitized session snapshot's GitHub identity fields, including `githubUsername` or the server-resolved connection state, without exposing OAuth tokens to client code.
 - A disconnected user sees a branded `Connect GitHub` button with the GitHub icon linking to `/dashboard/connect`.
 - A connected user sees the green `{connectedReposCount} Repos Connected` pill and a `+ Connect Repo` action. Navbar state must update from the user-scoped repository/session state while preserving the compact 64px operational header.
+
+## Autonomous Stream Continuation and Retry Engine
+
+- Replace artificial `stopWhen: isStepCount(8)` termination in the AI stream architecture with `runAutonomousStreamSession` from `lib/ai/autonomous-runner.ts`. A single assistant turn may continue through multiple model/tool rounds over one SSE connection and remains inside one assistant bubble.
+- Apply `withAiRetry` and `streamTextWithRetry` with exponential backoff and jitter to Vertex calls in both stream routes and specialized agents: `ast-deprecation.ts`, `dependency-tracer.ts`, `migration-synthesizer.ts`, `custom-subagent.ts`, `codebase-doctor.ts`, and `vulnerability-advisor.ts`.
+- `lib/ai/vertex-client.ts` authenticates Vertex requests through Google Auth Library JWT credentials. Retry handling must remain bounded, abort-aware, and sanitized; it must not duplicate assistant persistence or tool side effects.
+
+## AI Chat Sidebar and Monotonic Session Lifecycle
+
+- `AiChatSidebar` uses `loadedTargetRef` initialized to `null` to prevent infinite re-fetch loops. `loadSeqRef.current++` creates a monotonic cancellation sequence, and `currentParam !== id` guards discard stale in-flight responses when switching to `+ New Session` or another conversation.
+- Initialize `isLoadingChat` synchronously from `Boolean(urlChatId)` so a reload of an existing session cannot flash the empty Welcome Card before its persisted messages hydrate.
+- On stream completion and in the final cleanup path, call `onFileReviewRef.current?.([])` to implement Option C graph-selection reset and remove stale 3D node highlights after a turn ends.
+- Conversation switching, abort, retry, and persistence must remain user-scoped and must not allow a stale response from a previous chat to overwrite the current session.
+
+## System Settings and Autonomous PR Safety Pipeline
+
+- `User.settings` accepts the three operational controls `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`; `strictTypeScript` remains a backward-compatible alias for the invariant gate. Retire `themeMode` and `colorAccent` as cosmetic ghost fields and reject them at the settings API boundary.
+- Stage 4 Sandbox Verification reads `user.settings.isolatedContainer`. When enabled it uses the E2B cloud micro-VM; when disabled it uses the in-memory static AST check and records that weaker verification mode.
+- Stage 5 PR Generation reads `user.settings.autoOpenPRs`. When false it must not create a GitHub branch, commit, or PR; it stores verified diffs as `STAGED` in PostgreSQL and creates an in-app review notification. When true it may create the authorized branch and GitHub PR after all verification gates pass.
+- Rebrand the third setting as **AI Command Runner & Multi-Ecosystem Invariant Gate**. It covers TypeScript/TSX, Python, Rust, and Go checks plus the bounded three-attempt, five-step-per-retry AI self-healing flow.
+
+## Visual Polish Rules
+
+- Remove the glowing red ping-dot animation from the Flame logo across `components/dashboard/dashboard-sidebar.tsx`, `components/navigation/landing-navbar.tsx`, and `components/landing/showcase/agent-studio-showcase.tsx`. The static Flame mark remains; no animated status dot should imply background activity on the brand icon.
