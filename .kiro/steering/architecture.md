@@ -272,3 +272,29 @@ inclusion: always
 - Inngest modernization notifications use direct review action URLs: `/dashboard/migration-studio/review?repo=${repo.id}&job=${scanJobId}`. Dashboard pipeline and automations completion toasts use `/dashboard/migration-studio/review`.
 - The Codebase Map node inspector sends files directly to `/dashboard/migration-studio/review?repo=${activeRepoId}&file=${encodeURIComponent(node.path)}`.
 - Command-search deprecation findings navigate directly to `/dashboard/migration-studio/review?repo=${f.repositoryId}&file=${encodeURIComponent(f.filePath)}`.
+
+## Vercel-Style 3-Tier GitHub OAuth Identity Resolution
+
+- OAuth authentication is backed by the native dual-layer session engine in `lib/auth/session.ts`, with the in-memory Layer 1 fast cache and PostgreSQL Layer 2 verification. Legacy Better-Auth catch-all handlers are retired.
+- `User.githubId` is an immutable optional `String @unique` containing GitHub's permanent numeric account identifier, `String(githubUser.id)`. GitHub username and email may change without breaking the account anchor.
+- `/api/auth/callback/github` executes a strict lookup hierarchy. Priority 1 resolves by `githubId` and may use `githubUsername` as a compatibility fallback. Priority 2 matches the verified primary email and links the GitHub ID and OAuth token to the existing account. Priority 3 creates a new user only when neither identity matches.
+- Existing connected repositories and user telemetry remain attached to the resolved account after GitHub handle renames, email changes, or private-email responses.
+- Guest sign-in and registration use `/api/auth/github`, with `/api/auth/signin/github` retained as the fallback redirect handler.
+
+## Universal GitHub Webhook Auto-Lifecycle Architecture
+
+- `lib/github/webhook-registrar.ts` manages the full lifecycle of Graft push and vulnerability-alert webhooks.
+- `autoRegisterRepositoryWebhook` idempotently verifies or creates `/api/webhooks/github` with `push`, `dependabot_alert`, and `repository_vulnerability_alert` events using the user's active OAuth token.
+- `removeRepositoryWebhook` deletes the Graft webhook from a specific GitHub repository. `syncUserRepositoryWebhooks` asynchronously audits and installs missing hooks across user-owned repositories after OAuth login, sign-up, reconnect, or bulk import. `removeAllUserWebhooks` removes all Graft hooks when the user disconnects GitHub through `POST /api/github/disconnect`.
+- Importing a repository through `POST /api/repositories` installs its webhook. Deleting one through `DELETE /api/repositories/[id]` removes the GitHub webhook before deleting the database row. Webhook lifecycle work must remain idempotent, user-scoped, timeout-bounded, and redacted.
+
+## Command Search Instant Navigation and Dynamic Telemetry
+
+- `components/dashboard/command-search-dialog.tsx` renders a static `FIXED_QUICK_ITEMS` list immediately when opened with an empty query. The list contains Quick Navigation for Dashboard, Agent Studio, Codebase Map, Nightly Automations, Migration Studio, and Security Watch, plus Quick Actions for repository import, connection management, profile, and settings.
+- Dynamic debounced requests to `/api/search?q=...` execute only after the user types and return live repositories, AST deprecation findings, and current page routes. Empty-query opening must not wait for a network response or show a blank state.
+
+## Dynamic Dashboard GitHub Connection and Repository State
+
+- `components/dashboard/dashboard-navbar.tsx` derives GitHub connection state from the sanitized session snapshot's GitHub identity fields, including `githubUsername` or the server-resolved connection state, without exposing OAuth tokens to client code.
+- A disconnected user sees a branded `Connect GitHub` button with the GitHub icon linking to `/dashboard/connect`.
+- A connected user sees the green `{connectedReposCount} Repos Connected` pill and a `+ Connect Repo` action. Navbar state must update from the user-scoped repository/session state while preserving the compact 64px operational header.

@@ -415,7 +415,7 @@ export function AgentStudioShowcase() {
         setVisibleTabs(["tab1", "tab2"]);
         setTab2Stage(1);
         setToolCalls((prev) => [
-          ...prev.map((tc) =>
+          ...prev.map((tc: DemoToolCall): DemoToolCall =>
             tc.id === "t3"
               ? {
                   ...tc,

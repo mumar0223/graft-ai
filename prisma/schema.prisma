@@ -12,6 +12,7 @@ model User {
   email          String               @unique
   passwordHash   String?
   avatarUrl         String?
+  githubId          String?              @unique
   githubUsername    String?
   githubAccessToken String?
   bio               String?

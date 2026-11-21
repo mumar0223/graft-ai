@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { removeRepositoryWebhook } from "@/lib/github/webhook-registrar";
 
 export async function PATCH(
   req: Request,
@@ -87,6 +88,22 @@ export async function DELETE(
         { error: "Repository not found or access denied." },
         { status: 404 }
       );
+    }
+
+    // Autonomously remove Graft webhook from GitHub if user is connected
+    try {
+      const userRecord = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { githubAccessToken: true },
+      });
+      if (userRecord?.githubAccessToken) {
+        await removeRepositoryWebhook({
+          repoFullName: existing.fullName,
+          githubAccessToken: userRecord.githubAccessToken,
+        });
+      }
+    } catch (whErr) {
+      console.warn("[Repositories] Non-fatal webhook removal notice on delete:", whErr);
     }
 
     await prisma.repository.delete({

@@ -4,10 +4,6 @@ import { getVerifiedSession } from "@/lib/auth/session";
 export async function GET(req: Request) {
   const session = await getVerifiedSession();
 
-  if (!session.isAuthenticated || !session.user) {
-    return NextResponse.redirect(new URL("/login", req.url));
-  }
-
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId) {
     return NextResponse.json(
@@ -24,7 +20,11 @@ export async function GET(req: Request) {
   githubAuthUrl.searchParams.set("client_id", clientId);
   githubAuthUrl.searchParams.set("redirect_uri", redirectUri);
   githubAuthUrl.searchParams.set("scope", "repo,read:user,user:email");
-  githubAuthUrl.searchParams.set("state", session.user.id);
+  // Pass user ID if linking existing account, otherwise pass "login" for guest signin/signup
+  githubAuthUrl.searchParams.set(
+    "state",
+    session.isAuthenticated && session.user ? session.user.id : "login"
+  );
 
   return NextResponse.redirect(githubAuthUrl.toString());
 }

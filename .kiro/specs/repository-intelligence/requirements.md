@@ -110,3 +110,16 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 5. WHEN a GitHub security webhook arrives THE SYSTEM SHALL verify its signature and trigger a user-owned background audit for the registered repository.
 
 Security Watch persistence is represented by the `VulnerabilityReport` model and user-scoped `/api/vulnerabilities` routes. The hydrated dashboard source is `/api/dashboard`, and active pipeline progress is exposed through `/api/modernize/stream/active`.
+
+### Requirement 20
+**User Story:** As a developer with existing connected repositories, I need GitHub login and sign-up to reliably resolve to my existing account even if my GitHub handle or email changes, and I need repository webhooks to be automatically installed and cleaned up across all account lifecycles.
+
+#### Acceptance Criteria
+
+1. The database `User` model SHALL enforce `githubId String? @unique` for permanent GitHub numeric identity binding.
+2. Logging in or signing up with GitHub SHALL prioritize `githubId` to prevent duplicate account creation and SHALL fall back to the verified primary email before creating a new user.
+3. Disconnecting GitHub SHALL remove all Graft webhooks and reset `githubId`, `githubUsername`, and `githubAccessToken`.
+4. Logging in, reconnecting, or importing repositories SHALL asynchronously reconcile missing webhooks for all active user-owned repositories without blocking the user response.
+5. Deleting a repository SHALL delete its registered GitHub webhook before removing the database row.
+6. The command palette SHALL display an instant Quick Navigation and Quick Actions list on open and query the backend only when characters are typed.
+7. The dashboard navbar SHALL show `Connect GitHub` when disconnected and a connected-repository count pill plus `+ Connect Repo` when connected.

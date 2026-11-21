@@ -45,8 +45,24 @@ export function ConnectReposView({
   const [repositories, setRepositories] = React.useState<RepositoryItem[]>(initialRepositories);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
+  const [disconnecting, setDisconnecting] = React.useState(false);
 
   const isGitHubConnected = Boolean(user.githubAccessToken || user.githubUsername);
+
+  const handleDisconnect = async () => {
+    if (!confirm("Are you sure you want to disconnect your GitHub account?")) return;
+    setDisconnecting(true);
+    try {
+      const res = await fetch("/api/github/disconnect", { method: "POST" });
+      if (res.ok) {
+        router.refresh();
+      }
+    } catch (e) {
+      console.error("Failed to disconnect GitHub:", e);
+    } finally {
+      setDisconnecting(false);
+    }
+  };
 
   // Filtered repositories based on search input
   const filteredRepositories = repositories.filter(
@@ -152,13 +168,23 @@ export function ConnectReposView({
             </p>
           </div>
 
-          {/* Sub-page Link for Importing Repositories */}
-          <Link
-            href="/dashboard/connect/import"
-            className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
-          >
-            <span>+ Import Repositories</span>
-          </Link>
+          {/* Actions: Disconnect GitHub & Import Repositories */}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleDisconnect}
+              disabled={disconnecting}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-secondary/30 px-3.5 py-2.5 text-xs font-mono text-muted-foreground hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <span>{disconnecting ? "Disconnecting..." : "Disconnect GitHub"}</span>
+            </button>
+            <Link
+              href="/dashboard/connect/import"
+              className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
+            >
+              <span>+ Import Repositories</span>
+            </Link>
+          </div>
         </div>
 
         {/* Full-Width Repository Container */}

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getVerifiedSession, createSession } from "@/lib/auth/session";
+import { getVerifiedSession, createSession, invalidateCachedSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { syncUserRepositoryWebhooks } from "@/lib/github/webhook-registrar";
+import { cookies } from "next/headers";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -67,6 +69,7 @@ export async function GET(req: Request) {
     }
 
     const githubUser = await userRes.json();
+    const stringGithubId = String(githubUser.id);
 
     // 3. Resolve Primary Email if not public in profile
     let primaryEmail = githubUser.email;
@@ -87,56 +90,129 @@ export async function GET(req: Request) {
       }
     }
 
-    // 4. Attach to current session user, or login/link user
+    // 4. Attach to current session user, or login/sign up user
     const session = await getVerifiedSession();
 
     if (session.isAuthenticated && session.user) {
       // User is already logged in: link GitHub to their existing account
+      // First disconnect this githubId / githubUsername from any other account to prevent dual bindings
+      await prisma.user.updateMany({
+        where: {
+          OR: [
+            { githubId: stringGithubId },
+            { githubUsername: { equals: githubUser.login, mode: "insensitive" } },
+          ],
+          NOT: {
+            id: session.user.id,
+          },
+        },
+        data: {
+          githubId: null,
+          githubUsername: null,
+          githubAccessToken: null,
+        },
+      });
+
       await prisma.user.update({
         where: { id: session.user.id },
         data: {
+          githubId: stringGithubId,
           githubAccessToken: accessToken,
           githubUsername: githubUser.login,
           avatarUrl: session.user.avatarUrl || githubUser.avatar_url || null,
         },
       });
-    } else if (primaryEmail) {
-      // User is logging in via GitHub directly
-      const normalizedEmail = primaryEmail.toLowerCase().trim();
-      let user = await prisma.user.findUnique({
+
+      // Autonomously auto-register webhooks for all connected repositories of this user
+      syncUserRepositoryWebhooks(session.user.id, accessToken).catch((e) =>
+        console.warn("[OAuth] Background webhook sync notice:", e)
+      );
+
+      // Invalidate current session cache so it refreshes with the new GitHub credentials
+      const cookieStore = await cookies();
+      const currentToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      if (currentToken) {
+        invalidateCachedSession(currentToken);
+      }
+
+      return NextResponse.redirect(new URL("/dashboard/connect?connected=true", origin));
+    }
+
+    // =========================================================================
+    // Vercel-Style 3-Tier Identity Resolution for Guest Login / Signup
+    // =========================================================================
+    const resolvedEmail =
+      primaryEmail ||
+      (githubUser.email ? githubUser.email : `${githubUser.login.toLowerCase()}@users.noreply.github.com`);
+    const normalizedEmail = resolvedEmail.toLowerCase().trim();
+
+    // Priority 1: Check if an existing account matches permanent GitHub ID or username
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { githubId: stringGithubId },
+          { githubUsername: { equals: githubUser.login, mode: "insensitive" } },
+        ],
+      },
+    });
+
+    if (user) {
+      // Found the exact account previously linked to this GitHub profile!
+      // Refresh githubId, access token, username, and avatar
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          githubId: stringGithubId,
+          githubAccessToken: accessToken,
+          githubUsername: githubUser.login,
+          avatarUrl: user.avatarUrl || githubUser.avatar_url || null,
+        },
+      });
+    } else {
+      // Priority 2: Check if an existing account exists with matching email
+      user = await prisma.user.findUnique({
         where: { email: normalizedEmail },
       });
 
       if (user) {
+        // Link GitHub to this existing email account
         user = await prisma.user.update({
           where: { id: user.id },
           data: {
+            githubId: stringGithubId,
             githubAccessToken: accessToken,
             githubUsername: githubUser.login,
             avatarUrl: user.avatarUrl || githubUser.avatar_url || null,
           },
         });
       } else {
+        // Priority 3: Only create a new account if neither GitHub ID nor email exists
         user = await prisma.user.create({
           data: {
             email: normalizedEmail,
             name: githubUser.name || githubUser.login,
             avatarUrl: githubUser.avatar_url,
+            githubId: stringGithubId,
             githubUsername: githubUser.login,
             githubAccessToken: accessToken,
           },
         });
       }
-
-      // Create session for user
-      await createSession(
-        user.id,
-        req.headers.get("x-forwarded-for") || undefined,
-        req.headers.get("user-agent") || undefined
-      );
     }
 
-    return NextResponse.redirect(new URL("/dashboard/connect?connected=true", origin));
+    // Autonomously auto-register/reconcile webhooks for all connected repositories
+    syncUserRepositoryWebhooks(user.id, accessToken).catch((e) =>
+      console.warn("[OAuth] Background webhook sync notice:", e)
+    );
+
+    // Establish dual-layer session for user
+    await createSession(
+      user.id,
+      req.headers.get("x-forwarded-for") || undefined,
+      req.headers.get("user-agent") || undefined
+    );
+
+    return NextResponse.redirect(new URL("/dashboard", origin));
   } catch (err: any) {
     console.error("GitHub Callback Exception:", err);
     return NextResponse.redirect(
@@ -144,4 +220,3 @@ export async function GET(req: Request) {
     );
   }
 }
-

@@ -102,3 +102,12 @@
   - [x] 19.3 Add signed GitHub vulnerability/push webhook-triggered audits.
   - [x] 19.4 Hydrate the dashboard with real SSR cockpit data and on-demand refresh.
   - [x] 19.5 Add active-job SSE snapshot/idle stream, stale-job recovery, and hydration-safe Live Pipeline Carousel timers.
+
+- [x] 20. Implement immutable OAuth identity resolution, universal webhook auto-lifecycle, and navbar/command search telemetry.
+  - [x] 20.1 Retire legacy Better-Auth handlers and route authentication through native dual-layer session verification.
+  - [x] 20.2 Add `githubId String? @unique` to `User`, preserve existing account ownership, and implement three-tier identity resolution in `/api/auth/callback/github`.
+  - [x] 20.3 Implement `lib/github/webhook-registrar.ts` with autonomous webhook registration, removal, and multi-repository synchronization.
+  - [x] 20.4 Wire background webhook reconciliation into OAuth login, sign-up, reconnect, and repository import.
+  - [x] 20.5 Wire webhook cleanup into single-repository deletion and full account disconnection.
+  - [x] 20.6 Add the instant fixed Quick Navigation and Quick Actions list to Command Search, with dynamic search only after user input.
+  - [x] 20.7 Add dynamic GitHub connection state to `DashboardNavbar`, toggling between `Connect GitHub` and the connected-repository count pill.

@@ -1,7 +1,9 @@
+import { prisma } from "@/lib/prisma";
+
 /**
- * Universal GitHub Webhook Auto-Registrar
- * Autonomously registers the GRAFT security & modernization webhook on connected GitHub repositories
- * via the GitHub REST API using the user's OAuth access token.
+ * Universal GitHub Webhook Auto-Registrar & Lifecycle Manager
+ * Autonomously registers, reconciles, and cleans up GRAFT security & modernization webhooks
+ * on connected GitHub repositories via the GitHub REST API using the user's OAuth access token.
  *
  * Events subscribed:
  * - push (commits & code changes)
@@ -15,6 +17,18 @@ export interface AutoRegisterWebhookResult {
   message: string;
 }
 
+export function getWebhookConfig() {
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || "https://graft.dev"
+  ).replace(/\/+$/, "");
+  const webhookUrl = `${appUrl}/api/webhooks/github`;
+  const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET || "";
+  return { appUrl, webhookUrl, webhookSecret };
+}
+
+/**
+ * Register the Graft webhook on a single GitHub repository.
+ */
 export async function autoRegisterRepositoryWebhook(opts: {
   repoFullName: string;
   githubAccessToken: string;
@@ -28,11 +42,7 @@ export async function autoRegisterRepositoryWebhook(opts: {
     };
   }
 
-  const appUrl = (
-    process.env.NEXT_PUBLIC_APP_URL || "https://graft.dev"
-  ).replace(/\/+$/, "");
-  const webhookUrl = `${appUrl}/api/webhooks/github`;
-  const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET || "";
+  const { webhookUrl, webhookSecret } = getWebhookConfig();
 
   const ghHeaders: Record<string, string> = {
     Authorization: `Bearer ${githubAccessToken}`,
@@ -44,9 +54,7 @@ export async function autoRegisterRepositoryWebhook(opts: {
     // 1. Check existing webhooks to avoid duplicates
     const listRes = await fetch(
       `https://api.github.com/repos/${repoFullName}/hooks`,
-      {
-        headers: ghHeaders,
-      },
+      { headers: ghHeaders }
     );
 
     if (listRes.ok) {
@@ -95,7 +103,7 @@ export async function autoRegisterRepositoryWebhook(opts: {
             insecure_ssl: "0",
           },
         }),
-      },
+      }
     );
 
     if (createRes.status === 201) {
@@ -108,7 +116,6 @@ export async function autoRegisterRepositoryWebhook(opts: {
     }
 
     if (createRes.status === 422) {
-      // 422 Unprocessable Entity usually means hook already exists
       return {
         success: true,
         message: "Webhook already configured on GitHub repository.",
@@ -124,11 +131,142 @@ export async function autoRegisterRepositoryWebhook(opts: {
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.warn(
       `[WebhookRegistrar] Non-fatal auto-registration notice for ${repoFullName}:`,
-      errorMsg,
+      errorMsg
     );
     return {
       success: false,
       message: `Failed to auto-register webhook: ${errorMsg}`,
     };
+  }
+}
+
+/**
+ * Delete the Graft webhook from a single GitHub repository.
+ */
+export async function removeRepositoryWebhook(opts: {
+  repoFullName: string;
+  githubAccessToken: string;
+}): Promise<{ success: boolean; message: string }> {
+  const { repoFullName, githubAccessToken } = opts;
+
+  if (!repoFullName || !githubAccessToken) {
+    return { success: false, message: "Missing repository name or access token." };
+  }
+
+  const { webhookUrl } = getWebhookConfig();
+
+  const ghHeaders: Record<string, string> = {
+    Authorization: `Bearer ${githubAccessToken}`,
+    Accept: "application/vnd.github.v3+json",
+    "User-Agent": "graft-webhook-registrar",
+  };
+
+  try {
+    const listRes = await fetch(
+      `https://api.github.com/repos/${repoFullName}/hooks`,
+      { headers: ghHeaders }
+    );
+
+    if (!listRes.ok) {
+      return { success: false, message: `Could not list hooks (HTTP ${listRes.status})` };
+    }
+
+    const hooks = (await listRes.json()) as Array<{
+      id: number;
+      config?: { url?: string };
+    }>;
+
+    const targetHook = hooks.find((h) => h.config?.url === webhookUrl);
+    if (!targetHook) {
+      return { success: true, message: "No Graft webhook found on repository." };
+    }
+
+    const deleteRes = await fetch(
+      `https://api.github.com/repos/${repoFullName}/hooks/${targetHook.id}`,
+      {
+        method: "DELETE",
+        headers: ghHeaders,
+      }
+    );
+
+    if (deleteRes.status === 204 || deleteRes.ok) {
+      return { success: true, message: `Webhook ${targetHook.id} removed successfully.` };
+    }
+
+    return {
+      success: false,
+      message: `Failed to delete webhook (HTTP ${deleteRes.status})`,
+    };
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[WebhookRegistrar] Non-fatal removal notice for ${repoFullName}:`,
+      errorMsg
+    );
+    return { success: false, message: errorMsg };
+  }
+}
+
+/**
+ * Autonomously sync/reconcile webhooks across all connected repositories of a user.
+ * Called on OAuth Login, Sign-Up, Reconnect, and Import.
+ */
+export async function syncUserRepositoryWebhooks(
+  userId: string,
+  githubAccessToken: string
+): Promise<{ total: number; successful: number }> {
+  try {
+    const repos = await prisma.repository.findMany({
+      where: { userId },
+      select: { fullName: true },
+    });
+
+    if (!repos.length) return { total: 0, successful: 0 };
+
+    let successful = 0;
+    for (const repo of repos) {
+      const res = await autoRegisterRepositoryWebhook({
+        repoFullName: repo.fullName,
+        githubAccessToken,
+      });
+      if (res.success) successful++;
+    }
+
+    return { total: repos.length, successful };
+  } catch (err) {
+    console.warn("[WebhookRegistrar] Sync repositories webhook error:", err);
+    return { total: 0, successful: 0 };
+  }
+}
+
+/**
+ * Autonomously clean up all Graft webhooks across all connected repositories of a user.
+ * Called when disconnecting GitHub account.
+ */
+export async function removeAllUserWebhooks(
+  userId: string,
+  githubAccessToken: string
+): Promise<{ total: number; removed: number }> {
+  try {
+    const repos = await prisma.repository.findMany({
+      where: { userId },
+      select: { fullName: true },
+    });
+
+    if (!repos.length) return { total: 0, removed: 0 };
+
+    let removed = 0;
+    for (const repo of repos) {
+      const res = await removeRepositoryWebhook({
+        repoFullName: repo.fullName,
+        githubAccessToken,
+      });
+      if (res.success) removed++;
+    }
+
+    return { total: repos.length, removed };
+  } catch (err) {
+    console.warn("[WebhookRegistrar] Remove all webhooks error:", err);
+    return { total: 0, removed: 0 };
   }
 }
