@@ -2,7 +2,7 @@
 
 ## Overview
 
-Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, registered `scanAstDeprecations` workflow, repository counters, and the landing-page capability and diff-preview surfaces. Full parser visitors and dependency resolution remain future implementation layers.
+Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, registered `scanAstDeprecations` workflow, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Full parser visitors and dependency resolution remain future implementation layers.
 
 ## Components and Interfaces
 
@@ -24,7 +24,7 @@ The finding writer receives a user-scoped scan context and a visitor result, the
 
 ### Product Review Surfaces
 
-The landing page exposes an AST Deprecation Hunter capability card and a before/after modernization slider. These surfaces explain the finding and transformation flow without replacing server-side scan and migration authorization.
+The public landing page exposes the flagship Agent Studio hero, four alternating capability cards anchored to Architecture, Security, Codemods, and Pipeline, and an upgraded CTA/footer surface with trust verification badges. These surfaces explain the modernization flow without replacing server-side scan and migration authorization.
 
 ### Interfaces
 

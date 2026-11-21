@@ -10,9 +10,9 @@
   - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency.
   - [x] 3.2 Persist user-related findings and update repository scan counters.
   - [x] 3.3 Keep `originalCode` and `proposedCode` available for migration review.
-- [x] 4. Implement the modernization-facing product UI baseline.
-  - [x] 4.1 Ship the AST Deprecation Hunter capability card.
-  - [x] 4.2 Ship the before/after modernization slider for reviewable transformations.
+- [x] 4. Implement the focused modernization-facing landing UI baseline.
+  - [x] 4.1 Ship the flagship Agent Studio hero and four alternating capability showcases.
+  - [x] 4.2 Ship the upgraded CTA/footer with trust badges, live engine status, and canonical capability links.
 - [ ] 5. Implement the custom Babel visitor.
   - [ ] 5.1 Detect Pages Router and React 19 patterns through AST traversal.
   - [ ] 5.2 Preserve source evidence and source locations.

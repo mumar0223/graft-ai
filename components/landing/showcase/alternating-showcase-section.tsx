@@ -21,7 +21,7 @@ export function AlternatingShowcaseSection() {
       {/* ========================================================= */}
       {/* CARD 1: 3D CODEBASE MAP (Left Copy <--> Right Window)     */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+      <div id="architecture" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center scroll-mt-28">
         {/* Copy Column */}
         <div className="lg:col-span-5 space-y-6 text-left order-1 lg:order-1">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3.5 py-1 text-xs font-mono font-bold text-[#FF2A5F] shadow-[0_0_15px_rgba(255,42,95,0.2)]">
@@ -34,23 +34,30 @@ export function AlternatingShowcaseSection() {
           </h3>
 
           <p className="text-sm sm:text-base text-zinc-400 leading-relaxed font-sans">
-            Visualize entire monorepos as an interactive 3D dependency universe. Detect circular
-            dependency deadlocks, isolate deprecated API call sites, and unearth automated
-            refactoring roadmaps before making structural changes.
+            Visualize entire monorepos as an interactive 3D dependency universe.
+            Detect circular dependency deadlocks, isolate deprecated API call
+            sites, and unearth automated refactoring roadmaps before making
+            structural changes.
           </p>
 
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>AST-level risk cluster identification and node tagging</span>
+              <span>
+                AST-level risk cluster identification and node tagging
+              </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Automated Archaeologist hardening and modernization roadmaps</span>
+              <span>
+                Automated Archaeologist hardening and modernization roadmaps
+              </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Live multi-package dependency topology with instant filter pills</span>
+              <span>
+                Live multi-package dependency topology with instant filter pills
+              </span>
             </div>
           </div>
 
@@ -74,7 +81,7 @@ export function AlternatingShowcaseSection() {
       {/* ========================================================= */}
       {/* CARD 2: SECURITY WATCH (Left Window <--> Right Copy)      */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+      <div id="security" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center scroll-mt-28">
         {/* Showcase App Window Column */}
         <div className="lg:col-span-7 order-2 lg:order-1 w-full">
           <SecurityWatchShowcase />
@@ -92,29 +99,37 @@ export function AlternatingShowcaseSection() {
           </h3>
 
           <p className="text-sm sm:text-base text-zinc-400 leading-relaxed font-sans">
-            Continuous OSV.dev sentinel tracking CVEs across every monorepo. Mathematical AST
-            compatibility checks verify whether a patch breaks your call signatures before a
-            single line of production code is modified.
+            Continuous OSV.dev sentinel tracking CVEs across every monorepo.
+            Mathematical AST compatibility checks verify whether a patch breaks
+            your call signatures before a single line of production code is
+            modified.
           </p>
 
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Real-time OSV.dev vulnerability ingestion and threat ranking</span>
+              <span>
+                Real-time OSV.dev vulnerability ingestion and threat ranking
+              </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>AST compatibility verdict proving zero breaking API changes</span>
+              <span>
+                AST compatibility verdict proving zero breaking API changes
+              </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>One-click safe PR generation with verified, compiler-checked fixes</span>
+              <span>
+                One-click safe PR generation with verified, compiler-checked
+                fixes
+              </span>
             </div>
           </div>
 
           <div className="pt-2">
             <Link
-              href="/dashboard/security-watch"
+              href="/dashboard/vulnerabilities"
               className="inline-flex items-center gap-2 text-sm font-semibold text-[#FF2A5F] hover:text-[#ff527c] transition-colors group"
             >
               <span>Explore Security Watch</span>
@@ -127,7 +142,7 @@ export function AlternatingShowcaseSection() {
       {/* ========================================================= */}
       {/* CARD 3: MIGRATION STUDIO (Left Copy <--> Right Window)    */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+      <div id="codemods" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center scroll-mt-28">
         {/* Copy Column */}
         <div className="lg:col-span-5 space-y-6 text-left order-1 lg:order-1">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3.5 py-1 text-xs font-mono font-bold text-[#FF2A5F] shadow-[0_0_15px_rgba(255,42,95,0.2)]">
@@ -140,23 +155,31 @@ export function AlternatingShowcaseSection() {
           </h3>
 
           <p className="text-sm sm:text-base text-zinc-400 leading-relaxed font-sans">
-            Transform legacy codebases with compiler-grade precision. Inspect side-by-side split
-            diffs verified in isolated E2B micro-VM sandboxes before opening a pull request,
-            guaranteeing clean builds and zero hallucinated edits.
+            Transform legacy codebases with compiler-grade precision. Inspect
+            side-by-side split diffs verified in isolated E2B micro-VM sandboxes
+            before opening a pull request, guaranteeing clean builds and zero
+            hallucinated edits.
           </p>
 
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Side-by-side split &amp; unified visual diffing at 100% desktop scale</span>
+              <span>
+                Side-by-side split &amp; unified visual diffing at 100% desktop
+                scale
+              </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Isolated E2B micro-VM compile &amp; test gate before pushing</span>
+              <span>
+                Isolated E2B micro-VM compile &amp; test gate before pushing
+              </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Zero regex hallucinations — 100% AST tree rewrite deterministic</span>
+              <span>
+                Zero regex hallucinations — 100% AST tree rewrite deterministic
+              </span>
             </div>
           </div>
 
@@ -180,7 +203,7 @@ export function AlternatingShowcaseSection() {
       {/* ========================================================= */}
       {/* CARD 4: NIGHTLY PIPELINE (Left Window <--> Right Copy)    */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+      <div id="pipeline" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center scroll-mt-28">
         {/* Showcase App Window Column */}
         <div className="lg:col-span-7 order-2 lg:order-1 w-full">
           <AutomationsPipelineShowcase />
@@ -198,9 +221,10 @@ export function AlternatingShowcaseSection() {
           </h3>
 
           <p className="text-sm sm:text-base text-zinc-400 leading-relaxed font-sans">
-            Scheduled Inngest durable workflows that run 5-stage modernization sweeps across all
-            repositories: dependency auditing, AST parsing, codemod application, and sandbox test
-            verification with automated pull requests.
+            Scheduled Inngest durable workflows that run 5-stage modernization
+            sweeps across all repositories: dependency auditing, AST parsing,
+            codemod application, and sandbox test verification with automated
+            pull requests.
           </p>
 
           <div className="space-y-2.5 pt-2">
@@ -214,7 +238,9 @@ export function AlternatingShowcaseSection() {
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
-              <span>Automated pull requests with verified unit test suites</span>
+              <span>
+                Automated pull requests with verified unit test suites
+              </span>
             </div>
           </div>
 

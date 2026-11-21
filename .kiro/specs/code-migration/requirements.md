@@ -162,3 +162,16 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 3. WHEN the review route receives a missing or unauthorized repository THE SYSTEM SHALL redirect directly to `/dashboard/migration-studio`.
 4. WHEN a sweep completes or an Inngest notification is persisted THE SYSTEM SHALL use `/dashboard/migration-studio/review?repo=<id>&job=<id>` for the review action URL.
 5. WHEN any current product surface emits a migration handoff THE SYSTEM SHALL not use `/dashboard/map`, `/dashboard/migrations`, or `/dashboard/migrations/review` and SHALL not add a fallback shim.
+
+
+### Requirement 17
+**User Story:** As a visitor, I want a focused landing page with consistent capability cards and a clear next step, so that I can understand Graft's workflows without repeated diff content or broken navigation.
+
+#### Acceptance Criteria
+
+1. WHEN the public landing page renders THE SYSTEM SHALL present the flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA card with the multi-column dark footer, without rendering the redundant ModernizationSlider section.
+2. WHEN a visitor uses the landing navbar THE SYSTEM SHALL provide the single-word links Studio, Architecture, Security, Codemods, and Pipeline, mapped to `#simulation`, `#architecture`, `#security`, `#codemods`, and `#pipeline` through hashless smooth scrolling.
+3. WHEN the four capability cards render THE SYSTEM SHALL keep each outer container at `h-[580px]` and constrain overflowing content inside an internal `overflow-y-auto scrollbar-thin` region.
+4. WHEN the Codebase Map showcase renders THE SYSTEM SHALL use a `w-[38%] min-w-[250px]` right sidebar within the seven-column layout and preserve the graph's proportional space.
+5. WHEN the Security Watch showcase action is selected THE SYSTEM SHALL navigate to `/dashboard/vulnerabilities`, not a retired or nonexistent route.
+6. WHEN the CTA/footer renders THE SYSTEM SHALL show the `100% Compiler-Verified AST`, `Isolated E2B Micro-VM Gate`, and `Zero Regex Hallucinations` trust badges, live five-stage engine status, and canonical smooth-scroll/platform links.

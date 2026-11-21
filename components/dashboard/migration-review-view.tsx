@@ -694,7 +694,11 @@ export function MigrationReviewView({
                             <span className="text-rose-500 font-bold">-</span>
                           </div>
                           <div className="pl-3 py-0.5 truncate whitespace-pre">
-                            {renderSyntaxLine(line.leftText, isJson, codeSearch)}
+                            {renderSyntaxLine(
+                              line.leftText,
+                              isJson,
+                              codeSearch,
+                            )}
                           </div>
                         </div>
 
@@ -707,7 +711,11 @@ export function MigrationReviewView({
                             </span>
                           </div>
                           <div className="pl-3 py-0.5 truncate whitespace-pre">
-                            {renderSyntaxLine(line.rightText, isJson, codeSearch)}
+                            {renderSyntaxLine(
+                              line.rightText,
+                              isJson,
+                              codeSearch,
+                            )}
                           </div>
                         </div>
                       </React.Fragment>
@@ -967,7 +975,7 @@ function TreeItem({
 function highlightMatch(
   text: string,
   query: string,
-  baseClass: string
+  baseClass: string,
 ): React.ReactNode {
   if (!query.trim()) {
     return <span className={baseClass}>{text}</span>;
@@ -987,7 +995,7 @@ function highlightMatch(
           </mark>
         ) : (
           part
-        )
+        ),
       )}
     </span>
   );
@@ -996,7 +1004,7 @@ function highlightMatch(
 function renderSyntaxLine(
   text: string,
   isJson: boolean,
-  codeSearch: string
+  codeSearch: string,
 ): React.ReactNode {
   if (!text) return " ";
 
@@ -1015,10 +1023,10 @@ function renderSyntaxLine(
             {highlightMatch(
               keyMatch[2],
               codeSearch,
-              "text-sky-400 font-medium"
+              "text-sky-400 font-medium",
             )}
             {highlightMatch(keyMatch[4], codeSearch, "text-zinc-500")}
-          </React.Fragment>
+          </React.Fragment>,
         );
         remaining = remaining.slice(keyMatch[0].length);
         continue;
@@ -1030,7 +1038,7 @@ function renderSyntaxLine(
         elements.push(
           <React.Fragment key={keyIndex++}>
             {highlightMatch(strMatch[0], codeSearch, "text-emerald-300")}
-          </React.Fragment>
+          </React.Fragment>,
         );
         remaining = remaining.slice(strMatch[0].length);
         continue;
@@ -1044,9 +1052,9 @@ function renderSyntaxLine(
             {highlightMatch(
               boolMatch[0],
               codeSearch,
-              "text-purple-300 font-semibold"
+              "text-purple-300 font-semibold",
             )}
-          </React.Fragment>
+          </React.Fragment>,
         );
         remaining = remaining.slice(boolMatch[0].length);
         continue;
@@ -1058,7 +1066,7 @@ function renderSyntaxLine(
         elements.push(
           <React.Fragment key={keyIndex++}>
             {highlightMatch(numMatch[0], codeSearch, "text-amber-300")}
-          </React.Fragment>
+          </React.Fragment>,
         );
         remaining = remaining.slice(numMatch[0].length);
         continue;
@@ -1070,7 +1078,7 @@ function renderSyntaxLine(
         elements.push(
           <React.Fragment key={keyIndex++}>
             {highlightMatch(punctMatch[0], codeSearch, "text-zinc-400")}
-          </React.Fragment>
+          </React.Fragment>,
         );
         remaining = remaining.slice(punctMatch[0].length);
         continue;
@@ -1087,7 +1095,7 @@ function renderSyntaxLine(
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(remaining[0], codeSearch, "text-zinc-300")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(1);
     }
@@ -1103,20 +1111,20 @@ function renderSyntaxLine(
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(commentMatch[0], codeSearch, "text-zinc-500 italic")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       break;
     }
 
     // 2. Strings: "...", '...', `...`
     const strMatch = remaining.match(
-      /^("([^"\\]|\\.)*"|'([^'\\]|\\.)*'|`([^`\\]|\\.)*`)/
+      /^("([^"\\]|\\.)*"|'([^'\\]|\\.)*'|`([^`\\]|\\.)*`)/,
     );
     if (strMatch) {
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(strMatch[0], codeSearch, "text-emerald-300")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(strMatch[0].length);
       continue;
@@ -1124,7 +1132,7 @@ function renderSyntaxLine(
 
     // 3. Keywords
     const kwMatch = remaining.match(
-      /^\b(import|export|from|const|let|var|function|async|await|return|throw|new|if|else|try|catch|finally|type|interface|class|as|default)\b/
+      /^\b(import|export|from|const|let|var|function|async|await|return|throw|new|if|else|try|catch|finally|type|interface|class|as|default)\b/,
     );
     if (kwMatch) {
       elements.push(
@@ -1132,9 +1140,9 @@ function renderSyntaxLine(
           {highlightMatch(
             kwMatch[0],
             codeSearch,
-            "text-purple-400 font-semibold"
+            "text-purple-400 font-semibold",
           )}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(kwMatch[0].length);
       continue;
@@ -1142,7 +1150,7 @@ function renderSyntaxLine(
 
     // 4. Built-in Types
     const typeMatch = remaining.match(
-      /^\b(string|number|boolean|any|void|Promise|Request|Response)\b/
+      /^\b(string|number|boolean|any|void|Promise|Request|Response)\b/,
     );
     if (typeMatch) {
       elements.push(
@@ -1150,9 +1158,9 @@ function renderSyntaxLine(
           {highlightMatch(
             typeMatch[0],
             codeSearch,
-            "text-teal-300 font-medium"
+            "text-teal-300 font-medium",
           )}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(typeMatch[0].length);
       continue;
@@ -1166,9 +1174,9 @@ function renderSyntaxLine(
           {highlightMatch(
             boolMatch[0],
             codeSearch,
-            "text-amber-300 font-semibold"
+            "text-amber-300 font-semibold",
           )}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(boolMatch[0].length);
       continue;
@@ -1180,7 +1188,7 @@ function renderSyntaxLine(
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(numMatch[0], codeSearch, "text-amber-300")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(numMatch[0].length);
       continue;
@@ -1192,7 +1200,7 @@ function renderSyntaxLine(
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(fnMatch[0], codeSearch, "text-blue-300")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(fnMatch[0].length);
       continue;
@@ -1204,7 +1212,7 @@ function renderSyntaxLine(
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(punctMatch[0], codeSearch, "text-zinc-400")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(punctMatch[0].length);
       continue;
@@ -1224,7 +1232,7 @@ function renderSyntaxLine(
       elements.push(
         <React.Fragment key={keyIndex++}>
           {highlightMatch(wordMatch[0], codeSearch, "text-zinc-200")}
-        </React.Fragment>
+        </React.Fragment>,
       );
       remaining = remaining.slice(wordMatch[0].length);
       continue;
@@ -1233,7 +1241,7 @@ function renderSyntaxLine(
     elements.push(
       <React.Fragment key={keyIndex++}>
         {highlightMatch(remaining[0], codeSearch, "text-zinc-300")}
-      </React.Fragment>
+      </React.Fragment>,
     );
     remaining = remaining.slice(1);
   }

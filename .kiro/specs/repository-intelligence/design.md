@@ -20,7 +20,7 @@ The registered `scanAstDeprecations` function reads the repository context, pers
 
 ### Landing and Session-Aware Navigation
 
-`app/page.tsx` renders the hero and dual-window showcase, three-card capability pipeline, live modernization slider, and CTA footer. `components/navigation/landing-navbar.tsx` receives `getVerifiedSession()` output, switches between the 74px transparent and 72px frosted states, and uses programmatic smooth scrolling without hash mutation.
+Repository intelligence now shares the focused landing experience with the public product shell: a flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA/footer. `components/navigation/landing-navbar.tsx` receives `getVerifiedSession()` output, switches between the 74px transparent and 72px frosted states, and uses five hashless power links for smooth scrolling.
 
 ### Interfaces
 

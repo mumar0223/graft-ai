@@ -4,1652 +4,2239 @@ import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
+  ArrowDown,
   ChevronDown,
   ChevronRight,
-  ChevronLeft,
   Compass,
   Copy,
   Check,
   FileCode,
   Folder,
   FolderOpen,
+  FolderGit2,
   GitBranch,
+  GitPullRequest,
+  Layers,
   Loader2,
-  Maximize2,
   MessageSquare,
-  Minus,
   Network,
   Plus,
+  RotateCcw,
   Search,
-  Sparkles,
-  Terminal,
+  ShieldAlert,
+  Volume2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { VirtualCursor } from "./virtual-cursor";
 
-type MapFilter = "all" | "deprecated" | "routes" | "configs";
-type ViewMode = "graph" | "files";
-type ArchaeologistPhase =
-  | "welcome"
-  | "typing"
-  | "thinking_closed"
-  | "thinking_open"
-  | "streaming_roadmap"
-  | "complete";
+// ─────────────────────────────────────────────────────────────────────────────
+// TYPES & SANITIZED DATA (veridian-labs/nova-edge-gateway)
+// ─────────────────────────────────────────────────────────────────────────────
+type GraphFilter = "all" | "deprecated" | "routes" | "config";
+type CenterTab = "graph" | "files";
 
-interface GraphNode {
+interface DemoGraphNode {
   id: string;
-  label: string;
+  name: string;
   path: string;
-  category: string;
-  groupLabel: string;
-  coords: string;
-  x: number; // base % 0-100
-  y: number; // base % 0-100
-  z: number; // depth factor -1 to 1
+  category: "healthy" | "deprecated" | "config" | "utility";
+  community: string;
+  communityColor: string;
+  // 3D coordinates in [-180, 180] space projected into viewport
+  x: number;
+  y: number;
+  z: number;
   size: number;
-  color: "purple" | "blue" | "yellow" | "green";
-  deprecated?: boolean;
-  isRoute?: boolean;
-  isConfig?: boolean;
+  deprecatedSymbol?: string;
+  line?: number;
 }
 
-const GRAPH_NODES: GraphNode[] = [
+interface DemoGraphEdge {
+  source: string;
+  target: string;
+}
+
+interface DemoFileNode {
+  id: string;
+  name: string;
+  path: string;
+  type: "folder" | "file";
+  hasDeprecation?: boolean;
+  deprecatedCount?: number;
+  children?: DemoFileNode[];
+}
+
+interface DemoToolCall {
+  id: string;
+  summary: string;
+  icon: "code" | "network" | "pull";
+  status: "calling" | "done";
+  files: string[];
+}
+
+const REPO_NAME = "nova-edge-gateway";
+const REPO_FULL_NAME = "veridian-labs/nova-edge-gateway";
+
+const DEMO_PROMPT =
+  "Audit deprecated Next.js 16 APIs and trace the gateway auth dependency chain.";
+
+const GRAPH_NODES: DemoGraphNode[] = [
   {
-    id: "session-guard",
-    label: "session-guard.ts",
-    path: "lib/auth/session-guard.ts",
-    category: "Utility",
-    groupLabel: "DATA & SECURITY (3)",
-    coords: "18, -42, 4",
-    x: 37,
-    y: 45,
-    z: 0.9,
-    size: 28,
-    color: "purple",
-  },
-  {
-    id: "token-vault",
-    label: "token-vault.ts",
-    path: "lib/auth/token-vault.ts",
-    category: "Security",
-    groupLabel: "DATA & SECURITY (3)",
-    coords: "-12, -18, 9",
-    x: 24,
-    y: 38,
-    z: 0.4,
-    size: 14,
-    color: "purple",
-  },
-  {
-    id: "rbac-policy",
-    label: "rbac-policy.ts",
-    path: "lib/auth/rbac-policy.ts",
-    category: "Security",
-    groupLabel: "DATA & SECURITY (3)",
-    coords: "-24, 14, -6",
-    x: 23,
-    y: 61,
-    z: -0.3,
-    size: 13,
-    color: "purple",
-  },
-  {
-    id: "legacy-context",
-    label: "legacy-context.ts",
-    path: "lib/Compat/legacy-context.ts",
-    category: "Deprecated API",
-    groupLabel: "DEPRECATED SYMBOLS (4)",
-    coords: "8, 34, 12",
-    x: 53,
-    y: 34,
-    z: 0.85,
-    size: 24,
-    color: "yellow",
-    deprecated: true,
-  },
-  {
-    id: "sync-params",
-    label: "sync-params.tsx",
-    path: "app/gateway/[id]/sync-params.tsx",
-    category: "Deprecated API",
-    groupLabel: "DEPRECATED SYMBOLS (4)",
-    coords: "32, 48, 6",
-    x: 64,
-    y: 24,
-    z: 0.3,
-    size: 14,
-    color: "yellow",
-    deprecated: true,
-    isRoute: true,
-  },
-  {
-    id: "buffer-parser",
-    label: "buffer-parser.ts",
-    path: "lib/streams/buffer-parser.ts",
-    category: "Deprecated API",
-    groupLabel: "DEPRECATED SYMBOLS (4)",
-    coords: "45, 39, -4",
-    x: 72,
-    y: 28,
-    z: -0.2,
+    id: "app-layout",
+    name: "app/layout.tsx",
+    path: "app/layout.tsx",
+    category: "config",
+    community: "ENTRY & CONFIG (3)",
+    communityColor: "#F6E05E",
+    x: 60,
+    y: -75,
+    z: 27,
     size: 16,
-    color: "yellow",
-    deprecated: true,
-  },
-  {
-    id: "gateway-core",
-    label: "gateway-core.ts",
-    path: "lib/core/gateway-core.ts",
-    category: "Core Engine",
-    groupLabel: "CORE ARCHITECTURE (8)",
-    coords: "0, 0, 0",
-    x: 54,
-    y: 49,
-    z: 0.6,
-    size: 20,
-    color: "blue",
-  },
-  {
-    id: "edge-proxy",
-    label: "edge-proxy.ts",
-    path: "lib/core/edge-proxy.ts",
-    category: "Core Engine",
-    groupLabel: "CORE ARCHITECTURE (8)",
-    coords: "-8, 12, 5",
-    x: 48,
-    y: 38,
-    z: 0.5,
-    size: 19,
-    color: "blue",
-  },
-  {
-    id: "rate-limiter",
-    label: "rate-limiter.ts",
-    path: "lib/core/rate-limiter.ts",
-    category: "Middleware",
-    groupLabel: "CORE ARCHITECTURE (8)",
-    coords: "-19, 4, -2",
-    x: 31,
-    y: 41,
-    z: 0.2,
-    size: 17,
-    color: "blue",
-  },
-  {
-    id: "webhook-dispatch",
-    label: "webhook-dispatch.ts",
-    path: "lib/events/webhook-dispatch.ts",
-    category: "Worker",
-    groupLabel: "CORE ARCHITECTURE (8)",
-    coords: "-28, -9, 3",
-    x: 24,
-    y: 51,
-    z: 0.3,
-    size: 18,
-    color: "blue",
-  },
-  {
-    id: "stream-broker",
-    label: "stream-broker.ts",
-    path: "lib/events/stream-broker.ts",
-    category: "Worker",
-    groupLabel: "CORE ARCHITECTURE (8)",
-    coords: "-14, -22, 8",
-    x: 36,
-    y: 56,
-    z: 0.6,
-    size: 21,
-    color: "blue",
   },
   {
     id: "next-config",
-    label: "next.config.mjs",
-    path: "next.config.mjs",
-    category: "Root Config",
-    groupLabel: "ROOT CONFIGS (3)",
-    coords: "-36, -30, 1",
-    x: 21,
-    y: 80,
-    z: 0.7,
-    size: 23,
-    color: "blue",
-    isConfig: true,
+    name: "next.config.ts",
+    path: "next.config.ts",
+    category: "config",
+    community: "ENTRY & CONFIG (3)",
+    communityColor: "#F6E05E",
+    x: 138,
+    y: -112,
+    z: -14,
+    size: 11,
   },
   {
-    id: "ts-config",
-    label: "tsconfig.json",
-    path: "tsconfig.json",
-    category: "Root Config",
-    groupLabel: "ROOT CONFIGS (3)",
-    coords: "48, -10, -5",
-    x: 78,
-    y: 56,
-    z: 0.7,
-    size: 22,
-    color: "blue",
-    isConfig: true,
+    id: "middleware",
+    name: "middleware.ts",
+    path: "middleware.ts",
+    category: "config",
+    community: "ENTRY & CONFIG (3)",
+    communityColor: "#F6E05E",
+    x: 168,
+    y: -84,
+    z: 10,
+    size: 10,
   },
   {
-    id: "package-json",
-    label: "package.json",
-    path: "package.json",
-    category: "Root Config",
-    groupLabel: "ROOT CONFIGS (3)",
-    coords: "42, 16, -3",
-    x: 75,
-    y: 36,
-    z: 0.4,
-    size: 19,
-    color: "blue",
-    isConfig: true,
-    deprecated: true,
-  },
-  {
-    id: "route-gateway",
-    label: "app/api/gateway/route.ts",
+    id: "gateway-route",
+    name: "route.ts",
     path: "app/api/gateway/route.ts",
-    category: "Route Handler",
-    groupLabel: "CONTROLLERS & ROUTES (5)",
-    coords: "4, -18, 6",
-    x: 45,
-    y: 56,
-    z: 0.5,
-    size: 17,
-    color: "green",
-    isRoute: true,
+    category: "deprecated",
+    community: "API & ROUTES (6)",
+    communityColor: "#5B8FF9",
+    x: 15,
+    y: -18,
+    z: 42,
+    size: 15,
+    deprecatedSymbol: "sync params & headers() access",
+    line: 24,
   },
   {
-    id: "route-telemetry",
-    label: "app/api/telemetry/route.ts",
-    path: "app/api/telemetry/route.ts",
-    category: "Route Handler",
-    groupLabel: "CONTROLLERS & ROUTES (5)",
-    coords: "14, -26, 7",
-    x: 55,
-    y: 64,
-    z: 0.75,
-    size: 20,
-    color: "green",
-    isRoute: true,
+    id: "auth-route",
+    name: "route.ts",
+    path: "app/api/auth/route.ts",
+    category: "healthy",
+    community: "API & ROUTES (6)",
+    communityColor: "#5B8FF9",
+    x: -48,
+    y: -42,
+    z: 18,
+    size: 13,
   },
   {
-    id: "route-health",
-    label: "app/api/health/route.ts",
-    path: "app/api/health/route.ts",
-    category: "Route Handler",
-    groupLabel: "CONTROLLERS & ROUTES (5)",
-    coords: "12, -44, 2",
-    x: 53,
-    y: 87,
-    z: 0.2,
-    size: 14,
-    color: "green",
-    isRoute: true,
-  },
-  {
-    id: "route-webhooks",
-    label: "app/api/webhooks/route.ts",
-    path: "app/api/webhooks/route.ts",
-    category: "Route Handler",
-    groupLabel: "CONTROLLERS & ROUTES (5)",
-    coords: "24, -46, -2",
-    x: 60,
-    y: 88,
-    z: -0.1,
+    id: "billing-route",
+    name: "route.ts",
+    path: "app/api/billing/route.ts",
+    category: "healthy",
+    community: "API & ROUTES (6)",
+    communityColor: "#5B8FF9",
+    x: -115,
+    y: 4,
+    z: -12,
     size: 12,
-    color: "green",
-    isRoute: true,
+  },
+  {
+    id: "webhooks-route",
+    name: "route.ts",
+    path: "app/api/webhooks/route.ts",
+    category: "healthy",
+    community: "API & ROUTES (6)",
+    communityColor: "#5B8FF9",
+    x: 108,
+    y: 12,
+    z: 16,
+    size: 11,
+  },
+  {
+    id: "telemetry-route",
+    name: "route.ts",
+    path: "app/api/telemetry/route.ts",
+    category: "healthy",
+    community: "API & ROUTES (6)",
+    communityColor: "#5B8FF9",
+    x: 152,
+    y: 38,
+    z: -24,
+    size: 12,
+  },
+  {
+    id: "health-route",
+    name: "route.ts",
+    path: "app/api/health/route.ts",
+    category: "healthy",
+    community: "API & ROUTES (6)",
+    communityColor: "#5B8FF9",
+    x: -178,
+    y: 96,
+    z: 22,
+    size: 15,
+  },
+  {
+    id: "session-guard",
+    name: "session-guard.ts",
+    path: "lib/auth/session-guard.ts",
+    category: "deprecated",
+    community: "DATA & SECURITY (4)",
+    communityColor: "#4FD1C5",
+    x: 52,
+    y: 42,
+    z: 36,
+    size: 16,
+    deprecatedSymbol: "legacy cookies().get() without await",
+    line: 41,
+  },
+  {
+    id: "token-vault",
+    name: "token-vault.ts",
+    path: "lib/auth/token-vault.ts",
+    category: "healthy",
+    community: "DATA & SECURITY (4)",
+    communityColor: "#4FD1C5",
+    x: 42,
+    y: 118,
+    z: 8,
+    size: 10,
+  },
+  {
+    id: "rbac-policy",
+    name: "rbac-policy.ts",
+    path: "lib/auth/rbac-policy.ts",
+    category: "healthy",
+    community: "DATA & SECURITY (4)",
+    communityColor: "#4FD1C5",
+    x: 96,
+    y: 122,
+    z: -16,
+    size: 10,
+  },
+  {
+    id: "edge-cache",
+    name: "edge-cache.ts",
+    path: "lib/cache/edge-cache.ts",
+    category: "healthy",
+    community: "DATA & SECURITY (4)",
+    communityColor: "#4FD1C5",
+    x: 158,
+    y: 88,
+    z: 14,
+    size: 10,
+  },
+  {
+    id: "stream-broker",
+    name: "stream-broker.ts",
+    path: "lib/services/stream-broker.ts",
+    category: "utility",
+    community: "SERVICES & AI (4)",
+    communityColor: "#B794F4",
+    x: -92,
+    y: -36,
+    z: 28,
+    size: 15,
+  },
+  {
+    id: "rate-limiter",
+    name: "rate-limiter.ts",
+    path: "lib/services/rate-limiter.ts",
+    category: "utility",
+    community: "SERVICES & AI (4)",
+    communityColor: "#B794F4",
+    x: -162,
+    y: -18,
+    z: -18,
+    size: 12,
+  },
+  {
+    id: "fallback-router",
+    name: "fallback-router.ts",
+    path: "lib/services/fallback-router.ts",
+    category: "utility",
+    community: "SERVICES & AI (4)",
+    communityColor: "#B794F4",
+    x: -176,
+    y: 26,
+    z: 12,
+    size: 10,
+  },
+  {
+    id: "payload-adapter",
+    name: "payload-adapter.ts",
+    path: "lib/services/payload-adapter.ts",
+    category: "utility",
+    community: "SERVICES & AI (4)",
+    communityColor: "#B794F4",
+    x: -158,
+    y: -66,
+    z: -12,
+    size: 10,
+  },
+  {
+    id: "dashboard-page",
+    name: "page.tsx",
+    path: "app/page.tsx",
+    category: "healthy",
+    community: "UI & VIEWS (3)",
+    communityColor: "#68D391",
+    x: -24,
+    y: 16,
+    z: 20,
+    size: 13,
+  },
+  {
+    id: "theme-provider",
+    name: "theme-provider.tsx",
+    path: "components/theme-provider.tsx",
+    category: "healthy",
+    community: "UI & VIEWS (3)",
+    communityColor: "#68D391",
+    x: -12,
+    y: 78,
+    z: -10,
+    size: 9,
+  },
+  {
+    id: "stream-hud",
+    name: "stream-hud.tsx",
+    path: "components/stream-hud.tsx",
+    category: "healthy",
+    community: "UI & VIEWS (3)",
+    communityColor: "#68D391",
+    x: 118,
+    y: -52,
+    z: 8,
+    size: 11,
   },
 ];
 
-const GRAPH_EDGES: Array<{
-  from: string;
-  to: string;
-  color: string;
-}> = [
-  { from: "token-vault", to: "session-guard", color: "#8B5CF6" },
-  { from: "token-vault", to: "rate-limiter", color: "#3B82F6" },
-  { from: "token-vault", to: "rbac-policy", color: "#3B82F6" },
-  { from: "token-vault", to: "next-config", color: "#3B82F6" },
-  { from: "session-guard", to: "legacy-context", color: "#EAB308" },
-  { from: "session-guard", to: "gateway-core", color: "#8B5CF6" },
-  { from: "session-guard", to: "stream-broker", color: "#8B5CF6" },
-  { from: "session-guard", to: "rbac-policy", color: "#8B5CF6" },
-  { from: "legacy-context", to: "sync-params", color: "#EAB308" },
-  { from: "legacy-context", to: "buffer-parser", color: "#EAB308" },
-  { from: "legacy-context", to: "gateway-core", color: "#EAB308" },
-  { from: "legacy-context", to: "route-gateway", color: "#EAB308" },
-  { from: "gateway-core", to: "edge-proxy", color: "#3B82F6" },
-  { from: "gateway-core", to: "package-json", color: "#3B82F6" },
-  { from: "gateway-core", to: "ts-config", color: "#3B82F6" },
-  { from: "gateway-core", to: "route-telemetry", color: "#10B981" },
-  { from: "gateway-core", to: "route-gateway", color: "#3B82F6" },
-  { from: "rbac-policy", to: "stream-broker", color: "#3B82F6" },
-  { from: "rbac-policy", to: "route-telemetry", color: "#3B82F6" },
-  { from: "rbac-policy", to: "ts-config", color: "#3B82F6" },
-  { from: "route-gateway", to: "route-telemetry", color: "#10B981" },
-  { from: "route-telemetry", to: "route-health", color: "#10B981" },
-  { from: "route-telemetry", to: "route-webhooks", color: "#10B981" },
-  { from: "webhook-dispatch", to: "session-guard", color: "#3B82F6" },
-  { from: "rate-limiter", to: "edge-proxy", color: "#3B82F6" },
-  { from: "edge-proxy", to: "package-json", color: "#3B82F6" },
+const GRAPH_EDGES: DemoGraphEdge[] = [
+  { source: "app-layout", target: "next-config" },
+  { source: "app-layout", target: "middleware" },
+  { source: "app-layout", target: "gateway-route" },
+  { source: "app-layout", target: "dashboard-page" },
+  { source: "app-layout", target: "stream-broker" },
+  { source: "gateway-route", target: "session-guard" },
+  { source: "gateway-route", target: "auth-route" },
+  { source: "gateway-route", target: "stream-broker" },
+  { source: "gateway-route", target: "webhooks-route" },
+  { source: "gateway-route", target: "stream-hud" },
+  { source: "session-guard", target: "token-vault" },
+  { source: "session-guard", target: "rbac-policy" },
+  { source: "session-guard", target: "edge-cache" },
+  { source: "session-guard", target: "dashboard-page" },
+  { source: "session-guard", target: "billing-route" },
+  { source: "stream-broker", target: "rate-limiter" },
+  { source: "stream-broker", target: "fallback-router" },
+  { source: "stream-broker", target: "payload-adapter" },
+  { source: "stream-broker", target: "auth-route" },
+  { source: "stream-broker", target: "health-route" },
+  { source: "billing-route", target: "health-route" },
+  { source: "billing-route", target: "fallback-router" },
+  { source: "dashboard-page", target: "theme-provider" },
+  { source: "webhooks-route", target: "telemetry-route" },
+  { source: "webhooks-route", target: "edge-cache" },
+  { source: "auth-route", target: "rate-limiter" },
+  { source: "auth-route", target: "session-guard" },
+  { source: "middleware", target: "gateway-route" },
 ];
 
-export function CodebaseMapShowcase() {
-  const [userInteracting, setUserInteracting] = React.useState(false);
-  const userTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
-  const fileTreeScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
+const FILE_TREE: DemoFileNode[] = [
+  {
+    id: "dir-app",
+    name: "app",
+    path: "app",
+    type: "folder",
+    children: [
+      {
+        id: "dir-api",
+        name: "api",
+        path: "app/api",
+        type: "folder",
+        children: [
+          {
+            id: "dir-gateway",
+            name: "gateway",
+            path: "app/api/gateway",
+            type: "folder",
+            children: [
+              {
+                id: "file-gateway-route",
+                name: "route.ts",
+                path: "app/api/gateway/route.ts",
+                type: "file",
+                hasDeprecation: true,
+                deprecatedCount: 2,
+              },
+            ],
+          },
+          {
+            id: "dir-auth",
+            name: "auth",
+            path: "app/api/auth",
+            type: "folder",
+            children: [
+              {
+                id: "file-auth-route",
+                name: "route.ts",
+                path: "app/api/auth/route.ts",
+                type: "file",
+              },
+            ],
+          },
+          {
+            id: "dir-billing",
+            name: "billing",
+            path: "app/api/billing",
+            type: "folder",
+            children: [
+              {
+                id: "file-billing-route",
+                name: "route.ts",
+                path: "app/api/billing/route.ts",
+                type: "file",
+              },
+            ],
+          },
+          {
+            id: "dir-webhooks",
+            name: "webhooks",
+            path: "app/api/webhooks",
+            type: "folder",
+            children: [
+              {
+                id: "file-webhooks-route",
+                name: "route.ts",
+                path: "app/api/webhooks/route.ts",
+                type: "file",
+              },
+            ],
+          },
+          {
+            id: "dir-telemetry",
+            name: "telemetry",
+            path: "app/api/telemetry",
+            type: "folder",
+            children: [
+              {
+                id: "file-telemetry-route",
+                name: "route.ts",
+                path: "app/api/telemetry/route.ts",
+                type: "file",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "dir-connect",
+        name: "connect",
+        path: "app/connect",
+        type: "folder",
+        children: [
+          {
+            id: "file-connect-page",
+            name: "page.tsx",
+            path: "app/connect/page.tsx",
+            type: "file",
+          },
+        ],
+      },
+      {
+        id: "file-layout",
+        name: "layout.tsx",
+        path: "app/layout.tsx",
+        type: "file",
+      },
+      {
+        id: "file-not-found",
+        name: "not-found.tsx",
+        path: "app/not-found.tsx",
+        type: "file",
+      },
+      {
+        id: "file-page",
+        name: "page.tsx",
+        path: "app/page.tsx",
+        type: "file",
+      },
+    ],
+  },
+  {
+    id: "dir-lib",
+    name: "lib",
+    path: "lib",
+    type: "folder",
+    children: [
+      {
+        id: "dir-lib-auth",
+        name: "auth",
+        path: "lib/auth",
+        type: "folder",
+        children: [
+          {
+            id: "file-session-guard",
+            name: "session-guard.ts",
+            path: "lib/auth/session-guard.ts",
+            type: "file",
+            hasDeprecation: true,
+            deprecatedCount: 1,
+          },
+          {
+            id: "file-token-vault",
+            name: "token-vault.ts",
+            path: "lib/auth/token-vault.ts",
+            type: "file",
+          },
+          {
+            id: "file-rbac-policy",
+            name: "rbac-policy.ts",
+            path: "lib/auth/rbac-policy.ts",
+            type: "file",
+          },
+        ],
+      },
+      {
+        id: "dir-lib-services",
+        name: "services",
+        path: "lib/services",
+        type: "folder",
+        children: [
+          {
+            id: "file-stream-broker",
+            name: "stream-broker.ts",
+            path: "lib/services/stream-broker.ts",
+            type: "file",
+          },
+          {
+            id: "file-rate-limiter",
+            name: "rate-limiter.ts",
+            path: "lib/services/rate-limiter.ts",
+            type: "file",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "dir-components",
+    name: "components",
+    path: "components",
+    type: "folder",
+    children: [
+      {
+        id: "file-stream-hud",
+        name: "stream-hud.tsx",
+        path: "components/stream-hud.tsx",
+        type: "file",
+      },
+      {
+        id: "file-theme-provider",
+        name: "theme-provider.tsx",
+        path: "components/theme-provider.tsx",
+        type: "file",
+      },
+    ],
+  },
+  {
+    id: "file-next-config",
+    name: "next.config.ts",
+    path: "next.config.ts",
+    type: "file",
+  },
+];
 
-  // Canvas & Navigation States
-  const [viewMode, setViewMode] = React.useState<ViewMode>("graph");
-  const [activeFilter, setActiveFilter] = React.useState<MapFilter>("all");
-  const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(
-    "session-guard",
+const AUDIT_CONCLUSION_TEXT =
+  "The gateway tier of veridian-labs/nova-edge-gateway contained synchronous Next.js 14 request parameter reads and legacy cookie lookups. Applying the synthesized async codemods and fallback circuit breaker brings repository health from 76% to 98% with zero upstream caller regressions.";
+
+const CONCLUSION_WORDS = AUDIT_CONCLUSION_TEXT.split(" ");
+
+// Helper: checks if any descendant file in a folder is currently inspected by AI
+function hasReviewedDescendant(
+  node: DemoFileNode,
+  reviewedFiles: string[],
+): boolean {
+  if (reviewedFiles.length === 0) return false;
+  if (node.type === "file") {
+    return reviewedFiles.includes(node.path);
+  }
+  return Boolean(
+    node.children?.some((child) => hasReviewedDescendant(child, reviewedFiles)),
   );
-  const [orbitOffset, setOrbitOffset] = React.useState<{
-    x: number;
-    y: number;
-  }>({ x: 0, y: 0 });
-  const [zoomScale, setZoomScale] = React.useState(1);
+}
 
-  // Code Files Explorer States
+// ─────────────────────────────────────────────────────────────────────────────
+// MAIN COMPONENT
+// ─────────────────────────────────────────────────────────────────────────────
+export function CodebaseMapShowcase() {
+  // Refs for pixel-accurate DOM cursor targeting
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const nodeRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+  const folderRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+  const fileRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+  const inspectorCloseRef = React.useRef<HTMLButtonElement>(null);
+  const graphTabBtnRef = React.useRef<HTMLButtonElement>(null);
+  const filesTabBtnRef = React.useRef<HTMLButtonElement>(null);
+  const fileTreeScrollRef = React.useRef<HTMLDivElement>(null);
+  const chatScrollRef = React.useRef<HTMLDivElement>(null);
+  const chatInputRef = React.useRef<HTMLDivElement>(null);
+  const chatSendBtnRef = React.useRef<HTMLButtonElement>(null);
+  const thinkingToggleRef = React.useRef<HTMLButtonElement>(null);
+  const swarmTab2Ref = React.useRef<HTMLButtonElement>(null);
+  const copyBtnRef = React.useRef<HTMLButtonElement>(null);
+  const speakBtnRef = React.useRef<HTMLButtonElement>(null);
+  const newChatBtnRef = React.useRef<HTMLButtonElement>(null);
+
+  // Center Stage State
+  const [centerTab, setCenterTab] = React.useState<CenterTab>("graph");
+  const [graphFilter, setGraphFilter] = React.useState<GraphFilter>("all");
+  const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(
+    null,
+  );
+  const [reviewedFiles, setReviewedFiles] = React.useState<string[]>([]);
+  const [orbitYaw, setOrbitYaw] = React.useState(0);
+  const [orbitPitch, setOrbitPitch] = React.useState(0.08);
+  const [isLegendOpen, setIsLegendOpen] = React.useState(false);
+
+  // File Tree State (real expand/collapse folders + selected file)
   const [expandedFolders, setExpandedFolders] = React.useState<string[]>([
     "app",
     "app/api",
-    "app/gateway",
+    "app/connect",
+    "lib",
     "components",
-    "components/ui",
   ]);
-  const [selectedFile, setSelectedFile] = React.useState<string | null>(null);
-  const [fileSearch, setFileSearch] = React.useState("");
-
-  // Right Archaeologist Sidebar States
-  const [archPhase, setArchPhase] =
-    React.useState<ArchaeologistPhase>("welcome");
-  const [typedQuery, setTypedQuery] = React.useState("");
-  const [thinkingSec, setThinkingSec] = React.useState(1);
-  const [isThoughtOpen, setIsThoughtOpen] = React.useState(false);
-  const [visibleTools, setVisibleTools] = React.useState(0);
-  const [toolsDone, setToolsDone] = React.useState(false);
-  const [roadmapStep, setRoadmapStep] = React.useState(0);
-  const [copiedRoadmap, setCopiedRoadmap] = React.useState(false);
-
-  // Virtual Cursor State
-  const [cursorPos, setCursorPos] = React.useState<{ x: number; y: number }>({
-    x: 46,
-    y: 44,
-  });
-  const [isClicking, setIsClicking] = React.useState(false);
-  const [cursorLabel, setCursorLabel] = React.useState<string | undefined>(
-    "Inspecting AST Node",
+  const [selectedFilePath, setSelectedFilePath] = React.useState<string | null>(
+    null,
   );
 
-  const fullQuery =
-    "Find outdated dependencies and synthesize a modernization & hardening roadmap.";
+  // Right Archaeologist Sidebar State (1:1 AiChatSidebar)
+  const [hasConversation, setHasConversation] = React.useState(false);
+  const [typedQuery, setTypedQuery] = React.useState("");
+  const [isInputFocused, setIsInputFocused] = React.useState(false);
+  const [isStreaming, setIsStreaming] = React.useState(false);
+  const [thinkingSec, setThinkingSec] = React.useState(0);
+  const [completedDuration, setCompletedDuration] = React.useState<
+    number | undefined
+  >(undefined);
+  const [isAccordionOpen, setIsAccordionOpen] = React.useState(false);
+  const [toolCalls, setToolCalls] = React.useState<DemoToolCall[]>([]);
 
-  const handleUserActivity = () => {
-    setUserInteracting(true);
-    if (userTimeoutRef.current) clearTimeout(userTimeoutRef.current);
-    userTimeoutRef.current = setTimeout(() => {
-      setUserInteracting(false);
-    }, 9000);
-  };
+  // SwarmTabs progressive streaming state
+  const [visibleSwarmTabs, setVisibleSwarmTabs] = React.useState<
+    Array<"ast" | "blast">
+  >([]);
+  const [activeSwarmTab, setActiveSwarmTab] = React.useState<"ast" | "blast">(
+    "ast",
+  );
+  const [astStreamStage, setAstStreamStage] = React.useState(0); // 0..3
+  const [blastStreamStage, setBlastStreamStage] = React.useState(0); // 0..2
+  const [conclusionWordsCount, setConclusionWordsCount] = React.useState(0);
+  const [showScrollBottom, setShowScrollBottom] = React.useState(false);
+  const [copiedSummary, setCopiedSummary] = React.useState(false);
+  const [isSpeaking, setIsSpeaking] = React.useState(false);
 
-  const triggerClick = (cb?: () => void) => {
-    setIsClicking(true);
-    cb?.();
-    setTimeout(() => setIsClicking(false), 250);
-  };
+  // Virtual Cursor State
+  const [cursorPos, setCursorPos] = React.useState({ x: 38, y: 42 });
+  const [isClicking, setIsClicking] = React.useState(false);
+  const [cursorLabel, setCursorLabel] = React.useState<string | undefined>(
+    undefined,
+  );
 
-  // Master Autonomous Choreography Loop (Matches Recording 2026-11-14 230858.mp4 + Screenshot 4)
+  // Subtle continuous 3D orbit drift when viewing the Architecture Graph
   React.useEffect(() => {
-    if (userInteracting) return;
+    let rafId: number;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setOrbitYaw((prev) => (prev + dt * 0.14) % (Math.PI * 2));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
-    const timers: NodeJS.Timeout[] = [];
-    const intervals: NodeJS.Timeout[] = [];
+  // Thinking elapsed counter while streaming
+  React.useEffect(() => {
+    if (!isStreaming) return;
+    const id = setInterval(() => {
+      setThinkingSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isStreaming]);
 
-    if (archPhase === "welcome") {
-      // Reset initial states for clean loop
-      setViewMode("graph");
-      setActiveFilter("all");
-      setSelectedNodeId("session-guard");
-      setSelectedFile(null);
-      setTypedQuery("");
-      setThinkingSec(1);
-      setIsThoughtOpen(false);
-      setVisibleTools(0);
-      setToolsDone(false);
-      setRoadmapStep(0);
+  // DOM-calibrated cursor mover
+  const moveCursorToEl = React.useCallback(
+    (
+      el: HTMLElement | null | undefined,
+      offsetX = 0.5,
+      offsetY = 0.5,
+      label?: string,
+    ) => {
+      const container = containerRef.current;
+      if (!container || !el) return false;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      if (cRect.width === 0 || cRect.height === 0 || eRect.width === 0) {
+        return false;
+      }
+      const x =
+        ((eRect.left + eRect.width * offsetX - cRect.left) / cRect.width) * 100;
+      const y =
+        ((eRect.top + eRect.height * offsetY - cRect.top) / cRect.height) * 100;
+      setCursorPos({
+        x: Math.max(2, Math.min(98, x)),
+        y: Math.max(2, Math.min(98, y)),
+      });
+      setCursorLabel(label);
+      return true;
+    },
+    [],
+  );
 
-      // 1. Cursor hovers on the open "session-guard.ts" modal card and clicks 'X' to close it (00:01 in video)
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 52.8, y: 31.5 });
-          setCursorLabel("Closing Node Card");
-        }, 900),
-      );
+  const handleChatScrollCheck = React.useCallback(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const isFar = el.scrollHeight - el.scrollTop - el.clientHeight > 60;
+    setShowScrollBottom((prev) => (prev !== isFar ? isFar : prev));
+  }, []);
 
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setSelectedNodeId(null);
-          });
-        }, 1700),
-      );
+  // ───────────────────────────────────────────────────────────────────────────
+  // MASTER FIXED ANIMATION CHOREOGRAPHY LOOP (Zero User Pause, Perpetual)
+  // ───────────────────────────────────────────────────────────────────────────
+  React.useEffect(() => {
+    let cancelled = false;
+    const rafIds: number[] = [];
 
-      // 2. Cursor orbits the 3D graph slightly and moves to "Code Files" button on top-right of canvas (00:02 in video)
-      timers.push(
-        setTimeout(() => {
-          setOrbitOffset({ x: 1.8, y: -1.2 });
-          setCursorPos({ x: 63.5, y: 10.5 });
-          setCursorLabel("Opening Code Files");
-        }, 2500),
-      );
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(() => resolve(), ms);
+      });
 
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setViewMode("files");
-            setCursorLabel("Browsing Repository Tree");
-          });
-        }, 3300),
-      );
+    const triggerClick = async () => {
+      if (cancelled) return;
+      setIsClicking(true);
+      await sleep(220);
+      if (!cancelled) setIsClicking(false);
+    };
 
-      // 3. In Code Files view, cursor scrolls down the directory tree (components/ui/...) and back up (00:03-00:06 in video)
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 24, y: 42 });
-          if (fileTreeScrollRef.current) {
-            fileTreeScrollRef.current.scrollTo({
-              top: 240,
-              behavior: "smooth",
-            });
-          }
-        }, 4200),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 16, y: 31 });
-          if (fileTreeScrollRef.current) {
-            fileTreeScrollRef.current.scrollTo({ top: 0, behavior: "smooth" });
-          }
-          setCursorLabel("Inspecting app/api/gateway");
-        }, 5500),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setSelectedFile("app/api/gateway/route.ts");
-          });
-        }, 6200),
-      );
-
-      // 4. Cursor moves back to "Architecture Graph" button and clicks it (00:07-00:08 in video)
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 63.5, y: 5.5 });
-          setCursorLabel("Returning to 3D Graph");
-        }, 7300),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setSelectedFile(null);
-            setViewMode("graph");
-            setOrbitOffset({ x: -1.5, y: 1.0 });
-          });
-        }, 8100),
-      );
-
-      // 5. Cursor moves to Right Sidebar Archaeologist input box and clicks to type
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 83, y: 93 });
-          setCursorLabel("Asking Codebase Archaeologist");
-        }, 9100),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setArchPhase("typing");
-          });
-        }, 9900),
-      );
-    } else if (archPhase === "typing") {
-      let idx = 0;
-      setCursorLabel("Typing query...");
-
-      const typeInt = setInterval(() => {
-        idx += 4;
-        if (idx >= fullQuery.length) {
-          setTypedQuery(fullQuery);
-          clearInterval(typeInt);
-
-          // Move cursor to pink send button in bottom-right
-          timers.push(
-            setTimeout(() => {
-              setCursorPos({ x: 97.2, y: 93 });
-              setCursorLabel("Dispatching Query");
-            }, 300),
-          );
-
-          timers.push(
-            setTimeout(() => {
-              triggerClick(() => {
-                setTypedQuery("");
-                setCursorLabel(undefined);
-                setArchPhase("thinking_closed");
-              });
-            }, 900),
-          );
-        } else {
-          setTypedQuery(fullQuery.slice(0, idx));
+    const smoothScroll = (
+      el: HTMLElement | null,
+      targetTop: number,
+      durationMs = 850,
+      onTick?: () => void,
+    ) =>
+      new Promise<void>((resolve) => {
+        if (!el || cancelled) {
+          resolve();
+          return;
         }
-      }, 28);
+        const startTop = el.scrollTop;
+        const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+        const clamped = Math.max(0, Math.min(maxScroll, targetTop));
+        const delta = clamped - startTop;
+        const start = performance.now();
 
-      intervals.push(typeInt);
-    } else if (archPhase === "thinking_closed") {
-      const secInt = setInterval(() => {
-        setThinkingSec((s) => (s < 9 ? s + 1 : s));
-      }, 400);
-      intervals.push(secInt);
-
-      // Move cursor to "Thinking... (0Xs)" accordion in right sidebar
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 76, y: 21 });
-          setCursorLabel("Expanding Tool Calls");
-        }, 900),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setIsThoughtOpen(true);
-            setArchPhase("thinking_open");
-          });
-        }, 1650),
-      );
-    } else if (archPhase === "thinking_open") {
-      // Stream the 4 tool lines with spinning blue loaders
-      timers.push(setTimeout(() => setVisibleTools(1), 200));
-      timers.push(setTimeout(() => setVisibleTools(2), 700));
-      timers.push(setTimeout(() => setVisibleTools(3), 1200));
-      timers.push(setTimeout(() => setVisibleTools(4), 1700));
-
-      timers.push(
-        setTimeout(() => {
-          setCursorLabel("Streaming Hardening Roadmap...");
-          setArchPhase("streaming_roadmap");
-        }, 2300),
-      );
-    } else if (archPhase === "streaming_roadmap") {
-      // Stream roadmap sections progressively and auto-scroll the right drawer
-      timers.push(
-        setTimeout(() => {
-          setRoadmapStep(1); // Header + ASCII Roadmap Box
-        }, 200),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          setRoadmapStep(2); // 1. Dependency Pinning & 2. Async Bridge
-          if (chatScrollRef.current) {
-            chatScrollRef.current.scrollTo({ top: 180, behavior: "smooth" });
+        const step = (now: number) => {
+          if (cancelled) {
+            resolve();
+            return;
           }
-        }, 1200),
-      );
-
-      timers.push(
-        setTimeout(() => {
-          setRoadmapStep(3); // 3. Payload Translation & 4. Resilience Engine
-          if (chatScrollRef.current) {
-            chatScrollRef.current.scrollTo({ top: 380, behavior: "smooth" });
+          const t = Math.min(1, (now - start) / durationMs);
+          const eased =
+            t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          el.scrollTop = startTop + delta * eased;
+          onTick?.();
+          if (t < 1) {
+            rafIds.push(requestAnimationFrame(step));
+          } else {
+            resolve();
           }
-        }, 2300),
-      );
+        };
+        rafIds.push(requestAnimationFrame(step));
+      });
 
-      timers.push(
-        setTimeout(() => {
-          setRoadmapStep(4); // 7. Audit Conclusion
-          setToolsDone(true); // Blue spinning loaders lock into finished blue Network icons
-          setCursorLabel(undefined);
-          if (chatScrollRef.current) {
-            chatScrollRef.current.scrollTo({ top: 560, behavior: "smooth" });
-          }
-          setArchPhase("complete");
-        }, 3500),
-      );
-    } else if (archPhase === "complete") {
-      // Orbit the 3D graph & click a node while roadmap is visible, then loop back smoothly
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 37, y: 45 });
-          setOrbitOffset({ x: 0, y: 0 });
-          setCursorLabel("Selecting session-guard.ts");
-        }, 1800),
-      );
+    const resetState = () => {
+      setCenterTab("graph");
+      setGraphFilter("all");
+      setSelectedNodeId(null);
+      setReviewedFiles([]);
+      setIsLegendOpen(false);
+      setExpandedFolders([
+        "app",
+        "app/api",
+        "app/connect",
+        "lib",
+        "components",
+      ]);
+      setSelectedFilePath(null);
+      setHasConversation(false);
+      setTypedQuery("");
+      setIsInputFocused(false);
+      setIsStreaming(false);
+      setThinkingSec(0);
+      setCompletedDuration(undefined);
+      setIsAccordionOpen(false);
+      setToolCalls([]);
+      setVisibleSwarmTabs([]);
+      setActiveSwarmTab("ast");
+      setAstStreamStage(0);
+      setBlastStreamStage(0);
+      setConclusionWordsCount(0);
+      setShowScrollBottom(false);
+      setCopiedSummary(false);
+      setIsSpeaking(false);
+      setCursorLabel(undefined);
+    };
 
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setSelectedNodeId("session-guard");
-          });
-        }, 2700),
-      );
+    const runLoop = async () => {
+      while (!cancelled) {
+        resetState();
+        await sleep(700);
+        if (cancelled) break;
 
-      timers.push(
-        setTimeout(() => {
-          setArchPhase("welcome");
-        }, 5200),
-      );
-    }
+        // ── 1. Inspect a 3D node on the Architecture Graph (Matches Screenshot 7) ──
+        moveCursorToEl(
+          nodeRefs.current["app-layout"],
+          0.5,
+          0.5,
+          "Inspecting app/layout.tsx",
+        );
+        await sleep(750);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setSelectedNodeId("app-layout");
+        await sleep(1100);
+        if (cancelled) break;
+
+        // Close node inspector modal via exact X button
+        moveCursorToEl(
+          inspectorCloseRef.current,
+          0.5,
+          0.5,
+          "Closing inspector",
+        );
+        await sleep(600);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setSelectedNodeId(null);
+        await sleep(350);
+        if (cancelled) break;
+
+        // ── 2. Move cursor to Floating Input in Right AI Sidebar -> Type -> Send ──
+        moveCursorToEl(
+          chatInputRef.current,
+          0.35,
+          0.5,
+          "Asking AI Archaeologist",
+        );
+        await sleep(700);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setIsInputFocused(true);
+        setCursorLabel("Typing codebase query...");
+
+        for (let i = 3; i <= DEMO_PROMPT.length; i += 3) {
+          if (cancelled) break;
+          setTypedQuery(DEMO_PROMPT.slice(0, i));
+          await sleep(24);
+        }
+        if (cancelled) break;
+        setTypedQuery(DEMO_PROMPT);
+        await sleep(300);
+        if (cancelled) break;
+
+        moveCursorToEl(chatSendBtnRef.current, 0.5, 0.5, "Dispatching query");
+        await sleep(550);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+
+        // ── 3. Instant User Bubble + Thinking Counter Starts ──
+        setTypedQuery("");
+        setIsInputFocused(false);
+        setHasConversation(true);
+        setIsStreaming(true);
+        setThinkingSec(1);
+        setCursorLabel(undefined);
+        await sleep(1100);
+        if (cancelled) break;
+
+        // ── 4. Live Tools Start + Real-Time 3D Graph Highlighting! ──
+        // Tool 1 inspects app/api/gateway/route.ts -> Graph immediately spotlights & pulses it!
+        setToolCalls([
+          {
+            id: "tc-1",
+            summary: "Inspecting AST symbols in app/api/gateway/route.ts...",
+            icon: "code",
+            status: "calling",
+            files: ["app/api/gateway/route.ts"],
+          },
+        ]);
+        setReviewedFiles(["app/api/gateway/route.ts"]);
+        await sleep(400);
+        if (cancelled) break;
+
+        // Expand Thinking Accordion
+        moveCursorToEl(
+          thinkingToggleRef.current,
+          0.5,
+          0.5,
+          "Expanding tool trace",
+        );
+        await sleep(600);
+        if (cancelled) break;
+        await triggerClick();
+        if (cancelled) break;
+        setIsAccordionOpen(true);
+        await sleep(600);
+        if (cancelled) break;
+
+        // Tool 2 inspects lib/auth/session-guard.ts in parallel -> Both nodes pulse crimson in 3D!
+        setToolCalls([
+          {
+            id: "tc-1",
+            summary:
+              "Flagged 2 deprecated Next.js 16 patterns in app/api/gateway/route.ts.",
+            icon: "code",
+            status: "done",
+            files: ["app/api/gateway/route.ts"],
+          },
+          {
+            id: "tc-2",
+            summary:
+              "Tracing upstream auth callers in lib/auth/session-guard.ts...",
+            icon: "network",
+            status: "calling",
+            files: ["lib/auth/session-guard.ts"],
+          },
+        ]);
+        setReviewedFiles([
+          "app/api/gateway/route.ts",
+          "lib/auth/session-guard.ts",
+        ]);
+        await sleep(950);
+        if (cancelled) break;
+
+        // ── 5. Tab 1 Starts Streaming + Switch to Code Files to see Glowing AI Inspection ──
+        setVisibleSwarmTabs(["ast"]);
+        setActiveSwarmTab("ast");
+        setAstStreamStage(1);
+
+        moveCursorToEl(
+          filesTabBtnRef.current,
+          0.5,
+          0.5,
+          "Viewing live AI file highlights",
+        );
+        await sleep(650);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setCenterTab("files");
+        await sleep(650);
+        if (cancelled) break;
+
+        // Tab 2 starts streaming in background while viewing glowing files!
+        setVisibleSwarmTabs(["ast", "blast"]);
+        setAstStreamStage(2);
+        setBlastStreamStage(1);
+        setToolCalls((prev) => [
+          ...prev.map((t) =>
+            t.id === "tc-2"
+              ? {
+                  ...t,
+                  summary:
+                    "Mapped 14 upstream auth callers for lib/auth/session-guard.ts.",
+                  status: "done" as const,
+                }
+              : t,
+          ),
+          {
+            id: "tc-3",
+            summary: "Synthesizing async route & fallback hardening patches...",
+            icon: "pull",
+            status: "calling",
+            files: ["app/api/gateway/route.ts", "lib/auth/session-guard.ts"],
+          },
+        ]);
+
+        // Demonstrate real folder expand + file selection in Code Files (Matches Screenshot 8)
+        moveCursorToEl(
+          folderRefs.current["app/api/auth"],
+          0.25,
+          0.5,
+          "Expanding app/api/auth",
+        );
+        await sleep(550);
+        if (cancelled) break;
+        await triggerClick();
+        if (cancelled) break;
+        setExpandedFolders((prev) =>
+          prev.includes("app/api/auth") ? prev : [...prev, "app/api/auth"],
+        );
+        await sleep(550);
+        if (cancelled) break;
+
+        // Click layout.tsx to show selected file row highlight
+        moveCursorToEl(
+          fileRefs.current["app/layout.tsx"],
+          0.25,
+          0.5,
+          "Selecting app/layout.tsx",
+        );
+        await sleep(550);
+        if (cancelled) break;
+        await triggerClick();
+        if (cancelled) break;
+        setSelectedFilePath("app/layout.tsx");
+
+        // Scroll file tree smoothly to show lib/auth/session-guard.ts glowing crimson with "AI Inspecting"
+        await smoothScroll(fileTreeScrollRef.current, 240, 850);
+        if (cancelled) break;
+        await sleep(800);
+        if (cancelled) break;
+
+        // ── 6. Return to Architecture Graph & Stream Bottom of Tab 1 in Sidebar ──
+        moveCursorToEl(
+          graphTabBtnRef.current,
+          0.5,
+          0.5,
+          "Returning to 3D Architecture Graph",
+        );
+        await sleep(600);
+        if (cancelled) break;
+        await triggerClick();
+        if (cancelled) break;
+        setCenterTab("graph");
+        setSelectedFilePath(null);
+
+        // Stream bottom section of Tab 1 + Audit Conclusion in right sidebar
+        setAstStreamStage(3);
+        setBlastStreamStage(2);
+        setToolCalls((prev) =>
+          prev.map((t) =>
+            t.id === "tc-3"
+              ? {
+                  ...t,
+                  summary:
+                    "Hardening roadmap verified: 76% -> 98% projected health.",
+                  status: "done" as const,
+                }
+              : t,
+          ),
+        );
+
+        moveCursorToEl(
+          chatScrollRef.current,
+          0.5,
+          0.52,
+          "Scrolling Tab 1 roadmap",
+        );
+        await smoothScroll(
+          chatScrollRef.current,
+          9999,
+          900,
+          handleChatScrollCheck,
+        );
+        if (cancelled) break;
+
+        // Word-by-word conclusion stream
+        for (let w = 4; w <= CONCLUSION_WORDS.length; w += 4) {
+          if (cancelled) break;
+          setConclusionWordsCount(w);
+          await sleep(65);
+        }
+        if (cancelled) break;
+        setConclusionWordsCount(CONCLUSION_WORDS.length);
+        await sleep(700);
+        if (cancelled) break;
+
+        // ── 7. Scroll Up in Sidebar -> Switch to Tab 2 -> Scroll Down -> Complete ──
+        moveCursorToEl(
+          chatScrollRef.current,
+          0.5,
+          0.35,
+          "Scrolling up to Swarm Tabs",
+        );
+        await smoothScroll(
+          chatScrollRef.current,
+          0,
+          800,
+          handleChatScrollCheck,
+        );
+        if (cancelled) break;
+        await sleep(300);
+        if (cancelled) break;
+
+        moveCursorToEl(
+          swarmTab2Ref.current,
+          0.5,
+          0.5,
+          "Switching to Blast Radius tab",
+        );
+        await sleep(550);
+        if (cancelled) break;
+        await triggerClick();
+        if (cancelled) break;
+        setActiveSwarmTab("blast");
+        await sleep(400);
+        if (cancelled) break;
+
+        // Complete streaming & scroll down to show Copy & Speak buttons
+        setIsStreaming(false);
+        setCompletedDuration(18);
+        moveCursorToEl(
+          chatScrollRef.current,
+          0.5,
+          0.56,
+          "Reviewing completed report",
+        );
+        await smoothScroll(
+          chatScrollRef.current,
+          9999,
+          850,
+          handleChatScrollCheck,
+        );
+        if (cancelled) break;
+        await sleep(450);
+        if (cancelled) break;
+
+        // ── 8. Click Copy & Speak Actions, then + New Conversation to Repeat ──
+        if (moveCursorToEl(copyBtnRef.current, 0.5, 0.5, "Copying roadmap")) {
+          await sleep(550);
+          if (cancelled) break;
+          await triggerClick();
+          if (cancelled) break;
+          setCopiedSummary(true);
+          await sleep(650);
+          if (cancelled) break;
+        }
+
+        if (moveCursorToEl(speakBtnRef.current, 0.5, 0.5, "Read aloud")) {
+          await sleep(500);
+          if (cancelled) break;
+          await triggerClick();
+          if (cancelled) break;
+          setIsSpeaking(true);
+          await sleep(850);
+          if (cancelled) break;
+          setIsSpeaking(false);
+          setCopiedSummary(false);
+        }
+
+        // Click '+' New Conversation icon in Archaeologist top header
+        moveCursorToEl(
+          newChatBtnRef.current,
+          0.5,
+          0.5,
+          "Starting new Archaeologist thread",
+        );
+        await sleep(700);
+        if (cancelled) break;
+        await triggerClick();
+        if (cancelled) break;
+        await sleep(350);
+      }
+    };
+
+    runLoop();
 
     return () => {
-      timers.forEach(clearTimeout);
-      intervals.forEach(clearInterval);
+      cancelled = true;
+      rafIds.forEach(cancelAnimationFrame);
     };
-  }, [archPhase, userInteracting]);
+  }, [moveCursorToEl, handleChatScrollCheck]);
 
-  const toggleFolder = (folderPath: string) => {
-    setExpandedFolders((prev) =>
-      prev.includes(folderPath)
-        ? prev.filter((p) => p !== folderPath)
-        : [...prev, folderPath],
-    );
-  };
+  // ───────────────────────────────────────────────────────────────────────────
+  // 3D PERSPECTIVE PROJECTION & SPOTLIGHT LOGIC (Mirrors ArchitectureNodeGraph)
+  // ───────────────────────────────────────────────────────────────────────────
+  const adjacencyMap = React.useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    GRAPH_EDGES.forEach((e) => {
+      if (!map.has(e.source)) map.set(e.source, new Set());
+      if (!map.has(e.target)) map.set(e.target, new Set());
+      map.get(e.source)!.add(e.target);
+      map.get(e.target)!.add(e.source);
+    });
+    return map;
+  }, []);
 
-  const selectedNodeObj = GRAPH_NODES.find((n) => n.id === selectedNodeId);
+  const projectedNodes = React.useMemo(() => {
+    const cosY = Math.cos(orbitYaw);
+    const sinY = Math.sin(orbitYaw);
+    const cosP = Math.cos(orbitPitch);
+    const sinP = Math.sin(orbitPitch);
+    const focal = 520;
 
-  const isNodeVisible = (node: GraphNode) => {
-    if (activeFilter === "all") return true;
-    if (activeFilter === "deprecated") return Boolean(node.deprecated);
-    if (activeFilter === "routes") return Boolean(node.isRoute);
-    if (activeFilter === "configs") return Boolean(node.isConfig);
-    return true;
-  };
+    return GRAPH_NODES.map((n) => {
+      // Y-axis orbit rotation + slight X-axis tilt
+      const rx = n.x * cosY - n.z * sinY;
+      const rz1 = n.x * sinY + n.z * cosY;
+      const ry = n.y * cosP - rz1 * sinP;
+      const rz = n.y * sinP + rz1 * cosP;
 
-  const getNodeGradient = (color: GraphNode["color"]) => {
-    switch (color) {
-      case "purple":
-        return "radial-gradient(circle at 32% 30%, #E9D5FF 0%, #A855F7 45%, #581C87 100%)";
-      case "yellow":
-        return "radial-gradient(circle at 32% 30%, #FEF08A 0%, #EAB308 48%, #713F12 100%)";
-      case "green":
-        return "radial-gradient(circle at 32% 30%, #A7F3D0 0%, #10B981 48%, #064E3B 100%)";
-      case "blue":
-      default:
-        return "radial-gradient(circle at 32% 30%, #BAE6FD 0%, #3B82F6 48%, #1E3A8A 100%)";
-    }
-  };
+      const perspective = focal / (focal + rz + 120);
+      const sx = 50 + (rx * perspective) / 4.4;
+      const sy = 50 + (ry * perspective) / 3.4;
 
-  const getNodeGlow = (color: GraphNode["color"]) => {
-    switch (color) {
-      case "purple":
-        return "0 0 24px rgba(168, 85, 247, 0.7)";
-      case "yellow":
-        return "0 0 24px rgba(234, 179, 8, 0.7)";
-      case "green":
-        return "0 0 22px rgba(16, 185, 129, 0.65)";
-      case "blue":
-      default:
-        return "0 0 22px rgba(59, 130, 246, 0.65)";
-    }
-  };
+      return {
+        ...n,
+        sx,
+        sy,
+        depth: rz,
+        projectedSize: n.size * perspective,
+      };
+    }).sort((a, b) => b.depth - a.depth);
+  }, [orbitYaw, orbitPitch]);
 
-  const archaeologistTools = [
-    {
-      id: 1,
-      type: "blue" as const,
-      text: "Indexed 84 source files and 30 3D dependency graph nodes.",
-    },
-    {
-      id: 2,
-      type: "pink" as const,
-      text: "Flagged 18 deprecated Next.js 16 & legacy SDK patterns.",
-    },
-    {
-      id: 3,
-      type: "blue" as const,
-      text: "Traced upstream caller chains for lib/auth/session-guard.ts.",
-    },
-    {
-      id: 4,
-      type: "pink" as const,
-      text: "Synthesized 2-phase modernization & hardening roadmap.",
-    },
-  ];
+  const projectedMap = React.useMemo(() => {
+    const m = new Map<string, (typeof projectedNodes)[number]>();
+    projectedNodes.forEach((n) => m.set(n.id, n));
+    return m;
+  }, [projectedNodes]);
 
-  return (
-    <div
-      onMouseMove={(e) => {
-        handleUserActivity();
-        const rect = e.currentTarget.getBoundingClientRect();
-        const relX = ((e.clientX - rect.left) / rect.width - 0.5) * 3;
-        const relY = ((e.clientY - rect.top) / rect.height - 0.5) * 3;
-        setOrbitOffset({ x: relX, y: relY });
-      }}
-      onClick={handleUserActivity}
-      className="relative mx-auto w-full max-w-[1380px] rounded-2xl border border-[#26142A] bg-[#09050C] shadow-[0_30px_100px_rgba(0,0,0,0.95)] overflow-hidden text-left font-sans select-none"
-    >
-      {/* Autonomous Virtual Cursor */}
-      <VirtualCursor
-        x={cursorPos.x}
-        y={cursorPos.y}
-        isClicking={isClicking}
-        visible={!userInteracting}
-        label={cursorLabel}
-      />
+  // Spotlight active focus IDs (selected node OR AI reviewedFiles)
+  const reviewedNodeIds = React.useMemo(() => {
+    const set = new Set<string>();
+    GRAPH_NODES.forEach((n) => {
+      if (reviewedFiles.includes(n.path)) set.add(n.id);
+    });
+    return set;
+  }, [reviewedFiles]);
 
-      {/* ================================================================= */}
-      {/* PURE MAIN CONTENT LAYOUT: 3D CANVAS / FILES (8 Cols) + AI (4 Cols) */}
-      {/* ================================================================= */}
-      <div className="grid grid-cols-12 min-h-[680px] bg-[#09050C]">
-        {/* ── LEFT / CENTER PANE: 3D ARCHITECTURE GRAPH OR CODE FILES (8 Cols) ── */}
-        <div className="col-span-12 lg:col-span-8 relative flex flex-col justify-between border-r border-[#211226] bg-[#0A050D] overflow-hidden min-h-[680px]">
-          {/* Ambient Center Magenta Nebula Glow */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FF2A5F]/[0.07] blur-[120px]" />
+  const activeFocusIds = React.useMemo(() => {
+    const set = new Set<string>(reviewedNodeIds);
+    if (selectedNodeId) set.add(selectedNodeId);
+    return set;
+  }, [reviewedNodeIds, selectedNodeId]);
 
-          {/* TOP FLOATING CONTROLS BAR */}
-          <div className="relative z-20 flex items-start justify-between p-4 pointer-events-none">
-            {/* Top-Left: Filter Pills (Graph Mode) OR Search Input (Files Mode) */}
-            {viewMode === "graph" ? (
-              <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveFilter("all")}
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#28162E] bg-[#130A18]/90 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                </button>
+  const hasSpotlight = activeFocusIds.size > 0;
+  const connectedToFocus = React.useMemo(() => {
+    const set = new Set<string>();
+    activeFocusIds.forEach((id) => {
+      adjacencyMap.get(id)?.forEach((nb) => set.add(nb));
+    });
+    return set;
+  }, [activeFocusIds, adjacencyMap]);
 
-                <div className="flex flex-wrap items-center gap-1 rounded-full border border-[#26152B] bg-[#120917]/90 p-1 backdrop-blur-md">
-                  {[
-                    { id: "all" as const, label: "ALL NODES" },
-                    { id: "deprecated" as const, label: "DEPRECATED ONLY" },
-                    {
-                      id: "routes" as const,
-                      label: "CONTROLLERS & ROUTES",
-                    },
-                    { id: "configs" as const, label: "ROOT CONFIGS" },
-                  ].map((pill) => (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => setActiveFilter(pill.id)}
-                      className={`rounded-full px-3 py-1 font-mono text-[10px] tracking-wider uppercase transition-all cursor-pointer ${
-                        activeFilter === pill.id
-                          ? "bg-[#FF2A5F] text-white font-bold shadow-[0_0_16px_rgba(255,42,95,0.45)]"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="pointer-events-auto flex w-full max-w-xl items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("graph")}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#28162E] bg-[#130A18]/90 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-                <div className="relative flex-1">
-                  <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-zinc-500" />
-                  <input
-                    type="text"
-                    value={fileSearch}
-                    onChange={(e) => setFileSearch(e.target.value)}
-                    placeholder="Search files and directories (e.g. page.tsx, auth.ts)..."
-                    className="w-full rounded-full border border-[#28162E] bg-[#120A17]/95 pl-9 pr-4 py-2 text-xs text-zinc-200 placeholder-zinc-500 outline-none focus:border-[#FF2A5F]/50"
-                  />
-                </div>
+  const selectedNodeObj = React.useMemo(
+    () => GRAPH_NODES.find((n) => n.id === selectedNodeId) || null,
+    [selectedNodeId],
+  );
+
+  const formattedSec = thinkingSec < 10 ? `0${thinkingSec}` : `${thinkingSec}`;
+  const hasTools = toolCalls.length > 0;
+  const thinkingHeader = isStreaming
+    ? `Thinking... ${thinkingSec > 0 ? `(${formattedSec}s)` : ""}`
+    : completedDuration !== undefined
+      ? `Thought for ${completedDuration}s`
+      : "Thought";
+
+  // Recursive Tree Renderer (1:1 mirror of CodebaseFileTree.tsx)
+  const renderFileTree = (items: DemoFileNode[], depth = 0) =>
+    items.map((node) => {
+      const isFolder = node.type === "folder";
+      const isSelected = !isFolder && selectedFilePath === node.path;
+      const isActivelyReviewed = !isFolder && reviewedFiles.includes(node.path);
+      const hasReviewedChild =
+        isFolder && hasReviewedDescendant(node, reviewedFiles);
+      const isOpen =
+        isFolder && (expandedFolders.includes(node.path) || hasReviewedChild);
+
+      return (
+        <div key={node.id} className="space-y-0.5">
+          <div
+            ref={(el) => {
+              if (isFolder) folderRefs.current[node.path] = el;
+              else fileRefs.current[node.path] = el;
+            }}
+            style={{ paddingLeft: `${depth * 18 + 8}px` }}
+            className={cn(
+              "flex items-center justify-between py-1.5 pr-3 rounded-lg text-xs font-mono transition-all",
+              isSelected
+                ? "bg-[#1F0E20] text-white border border-[#FF2A5F]/40"
+                : isActivelyReviewed
+                  ? "bg-[#FF2A5F]/10 border border-[#FF2A5F]/35 shadow-[0_0_16px_rgba(255,42,95,0.2)]"
+                  : "text-zinc-300 border border-transparent",
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {isFolder ? (
+                <span className="text-zinc-500">
+                  {isOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                </span>
+              ) : (
+                <span className="w-3.5" />
+              )}
+
+              {isFolder ? (
+                isOpen ? (
+                  <FolderOpen className="h-4 w-4 text-[#F59E0B] shrink-0" />
+                ) : (
+                  <Folder className="h-4 w-4 text-[#F59E0B] shrink-0" />
+                )
+              ) : (
+                <FileCode
+                  className={cn(
+                    "h-4 w-4 shrink-0 transition-all",
+                    isActivelyReviewed
+                      ? "text-[#FF2A5F] drop-shadow-[0_0_6px_rgba(255,42,95,0.9)]"
+                      : "text-zinc-400",
+                  )}
+                />
+              )}
+
+              <span
+                className={cn(
+                  "truncate transition-all",
+                  isActivelyReviewed
+                    ? "text-[#FF2A5F] font-bold drop-shadow-[0_0_8px_rgba(255,42,95,0.9)]"
+                    : hasReviewedChild
+                      ? "text-[#FF6B8E] font-semibold"
+                      : "",
+                )}
+              >
+                {node.name}
+              </span>
+
+              {isActivelyReviewed && (
+                <span className="inline-flex items-center gap-1 rounded bg-[#FF2A5F]/20 border border-[#FF2A5F]/45 px-1.5 py-0.5 text-[10px] text-[#FF2A5F] font-mono shadow-[0_0_10px_rgba(255,42,95,0.45)] animate-pulse shrink-0">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF2A5F]" />
+                  AI Inspecting
+                </span>
+              )}
+            </div>
+
+            {node.hasDeprecation && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="flex h-2 w-2 relative">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FF2A5F] opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FF2A5F]" />
+                </span>
+                {node.deprecatedCount && (
+                  <span className="text-[10px] text-[#FF2A5F] font-mono">
+                    {node.deprecatedCount} deprecation
+                    {node.deprecatedCount > 1 ? "s" : ""}
+                  </span>
+                )}
               </div>
             )}
+          </div>
 
-            {/* Top-Right Stacked View Switcher (Architecture Graph / Code Files) */}
-            <div className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-[#2A1730] bg-[#120917]/95 p-1.5 shadow-2xl backdrop-blur-md">
+          {isFolder && isOpen && node.children && (
+            <div className="space-y-0.5">
+              {renderFileTree(node.children, depth + 1)}
+            </div>
+          )}
+        </div>
+      );
+    });
+
+  return (
+    <div className="relative mx-auto w-full max-w-6xl select-none">
+      {/* Ambient Outer Crimson Glow */}
+      <div className="pointer-events-none absolute -inset-1 rounded-3xl bg-gradient-to-r from-[#FF2A5F]/20 via-[#8A1834]/15 to-[#FF2A5F]/20 blur-2xl opacity-70" />
+
+      {/* Pure Non-Interactive Animation Showcase Frame (Exact Phase 2 CodebaseMapCockpit) */}
+      <div
+        ref={containerRef}
+        className="relative h-[580px] w-full rounded-3xl border border-border bg-background text-foreground shadow-2xl overflow-hidden font-sans flex pointer-events-none"
+      >
+        {/* Global Ambient Crimson Aura */}
+        <div className="pointer-events-none absolute inset-0 z-0 bg-crimson-aura opacity-90" />
+
+        {/* Calibrated Autonomous Virtual Cursor */}
+        <div className="pointer-events-none absolute inset-0 z-50">
+          <VirtualCursor
+            x={cursorPos.x}
+            y={cursorPos.y}
+            isClicking={isClicking}
+            visible={true}
+            label={cursorLabel}
+            color="#FF2A5F"
+          />
+        </div>
+
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        {/* LEFT / CENTER STAGE: 3D GRAPH OR FILE TREE + REPO FOOTER           */}
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        <main className="relative z-10 flex-1 flex flex-col h-full overflow-hidden min-w-0">
+          <div className="flex-1 w-full h-full relative overflow-hidden bg-transparent">
+            {/* Top-Right Stacked Vertical View Switcher (Exact CodebaseMapCockpit.tsx) */}
+            <div className="absolute top-4 right-4 z-20 flex flex-col gap-1.5 p-1 rounded-xl border border-border/70 bg-card/90 backdrop-blur shadow-lg">
               <button
+                ref={graphTabBtnRef}
                 type="button"
-                onClick={() => setViewMode("graph")}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  viewMode === "graph"
-                    ? "bg-[#FF2A5F] text-white shadow-[0_0_18px_rgba(255,42,95,0.45)]"
-                    : "text-zinc-400 hover:text-white"
-                }`}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                  centerTab === "graph"
+                    ? "bg-crimson text-white shadow-crimson-glow font-bold"
+                    : "text-muted-foreground",
+                )}
               >
                 <Network className="h-3.5 w-3.5" />
                 <span>Architecture Graph</span>
               </button>
 
               <button
+                ref={filesTabBtnRef}
                 type="button"
-                onClick={() => setViewMode("files")}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  viewMode === "files"
-                    ? "bg-[#FF2A5F] text-white shadow-[0_0_18px_rgba(255,42,95,0.45)]"
-                    : "text-zinc-400 hover:text-white"
-                }`}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                  centerTab === "files"
+                    ? "bg-crimson text-white shadow-crimson-glow font-bold"
+                    : "text-muted-foreground",
+                )}
               >
                 <FileCode className="h-3.5 w-3.5" />
                 <span>Code Files</span>
               </button>
             </div>
-          </div>
 
-          {/* =============================================================== */}
-          {/* MODE A: 3D FORCE-DIRECTED ARCHITECTURE GRAPH CANVAS             */}
-          {/* =============================================================== */}
-          {viewMode === "graph" ? (
-            <div className="relative flex-1 min-h-[540px] w-full overflow-hidden">
-              {/* 3D Zoom & Orbit Wrapper */}
-              <motion.div
-                animate={{
-                  scale: zoomScale,
-                  x: orbitOffset.x * 8,
-                  y: orbitOffset.y * 8,
+            {centerTab === "graph" ? (
+              /* ═════════════════════════════════════════════════════════════ */
+              /* TAB 1: 3D ARCHITECTURE NODE GRAPH (Exact ArchitectureNodeGraph)*/
+              /* ═════════════════════════════════════════════════════════════ */
+              <div
+                className="relative w-full h-full flex-1 overflow-hidden bg-transparent"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(circle at 50% 50%, rgba(255, 42, 95, 0.07) 0%, transparent 60%), radial-gradient(#261829 1.2px, transparent 1.2px)",
+                  backgroundSize: "100% 100%, 28px 28px",
                 }}
-                transition={{ type: "spring", stiffness: 120, damping: 20 }}
-                className="absolute inset-0"
               >
-                {/* SVG Dependency Edges */}
-                <svg className="pointer-events-none absolute inset-0 h-full w-full">
-                  {GRAPH_EDGES.map((edge, idx) => {
-                    const from = GRAPH_NODES.find((n) => n.id === edge.from);
-                    const to = GRAPH_NODES.find((n) => n.id === edge.to);
-                    if (!from || !to) return null;
+                {/* Top-Left Category Pills (Exact title-case separate pills) */}
+                <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2 max-w-[calc(100%-220px)]">
+                  <div className="h-8 w-8 flex items-center justify-center rounded-xl border border-[#28192D] bg-[#140D18]/90 text-zinc-400 backdrop-blur shadow-sm shrink-0">
+                    <ArrowLeft className="h-4 w-4" />
+                  </div>
 
-                    const visible = isNodeVisible(from) && isNodeVisible(to);
-                    const isSelectedEdge =
-                      selectedNodeId === from.id || selectedNodeId === to.id;
+                  {[
+                    { key: "all" as const, label: "All Nodes" },
+                    { key: "deprecated" as const, label: "Deprecated Only" },
+                    { key: "routes" as const, label: "Controllers & Routes" },
+                    { key: "config" as const, label: "Root Configs" },
+                  ].map((btn) => (
+                    <div
+                      key={btn.key}
+                      className={cn(
+                        "px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all",
+                        graphFilter === btn.key
+                          ? "bg-[#FF2A5F] text-white shadow-[0_0_12px_rgba(255,42,95,0.4)]"
+                          : "border border-[#28192D] bg-[#140D18]/90 text-zinc-400 backdrop-blur",
+                      )}
+                    >
+                      {btn.label}
+                    </div>
+                  ))}
+                </div>
 
-                    const x1 = from.x + orbitOffset.x * from.z;
-                    const y1 = from.y + orbitOffset.y * from.z;
-                    const x2 = to.x + orbitOffset.x * to.z;
-                    const y2 = to.y + orbitOffset.y * to.z;
+                {/* 3D Projected Edges & Specular Sphere Nodes */}
+                <div className="absolute inset-0">
+                  <svg className="absolute inset-0 w-full h-full">
+                    {GRAPH_EDGES.map((e, idx) => {
+                      const src = projectedMap.get(e.source);
+                      const tgt = projectedMap.get(e.target);
+                      if (!src || !tgt) return null;
+
+                      const isConnectedToActive =
+                        hasSpotlight &&
+                        (activeFocusIds.has(e.source) ||
+                          activeFocusIds.has(e.target));
+                      const isDimmed = hasSpotlight && !isConnectedToActive;
+
+                      const strokeColor = isConnectedToActive
+                        ? "#FF2A5F"
+                        : src.communityColor;
+                      const strokeOpacity = isConnectedToActive
+                        ? 0.92
+                        : isDimmed
+                          ? 0.06
+                          : 0.32;
+
+                      return (
+                        <line
+                          key={idx}
+                          x1={`${src.sx}%`}
+                          y1={`${src.sy}%`}
+                          x2={`${tgt.sx}%`}
+                          y2={`${tgt.sy}%`}
+                          stroke={strokeColor}
+                          strokeWidth={isConnectedToActive ? 1.7 : 1}
+                          strokeOpacity={strokeOpacity}
+                        />
+                      );
+                    })}
+                  </svg>
+
+                  {/* Specular 3D Nodes */}
+                  {projectedNodes.map((node) => {
+                    const isSelected = selectedNodeId === node.id;
+                    const isActivelyReviewed = reviewedNodeIds.has(node.id);
+                    const isFocused = isSelected || isActivelyReviewed;
+                    const isNeighbor = connectedToFocus.has(node.id);
+                    const isDimmed = hasSpotlight && !isFocused && !isNeighbor;
+                    const isDeprecated = node.category === "deprecated";
+
+                    const baseColor = isDeprecated
+                      ? "#FC5C65"
+                      : node.communityColor;
+                    const scale = isSelected
+                      ? 1.35
+                      : isActivelyReviewed
+                        ? 1.3
+                        : 1;
+                    const diameter = Math.max(
+                      10,
+                      node.projectedSize * 1.45 * scale,
+                    );
 
                     return (
-                      <line
-                        key={idx}
-                        x1={`${x1}%`}
-                        y1={`${y1}%`}
-                        x2={`${x2}%`}
-                        y2={`${y2}%`}
-                        stroke={edge.color}
-                        strokeWidth={isSelectedEdge ? "1.6" : "1"}
-                        strokeOpacity={
-                          !visible ? 0.06 : isSelectedEdge ? 0.85 : 0.42
-                        }
-                      />
+                      <div
+                        key={node.id}
+                        ref={(el) => {
+                          nodeRefs.current[node.id] = el;
+                        }}
+                        style={{
+                          left: `${node.sx}%`,
+                          top: `${node.sy}%`,
+                          width: `${diameter}px`,
+                          height: `${diameter}px`,
+                          opacity: isDimmed ? 0.16 : 1,
+                          background: `radial-gradient(circle at 32% 28%, #ffffff 0%, ${baseColor} 45%, #120918 100%)`,
+                          boxShadow: isFocused
+                            ? `0 0 24px ${isActivelyReviewed ? "#FF2A5F" : baseColor}`
+                            : isDeprecated
+                              ? "0 0 16px rgba(252,92,101,0.75)"
+                              : `0 0 12px ${baseColor}88`,
+                        }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-300"
+                      >
+                        {/* Pulsing Crimson Halo Ring for AI-Reviewed or Deprecated Nodes */}
+                        {(isDeprecated || isActivelyReviewed) && !isDimmed && (
+                          <div
+                            className={cn(
+                              "absolute -inset-2 rounded-full border-2 animate-ping",
+                              isActivelyReviewed
+                                ? "border-[#FF2A5F]"
+                                : "border-[#FC5C65]/70",
+                            )}
+                            style={{ animationDuration: "2.2s" }}
+                          />
+                        )}
+                        {isActivelyReviewed && (
+                          <div className="absolute -inset-1.5 rounded-full border border-[#FF2A5F] shadow-[0_0_16px_#FF2A5F]" />
+                        )}
+                      </div>
                     );
                   })}
-                </svg>
+                </div>
 
-                {/* 3D Specular Nodes */}
-                {GRAPH_NODES.map((node) => {
-                  const visible = isNodeVisible(node);
-                  const isSelected = selectedNodeId === node.id;
-                  const nx = node.x + orbitOffset.x * node.z;
-                  const ny = node.y + orbitOffset.y * node.z;
-
-                  return (
+                {/* Floating Selected Node Inspector Card (Exact ArchitectureNodeGraph.tsx / Screenshot 7) */}
+                <AnimatePresence>
+                  {selectedNodeObj && (
                     <motion.div
-                      key={node.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedNodeId(node.id);
-                      }}
-                      animate={{
-                        left: `${nx}%`,
-                        top: `${ny}%`,
-                        scale: isSelected ? 1.25 : 1,
-                        opacity: visible ? 1 : 0.12,
-                      }}
-                      transition={{ duration: 0.25 }}
-                      style={{
-                        width: `${node.size}px`,
-                        height: `${node.size}px`,
-                        background: getNodeGradient(node.color),
-                        boxShadow: getNodeGlow(node.color),
-                      }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full cursor-pointer"
+                      initial={{ opacity: 0, scale: 0.94, y: 6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.94, y: 6 }}
+                      transition={{ duration: 0.16 }}
+                      className="absolute top-1/2 -translate-y-1/2 right-7 z-30 w-72 sm:w-80 rounded-2xl border border-[#28192D] bg-[#140D18]/95 backdrop-blur-xl p-4 shadow-[0_0_35px_rgba(0,0,0,0.85)] space-y-3.5 text-left"
                     >
-                      {isSelected && (
-                        <div className="absolute -inset-1.5 rounded-full border border-white/50 animate-ping" />
+                      <div className="flex items-start justify-between gap-2 border-b border-[#261829] pb-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span
+                              className="h-2 w-2 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: selectedNodeObj.communityColor,
+                              }}
+                            />
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 truncate">
+                              {selectedNodeObj.community}
+                            </span>
+                          </div>
+                          <h4 className="text-sm font-bold text-white truncate">
+                            {selectedNodeObj.name}
+                          </h4>
+                          <p className="text-[11px] font-mono text-zinc-400 truncate mt-0.5">
+                            {selectedNodeObj.path}
+                          </p>
+                        </div>
+
+                        <button
+                          ref={inspectorCloseRef}
+                          type="button"
+                          className="p-1 rounded-lg text-zinc-500"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                        <div className="rounded-lg border border-[#261829] bg-[#0E0812] p-2 space-y-0.5">
+                          <span className="text-zinc-500 text-[10px]">
+                            CATEGORY
+                          </span>
+                          <p className="font-semibold text-zinc-200 capitalize">
+                            {selectedNodeObj.category}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#261829] bg-[#0E0812] p-2 space-y-0.5">
+                          <span className="text-zinc-500 text-[10px]">
+                            COORDINATES
+                          </span>
+                          <p className="font-semibold text-zinc-200 text-[10px]">
+                            {selectedNodeObj.x}, {Math.abs(selectedNodeObj.y)},{" "}
+                            {-selectedNodeObj.z}
+                          </p>
+                        </div>
+                      </div>
+
+                      {selectedNodeObj.deprecatedSymbol && (
+                        <div className="rounded-xl border border-red-500/30 bg-red-950/20 p-2.5 flex items-start gap-2 text-xs text-red-400 font-mono">
+                          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#FC5C65]" />
+                          <div className="min-w-0">
+                            <span className="font-bold text-white block">
+                              AST Syntax Violation
+                            </span>
+                            <span className="text-[10.5px] truncate block text-[#FC5C65]">
+                              {selectedNodeObj.deprecatedSymbol}
+                              {selectedNodeObj.line
+                                ? ` (Line ${selectedNodeObj.line})`
+                                : ""}
+                            </span>
+                          </div>
+                        </div>
                       )}
+
+                      <div className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] text-xs font-bold text-white shadow-[0_0_15px_rgba(255,42,95,0.35)]">
+                        <span>Send to Migration Studio</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </div>
                     </motion.div>
-                  );
-                })}
-              </motion.div>
+                  )}
+                </AnimatePresence>
 
-              {/* FLOATING NODE INSPECTION MODAL CARD (Matches 00:00 in Video) */}
-              <AnimatePresence>
-                {selectedNodeObj && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.92, y: 8 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.92, y: 8 }}
-                    transition={{ duration: 0.2 }}
-                    style={{
-                      left: `${Math.min(
-                        Math.max(selectedNodeObj.x + 3, 22),
-                        54,
-                      )}%`,
-                      top: `${Math.min(
-                        Math.max(selectedNodeObj.y - 18, 16),
-                        48,
-                      )}%`,
-                    }}
-                    className="absolute z-30 w-72 rounded-2xl border border-[#2E1936] bg-[#130A19]/95 p-4 shadow-[0_25px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            selectedNodeObj.color === "purple"
-                              ? "bg-purple-400"
-                              : selectedNodeObj.color === "yellow"
-                                ? "bg-yellow-400"
-                                : selectedNodeObj.color === "green"
-                                  ? "bg-emerald-400"
-                                  : "bg-sky-400"
-                          }`}
-                        />
-                        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                          {selectedNodeObj.groupLabel}
-                        </span>
+                {/* Bottom-Left 3D Legend (Exact ArchitectureNodeGraph.tsx) */}
+                <div className="absolute bottom-4 left-4 z-20 w-48 rounded-xl border border-[#28192D] bg-[#140D18]/95 backdrop-blur shadow-xl overflow-hidden">
+                  <div className="w-full flex items-center justify-between px-3 py-2 text-xs font-mono text-zinc-300">
+                    <div className="flex items-center gap-2">
+                      <Layers className="h-3.5 w-3.5 text-[#5B8FF9]" />
+                      <span className="font-bold">Legend</span>
+                    </div>
+                    {isLegendOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 -rotate-90 text-zinc-400" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Bottom-Center Navigation Instruction Badge */}
+                <div className="hidden sm:inline-flex absolute bottom-4 left-1/2 -translate-x-1/2 z-10 items-center gap-2 px-3 py-1 rounded-full border border-[#28192D] bg-[#140D18]/80 backdrop-blur text-[10px] font-mono text-zinc-400 whitespace-nowrap">
+                  <span>Left Click: Orbit</span>
+                  <span>•</span>
+                  <span>Right Click: Pan</span>
+                  <span>•</span>
+                  <span>Scroll: Zoom</span>
+                </div>
+
+                {/* Bottom-Right Zoom & Reset Controls (Exact ZoomIn / ZoomOut / RotateCcw) */}
+                <div className="absolute bottom-4 right-4 z-20 flex items-center gap-1.5 p-1 rounded-xl border border-[#28192D] bg-[#140D18]/90 backdrop-blur shadow-lg">
+                  <div className="p-1.5 rounded-lg text-zinc-400">
+                    <ZoomIn className="h-4 w-4" />
+                  </div>
+                  <div className="p-1.5 rounded-lg text-zinc-400">
+                    <ZoomOut className="h-4 w-4" />
+                  </div>
+                  <div className="p-1.5 rounded-lg text-zinc-400">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* ═════════════════════════════════════════════════════════════ */
+              /* TAB 2: REAL CODE FILES TREE (Exact CodebaseFileTree.tsx)      */
+              /* ═════════════════════════════════════════════════════════════ */
+              <div className="w-full h-full flex-1 flex flex-col bg-transparent overflow-hidden">
+                {/* Top Controls Row */}
+                <div className="p-4 border-b border-[#261829] shrink-0 flex items-center gap-3 pr-48">
+                  <div className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-[#28192D] bg-[#140D18] text-zinc-400 shadow-sm">
+                    <ArrowLeft className="h-4 w-4" />
+                  </div>
+
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+                    <div className="w-full h-10 rounded-xl border border-[#28192D] bg-[#140D18] pl-10 pr-4 text-xs text-zinc-500 flex items-center truncate">
+                      Search files and directories (e.g. page.tsx, auth.ts)...
+                    </div>
+                  </div>
+                </div>
+
+                {/* Recursive Accordion File Tree */}
+                <div
+                  ref={fileTreeScrollRef}
+                  className="flex-1 overflow-y-auto p-4 space-y-1 scrollbar-thin"
+                >
+                  {renderFileTree(FILE_TREE, 0)}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* DEDICATED REPOSITORY FOOTER (Exact CodebaseMapCockpit.tsx) */}
+          <div className="min-h-11 border-t border-border/70 bg-card/90 backdrop-blur px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs font-mono shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <FolderGit2 className="h-3.5 w-3.5 text-crimson shrink-0" />
+                <span className="font-bold text-foreground truncate">
+                  {REPO_FULL_NAME}
+                </span>
+              </div>
+              <span className="text-muted-foreground">•</span>
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <GitBranch className="h-3 w-3 shrink-0" />
+                <span>main</span>
+              </div>
+              <span className="text-muted-foreground hidden sm:inline">•</span>
+              <span className="text-muted-foreground hidden sm:inline">
+                TypeScript
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[11px] font-bold">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>76% Health</span>
+              </div>
+
+              <div className="hidden md:inline-flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>Nightly AST Armed</span>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        {/* RIGHT AI ARCHAEOLOGIST SIDEBAR (Exact AiChatSidebar.tsx)           */}
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        <aside className="relative z-20 hidden lg:flex w-[38%] min-w-[250px] border-l border-[#261829] bg-[#0E0812] h-full flex-col shrink-0">
+          {/* Sticking Edge Collapse Tab on Left Border */}
+          <div className="absolute -left-5 top-1/2 -translate-y-1/2 z-30 h-14 w-5 rounded-l-lg border border-r-0 border-[#28192D] bg-[#140D18] flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.7)]">
+            <ChevronRight className="h-3.5 w-3.5 text-[#FF2A5F]" />
+          </div>
+
+          {/* Sidebar Header */}
+          <div className="h-14 border-b border-[#261829] px-4 flex items-center justify-between shrink-0 bg-[#0E0812]/90 backdrop-blur">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="h-2 w-2 rounded-full bg-[#FF2A5F] shadow-[0_0_8px_#FF2A5F] shrink-0" />
+              <h2 className="text-xs font-bold text-white tracking-tight truncate">
+                {REPO_NAME} Archaeologist
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-zinc-400">
+              <div className="p-1.5 rounded-lg">
+                <MessageSquare className="h-4 w-4" />
+              </div>
+              <button
+                ref={newChatBtnRef}
+                type="button"
+                className="p-1.5 rounded-lg"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Scrollable Chat Viewport + Floating Overlay Input */}
+          <div className="relative flex-1 min-h-0">
+            <div
+              ref={chatScrollRef}
+              onScroll={handleChatScrollCheck}
+              className="h-full overflow-y-auto px-4 pt-4 pb-24 flex flex-col space-y-4 scrollbar-thin"
+            >
+              {!hasConversation ? (
+                /* INITIAL EMPTY WELCOME STATE (Matches Screenshot 4 & 7) */
+                <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-4 space-y-5">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_25px_rgba(255,42,95,0.35)]">
+                    <Compass className="h-6 w-6" />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-extrabold tracking-tight text-white">
+                      What codebase questions do you have?
+                    </h3>
+                    <p className="text-xs text-zinc-400 leading-relaxed font-sans max-w-[280px]">
+                      Live source inspection, AST deprecation scans, dependency
+                      blast radius, and migration PR synthesis.
+                    </p>
+                  </div>
+
+                  {/* 3 Starter Chips (Exact AiChatSidebar Icons) */}
+                  <div className="space-y-2 w-full pt-1">
+                    {[
+                      {
+                        label: "Which files use deprecated APIs?",
+                        icon: FileCode,
+                      },
+                      {
+                        label: "Trace the auth dependency chain",
+                        icon: Network,
+                      },
+                      {
+                        label: "Synthesize Next.js 16 migration PR",
+                        icon: GitPullRequest,
+                      },
+                    ].map((chip) => {
+                      const Icon = chip.icon;
+                      return (
+                        <div
+                          key={chip.label}
+                          className="w-full p-2.5 rounded-xl border border-[#261829] bg-[#140D18] text-left flex items-center gap-2.5"
+                        >
+                          <Icon className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+                          <span className="text-xs text-zinc-300 font-sans truncate">
+                            {chip.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                /* ACTIVE STREAMING CONVERSATION THREAD */
+                <div className="space-y-4">
+                  {/* User Message Bubble */}
+                  <div className="flex justify-end animate-in fade-in duration-150">
+                    <div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-[#1F0E20] border border-[#FF2A5F]/40 px-3.5 py-2 text-xs text-white shadow-[0_0_15px_rgba(255,42,95,0.15)] leading-relaxed font-sans">
+                      <p className="whitespace-pre-wrap">{DEMO_PROMPT}</p>
+                    </div>
+                  </div>
+
+                  {/* Assistant Turn */}
+                  <div className="w-full space-y-2.5">
+                    {/* 1. ThinkingAccordion */}
+                    <div className="mb-1 select-none font-sans">
+                      {isStreaming && !hasTools ? (
+                        <div className="pt-0.5 pb-1">
+                          <span className="thinking-text text-[13px] font-medium leading-relaxed inline-block">
+                            {thinkingHeader}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            ref={thinkingToggleRef}
+                            type="button"
+                            className="inline-flex items-center gap-1.5 text-[13px] text-zinc-400 pt-0.5 pb-1"
+                          >
+                            <span
+                              className={
+                                isStreaming
+                                  ? "thinking-text font-medium"
+                                  : "text-zinc-400"
+                              }
+                            >
+                              {thinkingHeader}
+                            </span>
+                            <ChevronDown
+                              className={cn(
+                                "h-3.5 w-3.5 text-zinc-400 transition-transform duration-200",
+                                isAccordionOpen
+                                  ? "rotate-0 text-white"
+                                  : "-rotate-90",
+                              )}
+                            />
+                          </button>
+
+                          <AnimatePresence>
+                            {isAccordionOpen && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: "auto" }}
+                                exit={{ opacity: 0, height: 0 }}
+                                className="mt-1.5 pl-2 space-y-1.5 text-xs text-zinc-300 overflow-hidden pb-1"
+                              >
+                                {toolCalls.map((tc) => (
+                                  <motion.div
+                                    key={tc.id}
+                                    initial={{ opacity: 0, x: -5 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    className="flex items-center gap-2 py-0.5"
+                                  >
+                                    <span className="shrink-0">
+                                      {tc.status === "calling" ? (
+                                        <Loader2 className="h-3.5 w-3.5 text-[#FF2A5F] animate-spin" />
+                                      ) : tc.icon === "code" ? (
+                                        <FileCode className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                                      ) : tc.icon === "pull" ? (
+                                        <GitPullRequest className="h-3.5 w-3.5 text-emerald-400" />
+                                      ) : (
+                                        <Network className="h-3.5 w-3.5 text-sky-400" />
+                                      )}
+                                    </span>
+                                    <span className="text-[11.5px] font-sans text-zinc-300 truncate">
+                                      {tc.summary}
+                                    </span>
+                                  </motion.div>
+                                ))}
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </>
+                      )}
+                    </div>
+
+                    {/* 2. SwarmTabs (Exact pill bar — Tab 2 only appears once it starts streaming) */}
+                    {visibleSwarmTabs.length > 0 && (
+                      <div className="w-full space-y-3 font-sans">
+                        <div className="flex items-center gap-1.5 pb-1 pt-0.5 overflow-x-auto scrollbar-thin">
+                          {visibleSwarmTabs.includes("ast") && (
+                            <motion.div
+                              initial={{ opacity: 0, scale: 0.9, x: -6 }}
+                              animate={{ opacity: 1, scale: 1, x: 0 }}
+                              className={cn(
+                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs whitespace-nowrap shrink-0 transition-all",
+                                activeSwarmTab === "ast"
+                                  ? "bg-[#FF2A5F] text-white font-bold shadow-[0_0_12px_rgba(255,42,95,0.35)]"
+                                  : "text-zinc-400 bg-[#1A0F20] border border-[#2B1832]",
+                              )}
+                            >
+                              <FileCode className="h-3.5 w-3.5" />
+                              <span>AST: Route Audit</span>
+                            </motion.div>
+                          )}
+
+                          {visibleSwarmTabs.includes("blast") && (
+                            <motion.button
+                              ref={swarmTab2Ref}
+                              type="button"
+                              initial={{ opacity: 0, scale: 0.9, x: -6 }}
+                              animate={{ opacity: 1, scale: 1, x: 0 }}
+                              className={cn(
+                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs whitespace-nowrap shrink-0 transition-all",
+                                activeSwarmTab === "blast"
+                                  ? "bg-[#FF2A5F] text-white font-bold shadow-[0_0_12px_rgba(255,42,95,0.35)]"
+                                  : "text-zinc-400 bg-[#1A0F20] border border-[#2B1832]",
+                              )}
+                            >
+                              <Network className="h-3.5 w-3.5" />
+                              <span>Graph: Blast Radius</span>
+                            </motion.button>
+                          )}
+                        </div>
+
+                        {/* TAB 1: AST & HARDENING ROADMAP (Matches Screenshots 5 & 6) */}
+                        {activeSwarmTab === "ast" && (
+                          <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                            {astStreamStage >= 1 && (
+                              <motion.div
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="space-y-1.5"
+                              >
+                                <div className="font-bold text-white">
+                                  1. Asynchronous Gateway Bridge Integration:
+                                </div>
+                                <ul className="list-disc pl-4 space-y-1.5 marker:text-zinc-500">
+                                  <li>
+                                    Convert synchronous route parameter reads in{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      app/api/gateway/route.ts
+                                    </code>{" "}
+                                    to explicit{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      await context.params
+                                    </code>{" "}
+                                    and{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      await headers()
+                                    </code>
+                                    .
+                                  </li>
+                                  <li>
+                                    Pipe streamed responses via throttled{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      stream-broker.ts
+                                    </code>{" "}
+                                    channels rate-limited to 1 flush per 750ms.
+                                  </li>
+                                </ul>
+                              </motion.div>
+                            )}
+
+                            {astStreamStage >= 2 && (
+                              <motion.div
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="space-y-1.5"
+                              >
+                                <div className="font-bold text-white">
+                                  2. Async Session Cookie Enforcement:
+                                </div>
+                                <ul className="list-disc pl-4 space-y-1.5 marker:text-zinc-500">
+                                  <li>
+                                    Refactor{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      lib/auth/session-guard.ts
+                                    </code>{" "}
+                                    so{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      cookies()
+                                    </code>{" "}
+                                    is awaited before validating edge tokens.
+                                  </li>
+                                </ul>
+                              </motion.div>
+                            )}
+
+                            {astStreamStage >= 3 && (
+                              <motion.div
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="space-y-1.5"
+                              >
+                                <div className="font-bold text-white">
+                                  3. Resilience &amp; Fallback Engine:
+                                </div>
+                                <ul className="list-disc pl-4 space-y-1.5 marker:text-zinc-500">
+                                  <li>
+                                    Configure automatic fallback routing when
+                                    upstream nodes return{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      429 RateLimitError
+                                    </code>{" "}
+                                    or{" "}
+                                    <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                      503 ServiceUnavailable
+                                    </code>
+                                    .
+                                  </li>
+                                </ul>
+                              </motion.div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* TAB 2: DEPENDENCY BLAST RADIUS */}
+                        {activeSwarmTab === "blast" && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="space-y-3 text-xs text-zinc-300 leading-relaxed"
+                          >
+                            <div className="font-bold text-white">
+                              Upstream Caller Blast Radius (14 Modules)
+                            </div>
+
+                            <div className="rounded-xl border border-[#261829] bg-[#09050C] overflow-hidden">
+                              <div className="flex items-center justify-between border-b border-[#1E1124] bg-[#130A18] px-3 py-1.5 font-mono text-[10px] text-zinc-400">
+                                <span>&gt;_ CALL GRAPH INVARIANTS</span>
+                                <span className="text-emerald-400">
+                                  0 Circular Chains
+                                </span>
+                              </div>
+                              <pre className="p-2.5 font-mono text-[10px] text-zinc-300 overflow-x-auto leading-relaxed">
+                                {`lib/auth/session-guard.ts
+ ├── app/api/gateway/route.ts   [Async Patch]
+ ├── app/api/auth/route.ts      [Verified]
+ ├── app/api/billing/route.ts   [Verified]
+ └── lib/auth/token-vault.ts    [Edge Safe]`}
+                              </pre>
+                            </div>
+
+                            {blastStreamStage >= 2 && (
+                              <p className="text-zinc-300">
+                                All{" "}
+                                <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                  14 caller edges
+                                </code>{" "}
+                                remain type-compatible after migrating{" "}
+                                <code className="rounded bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10.5px] text-[#FF4D79]">
+                                  session-guard.ts
+                                </code>{" "}
+                                to async request storage.
+                              </p>
+                            )}
+                          </motion.div>
+                        )}
+
+                        {/* HEAD ARCHITECT AUDIT CONCLUSION (Bottom Synthesis Block) */}
+                        {conclusionWordsCount > 0 && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="pt-2.5 space-y-1.5 border-t border-[#25152A]/70 text-xs leading-relaxed"
+                          >
+                            <div className="font-bold text-white">
+                              Audit Conclusion
+                            </div>
+                            <p className="text-zinc-300">
+                              {CONCLUSION_WORDS.slice(
+                                0,
+                                conclusionWordsCount,
+                              ).join(" ")}
+                              {conclusionWordsCount <
+                                CONCLUSION_WORDS.length && (
+                                <span className="inline-block h-3.5 w-1 bg-[#FF2A5F] ml-1 animate-pulse align-middle" />
+                              )}
+                            </p>
+                          </motion.div>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedNodeId(null);
-                        }}
-                        className="text-zinc-500 hover:text-white cursor-pointer"
+                    )}
+
+                    {/* 3. Copy & Speak Action Bar (Only when stream completes) */}
+                    {!isStreaming && completedDuration !== undefined && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="mt-1 flex items-center gap-1.5 text-zinc-400"
                       >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                        <button
+                          ref={copyBtnRef}
+                          type="button"
+                          className={cn(
+                            "inline-flex items-center gap-1 h-7 px-2 rounded-md border transition-colors text-[11px]",
+                            copiedSummary
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                              : "border-transparent text-zinc-400",
+                          )}
+                        >
+                          {copiedSummary ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
 
-                    <div className="mt-2">
-                      <div className="text-base font-bold text-white">
-                        {selectedNodeObj.label}
-                      </div>
-                      <div className="font-mono text-xs text-zinc-400 mt-0.5">
-                        {selectedNodeObj.path}
-                      </div>
-                    </div>
+                        <button
+                          ref={speakBtnRef}
+                          type="button"
+                          className={cn(
+                            "inline-flex items-center gap-1 h-7 px-2 rounded-md border transition-colors text-[11px]",
+                            isSpeaking
+                              ? "border-crimson/40 bg-crimson/10 text-crimson"
+                              : "border-transparent text-zinc-400",
+                          )}
+                        >
+                          <Volume2
+                            className={cn(
+                              "h-3.5 w-3.5",
+                              isSpeaking && "animate-pulse",
+                            )}
+                          />
+                          {isSpeaking && <span>Speaking</span>}
+                        </button>
+                      </motion.div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
-                    <div className="my-3 border-t border-[#26152C]" />
-
-                    <div className="grid grid-cols-2 gap-2 font-mono">
-                      <div>
-                        <div className="text-[10px] uppercase text-zinc-500">
-                          CATEGORY
-                        </div>
-                        <div className="text-xs font-bold text-white mt-0.5">
-                          {selectedNodeObj.category}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase text-zinc-500">
-                          3D COORDINATES
-                        </div>
-                        <div className="text-xs font-bold text-white mt-0.5">
-                          {selectedNodeObj.coords}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setArchPhase("thinking_closed")}
-                      className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#FF2A5F] py-2 text-xs font-semibold text-white shadow-[0_0_20px_rgba(255,42,95,0.45)] hover:bg-[#FF2A5F]/90 transition-all cursor-pointer"
-                    >
-                      <span>Send to Migration Studio</span>
-                      <span>→</span>
-                    </button>
+            {/* FLOATING OVERLAY INPUT BAR (Exact AiChatSidebar.tsx) */}
+            <div className="absolute bottom-0 inset-x-0 z-20 pt-6 pb-3 px-3 bg-gradient-to-t from-[#0E0812] via-[#0E0812]/90 to-transparent">
+              {/* Dynamic Scroll-to-Bottom ArrowDown Button */}
+              <AnimatePresence>
+                {showScrollBottom && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.85, y: 4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.85, y: 4 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 h-8 w-8 rounded-full bg-[#140D18]/95 backdrop-blur-md border border-[#28192D] shadow-lg flex items-center justify-center text-white"
+                  >
+                    <ArrowDown className="h-4 w-4" />
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* BOTTOM CANVAS OVERLAY CONTROLS (Legend + Orbit Hints + Zoom) */}
-              <div className="pointer-events-none absolute bottom-3 left-4 right-4 z-20 flex items-center justify-between">
-                {/* Bottom-Left Legend Pill */}
-                <div className="pointer-events-auto flex items-center gap-6 rounded-full border border-[#26152B] bg-[#120A17]/90 px-3.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md cursor-pointer">
-                  <div className="flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                    <span className="font-medium">Legend</span>
-                  </div>
-                  <ChevronDown className="h-3 w-3 text-zinc-500" />
-                </div>
-
-                {/* Bottom-Center 3D Interaction Hint */}
-                <div className="hidden md:block font-mono text-[11px] text-zinc-500">
-                  Left Click: Orbit &nbsp;•&nbsp; Right Click: Pan &nbsp;•&nbsp;
-                  Scroll: Zoom
-                </div>
-
-                {/* Bottom-Right Zoom Pill */}
-                <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#26152B] bg-[#120A17]/90 px-3 py-1.5 text-zinc-400 backdrop-blur-md">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setZoomScale((z) => Math.min(z + 0.15, 1.45))
-                    }
-                    className="hover:text-white cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoomScale((z) => Math.max(z - 0.15, 0.8))}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setZoomScale(1);
-                      setOrbitOffset({ x: 0, y: 0 });
-                    }}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            /* =============================================================== */
-            /* MODE B: CODE FILES DIRECTORY TREE EXPLORER (Matches Image 10)   */
-            /* =============================================================== */
-            <div
-              ref={fileTreeScrollRef}
-              className="relative z-10 flex-1 overflow-y-auto px-6 py-2 max-h-[540px] scroll-smooth"
-            >
-              <div className="grid grid-cols-12 gap-4">
-                <div
-                  className={`${
-                    selectedFile ? "col-span-12 md:col-span-6" : "col-span-12"
-                  } space-y-1 font-mono text-xs`}
-                >
-                  {/* Folder: app */}
-                  <div>
-                    <div
-                      onClick={() => toggleFolder("app")}
-                      className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-200 hover:bg-[#160C1C] cursor-pointer"
-                    >
-                      {expandedFolders.includes("app") ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
-                      )}
-                      <FolderOpen className="h-4 w-4 text-amber-400" />
-                      <span className="font-semibold">app</span>
-                    </div>
-
-                    {expandedFolders.includes("app") && (
-                      <div className="pl-5 space-y-1">
-                        {/* Subfolder: app/api */}
-                        <div
-                          onClick={() => toggleFolder("app/api")}
-                          className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-200 hover:bg-[#160C1C] cursor-pointer"
-                        >
-                          {expandedFolders.includes("app/api") ? (
-                            <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
-                          )}
-                          <FolderOpen className="h-4 w-4 text-amber-400" />
-                          <span>api</span>
-                        </div>
-
-                        {expandedFolders.includes("app/api") && (
-                          <div className="pl-5 space-y-1">
-                            {[
-                              {
-                                name: "gateway",
-                                file: "app/api/gateway/route.ts",
-                              },
-                              { name: "auth", file: "app/api/auth/route.ts" },
-                              {
-                                name: "billing",
-                                file: "app/api/billing/route.ts",
-                              },
-                              {
-                                name: "connections",
-                                file: "app/api/connections/route.ts",
-                              },
-                              {
-                                name: "inngest",
-                                file: "app/api/inngest/route.ts",
-                              },
-                              { name: "oauth", file: "app/api/oauth/route.ts" },
-                              {
-                                name: "telemetry",
-                                file: "app/api/telemetry/route.ts",
-                              },
-                            ].map((sub) => (
-                              <div
-                                key={sub.name}
-                                onClick={() => setSelectedFile(sub.file)}
-                                className={`flex items-center gap-2 rounded-lg px-2 py-1.5 cursor-pointer ${
-                                  selectedFile === sub.file
-                                    ? "bg-[#FF2A5F]/15 text-white border border-[#FF2A5F]/40"
-                                    : "text-zinc-300 hover:bg-[#160C1C]"
-                                }`}
-                              >
-                                <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
-                                <Folder className="h-4 w-4 text-amber-400" />
-                                <span>{sub.name}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Subfolder: app/connect */}
-                        <div
-                          onClick={() => toggleFolder("app/gateway")}
-                          className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-200 hover:bg-[#160C1C] cursor-pointer"
-                        >
-                          <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
-                          <FolderOpen className="h-4 w-4 text-amber-400" />
-                          <span>connect</span>
-                        </div>
-
-                        <div className="pl-5">
-                          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-300 hover:bg-[#160C1C] cursor-pointer">
-                            <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
-                            <Folder className="h-4 w-4 text-amber-400" />
-                            <span>success</span>
-                          </div>
-                        </div>
-
-                        {/* Root app files */}
-                        {["layout.tsx", "not-found.tsx", "page.tsx"].map(
-                          (f) => (
-                            <div
-                              key={f}
-                              onClick={() => setSelectedFile(`app/${f}`)}
-                              className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 pl-6 text-zinc-300 hover:bg-[#160C1C] cursor-pointer"
-                            >
-                              <FileCode className="h-4 w-4 text-zinc-500" />
-                              <span>{f}</span>
-                            </div>
-                          ),
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Folder: components */}
-                  <div className="pt-1">
-                    <div
-                      onClick={() => toggleFolder("components")}
-                      className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-200 hover:bg-[#160C1C] cursor-pointer"
-                    >
-                      <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
-                      <FolderOpen className="h-4 w-4 text-amber-400" />
-                      <span className="font-semibold">components</span>
-                    </div>
-
-                    {expandedFolders.includes("components") && (
-                      <div className="pl-5 space-y-1">
-                        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 pl-6 text-zinc-300 hover:bg-[#160C1C] cursor-pointer">
-                          <FileCode className="h-4 w-4 text-zinc-500" />
-                          <span>animated-background.tsx</span>
-                        </div>
-                        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 pl-6 text-zinc-300 hover:bg-[#160C1C] cursor-pointer">
-                          <FileCode className="h-4 w-4 text-zinc-500" />
-                          <span>theme-provider.tsx</span>
-                        </div>
-
-                        {/* Subfolder: components/ui */}
-                        <div className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-200 hover:bg-[#160C1C] cursor-pointer">
-                          <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
-                          <FolderOpen className="h-4 w-4 text-amber-400" />
-                          <span>ui</span>
-                        </div>
-
-                        <div className="pl-6 space-y-1">
-                          {[
-                            "accordion.tsx",
-                            "alert-dialog.tsx",
-                            "alert.tsx",
-                            "aspect-ratio.tsx",
-                            "attachment.tsx",
-                            "avatar.tsx",
-                            "badge.tsx",
-                            "breadcrumb.tsx",
-                            "button.tsx",
-                            "calendar.tsx",
-                            "card.tsx",
-                          ].map((uiFile) => (
-                            <div
-                              key={uiFile}
-                              onClick={() =>
-                                setSelectedFile(`components/ui/${uiFile}`)
-                              }
-                              className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-zinc-300 hover:bg-[#160C1C] cursor-pointer"
-                            >
-                              <FileCode className="h-4 w-4 text-zinc-500" />
-                              <span>{uiFile}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Optional Inline File AST Inspector Preview when a file is clicked */}
-                <AnimatePresence>
-                  {selectedFile && (
-                    <motion.div
-                      initial={{ opacity: 0, x: 12 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 12 }}
-                      className="col-span-12 md:col-span-6 rounded-2xl border border-[#2B1832] bg-[#120A17] p-4 font-mono text-xs space-y-3 self-start sticky top-2"
-                    >
-                      <div className="flex items-center justify-between border-b border-[#241429] pb-2">
-                        <span className="font-bold text-white">
-                          {selectedFile}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedFile(null)}
-                          className="text-zinc-500 hover:text-white cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="rounded-lg bg-[#0A050D] p-3 text-[11px] space-y-1 text-zinc-300 leading-relaxed">
-                        <div className="text-zinc-500">
-                          // AST Static Symbol Inspection
-                        </div>
-                        <div>
-                          <span className="text-[#FF2A5F]">export async</span>{" "}
-                          function <span className="text-sky-400">POST</span>(
-                          req: NextRequest, context: RouteContext) {"{"}
-                        </div>
-                        <div className="bg-amber-500/15 text-amber-300 px-1.5 py-0.5 rounded">
-                          &nbsp;&nbsp;// [AST Flag] Sync params access detected
-                        </div>
-                        <div>
-                          &nbsp;&nbsp;const {"{"} routeId {"}"} ={" "}
-                          <span className="text-emerald-400">await</span>{" "}
-                          context.params;
-                        </div>
-                        <div>
-                          &nbsp;&nbsp;return NextResponse.json({"{"} status:
-                          &quot;ok&quot;, routeId {"}"});
-                        </div>
-                        <div>{"}"}</div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-          )}
-
-          {/* BOTTOM REPOSITORY STATUS BAR (Matches Images 4 & 10) */}
-          <div className="relative z-20 flex h-11 items-center justify-between border-t border-[#211226] bg-[#0D0711]/95 px-4 text-xs">
-            <div className="flex items-center gap-2.5 font-mono">
-              <FileCode className="h-3.5 w-3.5 text-[#FF2A5F]" />
-              <span className="font-bold text-white">
-                acme-cloud/hyper-gateway
-              </span>
-              <span className="flex items-center gap-1 text-zinc-400">
-                <GitBranch className="h-3 w-3" />
-                <span>main</span>
-              </span>
-              <span className="text-zinc-600">•</span>
-              <span className="text-zinc-400">TypeScript</span>
-            </div>
-
-            <div className="flex items-center gap-3 font-mono text-[11px]">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>76% Health</span>
-              </span>
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-emerald-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Nightly AST Armed</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* ── RIGHT SIDEBAR: CODEBASE ARCHAEOLOGIST AI (4 Cols) ── */}
-        <div className="col-span-12 lg:col-span-4 relative flex flex-col justify-between bg-[#0E0712] min-h-[680px]">
-          {/* Center Divider Collapse Pill Tab (Matches Images 4 & 10) */}
-          <div className="hidden lg:flex absolute -left-3 top-1/2 -translate-y-1/2 z-30 h-9 w-3.5 items-center justify-center rounded-full border border-[#2C1833] bg-[#140A19] text-zinc-400">
-            <ChevronLeft className="h-3 w-3" />
-          </div>
-
-          {/* Archaeologist Top Header */}
-          <div className="flex h-12 items-center justify-between border-b border-[#211226] px-4">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#FF2A5F] shadow-[0_0_8px_#FF2A5F]" />
-              <span className="text-xs font-bold text-white truncate">
-                hyper-gateway — Archaeologist
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5 text-zinc-400">
-              <MessageSquare className="h-3.5 w-3.5 hover:text-white cursor-pointer" />
-              <Plus
-                onClick={() => setArchPhase("welcome")}
-                className="h-4 w-4 hover:text-white cursor-pointer"
-              />
-            </div>
-          </div>
-
-          {/* Archaeologist Body: Welcome View vs Streaming Roadmap View */}
-          {archPhase === "welcome" || archPhase === "typing" ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-5 py-8 text-center">
-              {/* Glowing Pink Compass Circle */}
-              <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-[#FF2A5F]/35 bg-[#FF2A5F]/10 shadow-[0_0_40px_rgba(255,42,95,0.25)]">
-                <Compass className="h-6 w-6 text-[#FF2A5F]" />
-              </div>
-
-              <h3 className="text-base font-bold text-white">
-                What codebase questions do you have?
-              </h3>
-              <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed max-w-xs">
-                Live source inspection, AST deprecation scans, dependency blast
-                radius, and migration PR synthesis.
-              </p>
-
-              {/* 3 Starter Prompt Pills */}
-              <div className="mt-6 w-full space-y-2.5 text-left">
-                {[
-                  {
-                    icon: FileCode,
-                    label: "Which files use deprecated APIs?",
-                  },
-                  {
-                    icon: Network,
-                    label: "Trace the auth dependency chain",
-                  },
-                  {
-                    icon: Sparkles,
-                    label: "Synthesize Next.js 16 migration PR",
-                  },
-                ].map((item, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setArchPhase("thinking_closed")}
-                    className="flex w-full items-center gap-2.5 rounded-xl border border-[#25142B] bg-[#140B1A] px-3.5 py-2.5 text-xs text-zinc-300 hover:border-[#FF2A5F]/40 hover:text-white transition-all cursor-pointer"
-                  >
-                    <item.icon className="h-3.5 w-3.5 text-zinc-400" />
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            /* ============================================================= */
-            /* ACTIVE STREAMING ROADMAP VIEW (Matches Screenshot 4)          */
-            /* ============================================================= */
-            <div
-              ref={chatScrollRef}
-              className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[555px] scroll-smooth"
-            >
-              {/* User Query Bubble */}
-              <div className="flex justify-end">
-                <div className="max-w-[90%] rounded-2xl border border-[#FF2A5F]/40 bg-[#190D20] px-3.5 py-2.5 text-xs text-white shadow-[0_0_20px_rgba(255,42,95,0.12)]">
-                  {fullQuery}
-                </div>
-              </div>
-
-              {/* Thinking Accordion with Spinning Blue Tool Loaders -> Network Icons */}
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsThoughtOpen((o) => !o)}
-                  className="inline-flex items-center gap-1.5 font-mono text-xs cursor-pointer"
-                >
-                  <span
-                    className={
-                      !toolsDone
-                        ? "text-[#FF2A5F] font-semibold animate-pulse"
-                        : "text-zinc-400"
-                    }
-                  >
-                    {!toolsDone
-                      ? `Thinking... (0${thinkingSec}s)`
-                      : "Thought for 14s"}
-                  </span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 text-zinc-500 transition-transform ${
-                      isThoughtOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </button>
-
-                <AnimatePresence>
-                  {isThoughtOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="space-y-2 pl-1 overflow-hidden"
-                    >
-                      {archaeologistTools.slice(0, visibleTools).map((tool) => (
-                        <div
-                          key={tool.id}
-                          className="flex items-center gap-2.5 text-[11px] text-zinc-300"
-                        >
-                          {tool.type === "blue" ? (
-                            !toolsDone ? (
-                              <Loader2 className="h-3.5 w-3.5 shrink-0 text-sky-400 animate-spin" />
-                            ) : (
-                              <Network className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                            )
-                          ) : (
-                            <FileCode className="h-3.5 w-3.5 shrink-0 text-[#FF2A5F]" />
-                          )}
-                          <span>{tool.text}</span>
-                        </div>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* Streamed Report: G. Modernization & Hardening Roadmap (Matches Image 4) */}
-              {roadmapStep >= 1 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-3 pt-1 text-xs text-zinc-300 leading-relaxed"
-                >
-                  <h4 className="text-xs font-bold text-white border-b border-[#241429] pb-1.5">
-                    6. Modernization & Hardening Roadmap
-                  </h4>
-
-                  {/* ASCII Modernization Roadmap Code Box */}
-                  <div className="rounded-xl border border-[#26152B] bg-[#0B060E] overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-[#1E1023] bg-[#130A18] px-3 py-1 font-mono text-[10px] text-zinc-400">
-                      <span>&gt;_ code</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCopiedRoadmap(true);
-                          setTimeout(() => setCopiedRoadmap(false), 1400);
-                        }}
-                        className="flex items-center gap-1 hover:text-white cursor-pointer"
-                      >
-                        {copiedRoadmap ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        <span>Copy</span>
-                      </button>
-                    </div>
-                    <pre className="p-3 font-mono text-[10px] text-zinc-300 overflow-x-auto leading-relaxed">
-                      {`                 MODERNIZATION ROADMAP
-                 ─────────────────────
-PHASE 1: SDK & CORE STABILITY     PHASE 2: AGENT ARCHITECTURE
-─────────────────────────────     ───────────────────────────
-[x] Upgrade Next.js -> 16.0.1     [ ] Transition to LangGraph
-[x] Upgrade @ai-sdk -> 4.0.114    [ ] Add deterministic AST loop
-[x] Migrate Pydantic v1 -> v2     [ ] Replace sync params access
-[x] Enforce schema invariants     [ ] Inject E2B sandbox checks`}
-                    </pre>
-                  </div>
-                </motion.div>
-              )}
-
-              {roadmapStep >= 2 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-2.5 text-[11px] text-zinc-300 leading-relaxed"
-                >
-                  <div className="font-bold text-white">
-                    1. Dependency Pinning & Upgrades:
-                  </div>
-                  <ul className="list-disc pl-4 space-y-1.5 text-zinc-400">
-                    <li>
-                      Enforce{" "}
-                      <code className="rounded bg-[#FF2A5F]/15 px-1 py-0.5 font-mono text-[10px] text-[#FF2A5F]">
-                        next&gt;=16.0.1, @ai-sdk/openai&gt;=4.0.111,
-                        zod&gt;=3.24.0
-                      </code>
-                      .
-                    </li>
-                    <li>
-                      Purge deprecated{" "}
-                      <code className="rounded bg-[#FF2A5F]/15 px-1 py-0.5 font-mono text-[10px] text-[#FF2A5F]">
-                        legacy-context.ts sync request headers
-                      </code>{" "}
-                      and migrate fully to{" "}
-                      <code className="rounded bg-[#1B1021] px-1 py-0.5 font-mono text-[10px] text-emerald-400">
-                        await cookies() / await headers()
-                      </code>
-                      .
-                    </li>
-                  </ul>
-
-                  <div className="font-bold text-white pt-1">
-                    2. Asynchronous Gateway Bridge Integration:
-                  </div>
-                  <ul className="list-disc pl-4 space-y-1.5 text-zinc-400">
-                    <li>
-                      Isolate HTTP webhook dispatches in{" "}
-                      <code className="text-[#FF2A5F]">
-                        webhook-dispatch.ts
-                      </code>{" "}
-                      using non-blocking Inngest background workers.
-                    </li>
-                    <li>
-                      Pipe streamed LLM tokens directly via throttled{" "}
-                      <code className="text-[#FF2A5F]">stream-broker.ts</code>{" "}
-                      channels rate-limited to 1 update per 750ms.
-                    </li>
-                  </ul>
-                </motion.div>
-              )}
-
-              {roadmapStep >= 3 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-2.5 text-[11px] text-zinc-300 leading-relaxed"
-                >
-                  <div className="font-bold text-white">
-                    3. Edge Payload Translation Layer:
-                  </div>
-                  <ul className="list-disc pl-4 space-y-1.5 text-zinc-400">
-                    <li>
-                      Implement regex-free AST transforms in{" "}
-                      <code className="text-[#FF2A5F]">buffer-parser.ts</code>{" "}
-                      to replace legacy{" "}
-                      <code className="text-[#FF2A5F]">new Buffer()</code>{" "}
-                      allocations with zero-copy{" "}
-                      <code className="text-emerald-400">Buffer.from()</code>.
-                    </li>
-                  </ul>
-
-                  <div className="font-bold text-white pt-1">
-                    4. Resilience & Fallback Engine:
-                  </div>
-                  <ul className="list-disc pl-4 space-y-1.5 text-zinc-400">
-                    <li>
-                      Configure automatic circuit-breaker fallback in{" "}
-                      <code className="text-[#FF2A5F]">session-guard.ts</code>{" "}
-                      if primary OAuth provider latency exceeds{" "}
-                      <code className="text-[#FF2A5F]">1,200ms</code>.
-                    </li>
-                  </ul>
-                </motion.div>
-              )}
-
-              {roadmapStep >= 4 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-1.5 border-t border-[#241429] pt-2.5 text-[11px] leading-relaxed"
-                >
-                  <div className="font-bold text-white">
-                    7. Audit Conclusion
-                  </div>
-                  <p className="text-zinc-400">
-                    The routing tier of{" "}
-                    <code className="text-[#FF2A5F]">
-                      acme-cloud/hyper-gateway
-                    </code>{" "}
-                    contained synchronous Next.js 14 route parameters and
-                    deprecated Node buffer primitives. Applying the synthesized
-                    AST codemods raises repository health from{" "}
-                    <span className="text-white font-semibold">76% to 98%</span>{" "}
-                    with zero breaking caller regressions.
-                  </p>
-                </motion.div>
-              )}
-            </div>
-          )}
-
-          {/* Bottom Archaeologist Input Box */}
-          <div className="border-t border-[#211226] bg-[#0B060E] p-3">
-            <div className="flex items-center justify-between rounded-full border border-[#28162E] bg-[#130A18] pl-4 pr-1.5 py-1.5">
-              <input
-                type="text"
-                readOnly
-                value={typedQuery}
-                placeholder="Ask anything about the codebase..."
-                className="w-full bg-transparent text-xs text-white placeholder-zinc-500 outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setArchPhase("thinking_closed")}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all cursor-pointer ${
-                  typedQuery.length > 0
-                    ? "bg-[#FF2A5F] text-white shadow-[0_0_14px_rgba(255,42,95,0.5)]"
-                    : "bg-[#FF2A5F]/40 text-white/70 hover:bg-[#FF2A5F]"
-                }`}
+              <div
+                ref={chatInputRef}
+                className={cn(
+                  "relative flex items-end rounded-2xl border bg-[#140D18]/95 backdrop-blur-xl shadow-2xl transition-colors px-3 py-2 gap-2",
+                  isInputFocused
+                    ? "border-[#FF2A5F]/60 ring-1 ring-[#FF2A5F]/40"
+                    : "border-[#28192D]",
+                )}
               >
-                <ArrowUp className="h-3.5 w-3.5" />
-              </button>
+                <div className="flex-1 py-1 text-xs leading-relaxed font-sans min-h-[24px] text-left">
+                  {typedQuery ? (
+                    <span className="text-white">
+                      {typedQuery}
+                      <span className="inline-block h-3.5 w-[2px] bg-[#FF2A5F] ml-0.5 align-middle animate-pulse" />
+                    </span>
+                  ) : (
+                    <span className="text-zinc-500">
+                      Ask anything about the codebase...
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  ref={chatSendBtnRef}
+                  type="button"
+                  className={cn(
+                    "shrink-0 h-8 w-8 rounded-xl bg-[#FF2A5F] text-white flex items-center justify-center transition-all",
+                    typedQuery.trim()
+                      ? "opacity-100 shadow-[0_0_12px_rgba(255,42,95,0.4)]"
+                      : isStreaming
+                        ? "opacity-60"
+                        : "opacity-30",
+                  )}
+                >
+                  {isStreaming ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

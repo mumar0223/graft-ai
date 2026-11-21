@@ -11,8 +11,8 @@
   - [x] 3.2 Register `scanAstDeprecations` and persist `DeprecationFinding` review fields.
   - [x] 3.3 Register `nightlyModernizationCron` at `0 0 * * *`.
 - [x] 4. Implement the public product shell and session-aware navigation.
-  - [x] 4.1 Keep the four-section landing page at `/` with the dual-window showcase, capability cards, modernization slider, and CTA footer.
-  - [x] 4.2 Implement the scroll-reactive landing navbar with the exact 74px-to-72px and 1280px-to-1265px states.
+  - [x] 4.1 Keep the focused three-part landing page with the Agent Studio hero, four alternating capability cards, upgraded CTA, and dark footer.
+  - [x] 4.2 Implement the scroll-reactive landing navbar with five single-word power links and exact 74px-to-72px and 1280px-to-1265px states.
   - [x] 4.3 Use programmatic smooth scrolling without URL hash mutation.
   - [x] 4.4 Enforce Geist sans-serif typography and the Hyper Crimson Deep Obsidian token system.
 - [x] 5. Implement authentication and session foundations.

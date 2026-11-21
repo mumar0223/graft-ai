@@ -3,23 +3,26 @@
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ShieldAlert,
-  RefreshCw,
-  ArrowUpDown,
-  Code2,
-  CheckCircle2,
-  Newspaper,
-  Search,
-  FolderGit2,
-  ArrowRight,
-  ArrowLeft,
-  ExternalLink,
-  GitPullRequest,
-  ChevronDown,
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  ExternalLink,
   FileCode,
-  Sparkles,
+  GitBranch,
+  GitPullRequest,
+  Newspaper,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { VirtualCursor } from "./virtual-cursor";
 
 interface NewsCardItem {
@@ -41,9 +44,9 @@ const NEWS_FEED: NewsCardItem[] = [
     source: "The Hacker News",
     timeAgo: "11 hours ago",
     title:
-      "Critical Apache HTTP/2 Flaw Could Let Unauthenticated Attackers Execute Code...",
+      "Critical HTTP/2 Frame Flaw Could Let Unauthenticated Attackers Execute Code...",
     summary:
-      "Apache HTTP Server 2.4.71 fixes a critical HTTP/2 flaw that could allow unauthenticated remote co...",
+      "Upstream runtime patch resolves a critical HTTP/2 frame parsing flaw affecting edge proxies...",
     safeVersion: "16.4.1",
   },
   {
@@ -53,9 +56,9 @@ const NEWS_FEED: NewsCardItem[] = [
     source: "Forbes",
     timeAgo: "1 day ago",
     title:
-      "Microsoft Confirms Active Exploitation Of New Edge Gateway Zero-Day",
+      "Security Advisories Confirm Active Exploitation Of Edge Gateway Zero-Day",
     summary:
-      "Security Response Center has confirmed that attackers were actively exploiting...",
+      "Incident response teams confirmed active exploitation targeting unpatched SSR boundaries...",
     safeVersion: "16.4.1",
   },
   {
@@ -66,7 +69,7 @@ const NEWS_FEED: NewsCardItem[] = [
     timeAgo: "1 day ago",
     title: "Monthly Patch Rollup Fixes Nearly 1,100 Security Vulnerabilities",
     summary:
-      "Upstream maintainers rolled out a four-digit patch drop today, releasing updates to fix almost 1,100 security...",
+      "Upstream maintainers rolled out a four-digit patch drop addressing memory and cache boundary flaws...",
     safeVersion: "16.4.1",
   },
   {
@@ -77,7 +80,7 @@ const NEWS_FEED: NewsCardItem[] = [
     timeAgo: "1 day ago",
     title: "Exploited SSR Boundary Zero-Day Among 1,094 Flaws Patched Upstream",
     summary:
-      "October's 2026 Patch Tuesday updates fix over 1,000 vulnerabilities, including an exploited...",
+      "October's coordinated release patches over 1,000 vulnerabilities, including an actively exploited...",
     safeVersion: "16.4.1",
   },
   {
@@ -89,7 +92,7 @@ const NEWS_FEED: NewsCardItem[] = [
     title:
       "Rapid Response: OAuth Normalizer Critical Bypass Vulnerabilities (CVE-2026-10998)...",
     summary:
-      "Two critical RCE & auth bypass flaws (CVE-2026-10998 and CVE-2026-10999), leaked before the patch, can...",
+      "Two critical auth bypass flaws leaked prior to patch release can allow account takeover...",
     safeVersion: "4.24.15",
   },
   {
@@ -100,15 +103,15 @@ const NEWS_FEED: NewsCardItem[] = [
     timeAgo: "3 weeks ago",
     title: "Session Guard: Find, Mitigate, and Patch Homoglyph Bypass | Qualys",
     summary:
-      "Advisory refers to two critical vulnerabilities in email Unicode normalization routines across edge...",
+      "Advisory covers critical vulnerabilities in email Unicode normalization routines across edge...",
     safeVersion: "4.24.15",
   },
 ];
 
 const REPOSITORIES = [
   {
-    id: "hyper-gateway",
-    name: "acme-cloud/hyper-gateway",
+    id: "veridian-core-web",
+    name: "veridian-labs/veridian-core-web",
     manifest: "package.json",
     riskScore: 80,
     vulnerableCount: 3,
@@ -119,275 +122,411 @@ const REPOSITORIES = [
     checkedAgo: "2 days ago",
   },
   {
-    id: "neural-crop-vision",
-    name: "acme-cloud/neural-crop-vision",
+    id: "nova-edge-gateway",
+    name: "veridian-labs/nova-edge-gateway",
     manifest: "package.json",
     riskScore: 55,
     vulnerableCount: 2,
-    packagesCount: 31,
+    packagesCount: 37,
     upgrades: 2,
     downgrades: 0,
     leaveAsIs: 2,
-    checkedAgo: "2 days ago",
+    checkedAgo: "3 days ago",
   },
   {
-    id: "aegis-edge-router",
-    name: "acme-cloud/aegis-edge-router",
+    id: "prism-billing-api",
+    name: "veridian-labs/prism-billing-api",
     manifest: "package.json",
     riskScore: 55,
     vulnerableCount: 2,
-    packagesCount: 33,
+    packagesCount: 53,
     upgrades: 2,
     downgrades: 0,
     leaveAsIs: 2,
-    checkedAgo: "2 days ago",
+    checkedAgo: "3 days ago",
   },
   {
-    id: "fintech-ledger-v4",
-    name: "acme-cloud/fintech-ledger-v4",
+    id: "helios-ledger-v4",
+    name: "veridian-labs/helios-ledger-v4",
     manifest: "package.json",
     riskScore: 55,
     vulnerableCount: 2,
-    packagesCount: 33,
+    packagesCount: 53,
     upgrades: 2,
     downgrades: 0,
     leaveAsIs: 2,
-    checkedAgo: "2 days ago",
+    checkedAgo: "4 days ago",
   },
 ];
 
 const ADVISORIES_GRID = [
   {
-    code: "next: GHSA-3h52-269p-cp9r",
+    code: "next: GHSA-2464-fhr4-w9xw",
     desc: "Next.js Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used",
     upgrade: "16.4.1",
   },
   {
-    code: "next: GHSA-g77x-44xx-532m",
+    code: "next: GHSA-2xp9-vwfh-vxw4",
     desc: "Next.js Unauthenticated Remote Code Execution in Image Optimization API when AVIF files are used",
     upgrade: "16.4.1",
   },
   {
-    code: "next: GHSA-xv57-4mr9-wg8v",
+    code: "next: GHSA-673q-mjm6-r5xr",
     desc: "Next.js Unauthenticated Remote Code Execution in 'use cache' functions returning typed arrays",
     upgrade: "16.4.1",
   },
   {
-    code: "next: GHSA-qp2v-v5x8-396c",
+    code: "next: GHSA-p293-qw3h-jr36",
     desc: "Next.js Unauthenticated Remote Code Execution on windows-hosted servers",
     upgrade: "16.4.1",
   },
   {
-    code: "next: GHSA-w8w9-673v-7f32",
+    code: "next: GHSA-vcvr-r3jv-pc5j",
     desc: "Next.js Remote Code Execution in next/og ImageResponse",
     upgrade: "16.4.1",
   },
   {
-    code: "next-auth: GHSA-7r2q-239f-68wh",
-    desc: "Auth.js Email normalizer validates the address before Unicode normalization, allowing a homoglyph @-bypass",
+    code: "next-auth: GHSA-7rqj-j65f-68wh",
+    desc: "Auth.js Email normalizer validates the address before Unicode normalization, allowing a homoglyph @ bypass",
     upgrade: "4.24.15",
   },
 ];
 
 const MATCHED_ADVISORIES_LIST = [
   {
-    id: "GHSA-3h52-269p-cp9r",
+    id: "GHSA-2464-fhr4-w9xw",
     title:
-      "Next.js Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used",
+      "Next.js: Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used",
   },
   {
-    id: "GHSA-g77x-44xx-532m",
+    id: "GHSA-2xp9-vwfh-vxw4",
     title:
-      "Next.js Unauthenticated Remote Code Execution in Image Optimization API when AVIF files are used",
+      "Next.js: Unauthenticated Remote Code Execution in Image Optimization API when AVIF files are used",
   },
   {
-    id: "GHSA-38w3-xjec-c6vw",
+    id: "GHSA-39w2-rjm5-chcv",
     title:
-      "Next.js has Information disclosure in dev server's Model Context Protocol endpoint",
+      "Next.js has information disclosure in development server's Model Context Protocol endpoint",
+  },
+];
+
+const CLEAN_PACKAGE_ROWS = [
+  {
+    name: "@types/bcryptjs",
+    version: "2.4.6",
+    upgradeTo: "3.0.0",
+    note: "Upgrade to 3.0.0 (earliest verified patched release resolving 0 advisory/advisories).",
   },
   {
-    id: "GHSA-4823-2j99-m86x",
-    title:
-      "Next.js Cache confusion of response bodies for requests with bodies containing invalid UTF-8 byte sequences",
+    name: "@ai-sdk/openai",
+    version: "4.0.7",
+    upgradeTo: null,
+    note: "No active CVEs reported against 4.0.7 (latest available is 4.0.115).",
   },
   {
-    id: "GHSA-4c36-8crg-82r3",
-    title: "Next.js Unbounded Server Action payload in Edge runtime",
+    name: "@ai-sdk/google",
+    version: "4.0.8",
+    upgradeTo: null,
+    note: "No active CVEs reported against 4.0.8 (latest available is 4.0.118).",
   },
 ];
 
 export function SecurityWatchShowcase() {
-  const [userInteracting, setUserInteracting] = React.useState(false);
-  const userTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
-  const viewportScrollRef = React.useRef<HTMLDivElement | null>(null);
+  // DOM refs for pixel-accurate cursor targeting & container scrolling
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const viewportScrollRef = React.useRef<HTMLDivElement>(null);
+  const overviewMarqueeRef = React.useRef<HTMLDivElement>(null);
+  const repoWatchlistRef = React.useRef<HTMLDivElement>(null);
+  const firstRepoSeeVulnRef = React.useRef<HTMLButtonElement>(null);
+  const detailAdvisoriesRef = React.useRef<HTMLDivElement>(null);
+  const detailInventoryRef = React.useRef<HTMLDivElement>(null);
+  const nextOpenFixPrBtnRef = React.useRef<HTMLButtonElement>(null);
+  const katexRowRef = React.useRef<HTMLDivElement>(null);
+  const applyAllPrBtnRef = React.useRef<HTMLButtonElement>(null);
+  const backBtnRef = React.useRef<HTMLButtonElement>(null);
 
-  // Page & UI States
+  // Page & UI Animation States
   const [pageView, setPageView] = React.useState<"overview" | "detail">(
     "overview",
   );
-  const [activeRepoFilter, setActiveRepoFilter] = React.useState("all");
-  const [activePkgFilter, setActivePkgFilter] = React.useState("all");
-  const [hoveredRepoBtn, setHoveredRepoBtn] = React.useState<string | null>(
-    null,
-  );
-  const [isScanningAll, setIsScanningAll] = React.useState(false);
+  const [hoveredRepoId, setHoveredRepoId] = React.useState<string | null>(null);
   const [fixPrCreated, setFixPrCreated] = React.useState(false);
   const [allFixesApplied, setAllFixesApplied] = React.useState(false);
-  const [pauseMarquee, setPauseMarquee] = React.useState(false);
+  const [toastMsg, setToastMsg] = React.useState<string | null>(null);
 
-  // Virtual Cursor State
+  // Calibrated Virtual Cursor State
   const [cursorPos, setCursorPos] = React.useState<{ x: number; y: number }>({
-    x: 48,
-    y: 44,
+    x: 50,
+    y: 42,
   });
   const [isClicking, setIsClicking] = React.useState(false);
   const [cursorLabel, setCursorLabel] = React.useState<string | undefined>(
     undefined,
   );
 
-  const handleUserActivity = () => {
-    setUserInteracting(true);
-    if (userTimeoutRef.current) clearTimeout(userTimeoutRef.current);
-    userTimeoutRef.current = setTimeout(() => {
-      setUserInteracting(false);
-    }, 9000);
-  };
+  // Compute exact percentage coordinates of any DOM element inside containerRef
+  const moveCursorToEl = React.useCallback(
+    (
+      el: HTMLElement | null | undefined,
+      offsetX = 0.5,
+      offsetY = 0.5,
+      label?: string,
+    ) => {
+      const container = containerRef.current;
+      if (!container || !el) return false;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      if (cRect.width === 0 || cRect.height === 0 || eRect.width === 0) {
+        return false;
+      }
+      const x =
+        ((eRect.left + eRect.width * offsetX - cRect.left) / cRect.width) * 100;
+      const y =
+        ((eRect.top + eRect.height * offsetY - cRect.top) / cRect.height) * 100;
 
-  const triggerClick = (cb?: () => void) => {
-    setIsClicking(true);
-    cb?.();
-    setTimeout(() => setIsClicking(false), 260);
-  };
+      setCursorPos({
+        x: Math.max(2, Math.min(98, x)),
+        y: Math.max(2, Math.min(98, y)),
+      });
+      setCursorLabel(label);
+      return true;
+    },
+    [],
+  );
 
-  const scrollViewportTo = (top: number) => {
-    if (viewportScrollRef.current) {
-      viewportScrollRef.current.scrollTo({ top, behavior: "smooth" });
-    }
-  };
-
-  // Autonomous Choreography (Matches Recording 2026-11-14 231323.mp4)
+  // ───────────────────────────────────────────────────────────────────────────
+  // MASTER FIXED AUTONOMOUS LOOP (Zero User Pause, Exact DOM Calibration)
+  // ───────────────────────────────────────────────────────────────────────────
   React.useEffect(() => {
-    if (userInteracting) return;
+    let cancelled = false;
+    const rafIds: number[] = [];
 
-    const timers: NodeJS.Timeout[] = [];
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(() => resolve(), ms);
+      });
 
-    if (pageView === "overview") {
-      setFixPrCreated(false);
-      setAllFixesApplied(false);
-      setHoveredRepoBtn(null);
-      scrollViewportTo(0);
+    const triggerClick = async () => {
+      if (cancelled) return;
+      setIsClicking(true);
+      await sleep(220);
+      if (!cancelled) setIsClicking(false);
+    };
 
-      // 1. Scroll slightly down so News Marquee + Repo Watchlist are centered (00:00 in video)
-      timers.push(
-        setTimeout(() => {
-          scrollViewportTo(220);
-          setCursorPos({ x: 54, y: 32 });
-          setCursorLabel("Live OSV.dev Advisory Stream");
-        }, 700),
-      );
+    const smoothScrollTo = (targetTop: number, durationMs = 950) =>
+      new Promise<void>((resolve) => {
+        const vp = viewportScrollRef.current;
+        if (!vp || cancelled) {
+          resolve();
+          return;
+        }
+        const startTop = vp.scrollTop;
+        const maxScroll = Math.max(0, vp.scrollHeight - vp.clientHeight);
+        const clamped = Math.max(0, Math.min(maxScroll, targetTop));
+        const delta = clamped - startTop;
+        const startTime = performance.now();
 
-      // 2. Move cursor down to "See Vulnerabilities ->" on first repo row (00:03 in video)
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 86.5, y: 55.5 });
-          setHoveredRepoBtn("hyper-gateway");
-          setCursorLabel("Inspecting 3 Critical CVEs");
-        }, 2300),
-      );
+        const step = (now: number) => {
+          if (cancelled) {
+            resolve();
+            return;
+          }
+          const t = Math.min(1, (now - startTime) / durationMs);
+          const eased =
+            t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          vp.scrollTop = startTop + delta * eased;
+          if (t < 1) {
+            rafIds.push(requestAnimationFrame(step));
+          } else {
+            resolve();
+          }
+        };
+        rafIds.push(requestAnimationFrame(step));
+      });
 
-      // 3. Click "See Vulnerabilities ->" to open the Repository Detail Sub-Page (00:10 in video)
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setHoveredRepoBtn(null);
-            setPageView("detail");
-            setCursorLabel(undefined);
-          });
-        }, 3800),
-      );
-    } else if (pageView === "detail") {
-      scrollViewportTo(0);
+    // Scroll so a target element lands cleanly inside the scroll viewport
+    const scrollElementIntoView = async (
+      el: HTMLElement | null | undefined,
+      topPadding = 52,
+      durationMs = 950,
+    ) => {
+      const vp = viewportScrollRef.current;
+      if (!vp || !el || cancelled) return;
+      const vpRect = vp.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const targetTop = vp.scrollTop + (elRect.top - vpRect.top) - topPadding;
+      await smoothScrollTo(targetTop, durationMs);
+    };
 
-      // 1. Inspect the top summary cards & news feed on the detail page (00:11 - 00:13 in video)
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 34, y: 34 });
-          setCursorLabel("0 Source Edits Required");
-        }, 900),
-      );
+    const runLoop = async () => {
+      while (!cancelled) {
+        // ── PHASE 1: OVERVIEW PAGE (Security Watch Hub) ──
+        setPageView("overview");
+        setHoveredRepoId(null);
+        setFixPrCreated(false);
+        setAllFixesApplied(false);
+        setToastMsg(null);
+        setCursorLabel(undefined);
+        if (viewportScrollRef.current) {
+          viewportScrollRef.current.scrollTop = 0;
+        }
+        await sleep(850);
+        if (cancelled) break;
 
-      // 2. Smooth scroll down to Security Advisories & Release Notes (16) (00:14 - 00:15 in video)
-      timers.push(
-        setTimeout(() => {
-          scrollViewportTo(420);
-          setCursorPos({ x: 42, y: 48 });
-          setCursorLabel("16 Matched GitHub Advisories");
-        }, 2300),
-      );
+        // Inspect live news marquee
+        moveCursorToEl(
+          overviewMarqueeRef.current,
+          0.52,
+          0.55,
+          "Live OSV.dev Advisory Stream",
+        );
+        await sleep(1100);
+        if (cancelled) break;
 
-      // 3. Smooth scroll further down into Package Security & Code Impact Inventory (57) (00:16 - 00:18 in video)
-      timers.push(
-        setTimeout(() => {
-          scrollViewportTo(820);
-          setCursorPos({ x: 32, y: 66 });
-          setCursorLabel("AST Verified: Compatible Usage");
-        }, 4100),
-      );
+        // Smoothly scroll down to reveal Repositories Watchlist
+        await scrollElementIntoView(repoWatchlistRef.current, 28, 950);
+        if (cancelled) break;
+        await sleep(300);
+        if (cancelled) break;
 
-      // 4. Move cursor to "Open Fix PR" on the expanded `next` package row & click it (00:19 in video)
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 88.5, y: 46.5 });
-          setCursorLabel("Creating Package Fix PR");
-        }, 5800),
-      );
+        // Move cursor directly onto first repo's "See Vulnerabilities ->" button
+        moveCursorToEl(
+          firstRepoSeeVulnRef.current,
+          0.5,
+          0.5,
+          "Inspecting 3 Critical CVEs",
+        );
+        setHoveredRepoId("veridian-core-web");
+        await sleep(850);
+        if (cancelled) break;
 
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setFixPrCreated(true);
-          });
-        }, 6700),
-      );
+        // Click "See Vulnerabilities ->"
+        await triggerClick();
+        if (cancelled) break;
+        setHoveredRepoId(null);
+        setCursorLabel(undefined);
+        setPageView("detail");
 
-      // 5. Scroll back to top of Detail page & click "Apply All Safe Fixes & Open PR" (00:21 in video)
-      timers.push(
-        setTimeout(() => {
-          scrollViewportTo(0);
-          setCursorPos({ x: 83.5, y: 8.5 });
-          setCursorLabel("Applying All Safe Upgrades");
-        }, 8200),
-      );
+        // Wait for AnimatePresence page swap & layout mount
+        await sleep(480);
+        if (cancelled) break;
+        if (viewportScrollRef.current) {
+          viewportScrollRef.current.scrollTop = 0;
+        }
 
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setAllFixesApplied(true);
-          });
-        }, 9300),
-      );
+        // ── PHASE 2: REPOSITORY DETAIL PAGE ──
+        moveCursorToEl(
+          viewportScrollRef.current,
+          0.45,
+          0.34,
+          "0 Source Edits Required",
+        );
+        await sleep(1050);
+        if (cancelled) break;
 
-      // 6. Move to "<- Back to Security Watch" to loop cleanly
-      timers.push(
-        setTimeout(() => {
-          setCursorPos({ x: 11, y: 8.5 });
-          setCursorLabel("Returning to Watchlist");
-        }, 11200),
-      );
+        // Smoothly scroll down to Security Advisories & Release Notes (16)
+        await scrollElementIntoView(detailAdvisoriesRef.current, 20, 950);
+        if (cancelled) break;
+        moveCursorToEl(
+          detailAdvisoriesRef.current,
+          0.48,
+          0.42,
+          "16 Matched GitHub Advisories",
+        );
+        await sleep(1250);
+        if (cancelled) break;
 
-      timers.push(
-        setTimeout(() => {
-          triggerClick(() => {
-            setPageView("overview");
-          });
-        }, 12100),
-      );
-    }
+        // Smoothly scroll down to Package Security & Code Impact Inventory (57)
+        await scrollElementIntoView(detailInventoryRef.current, 18, 950);
+        if (cancelled) break;
+        moveCursorToEl(
+          detailInventoryRef.current,
+          0.35,
+          0.48,
+          "AST Verified: Compatible Usage",
+        );
+        await sleep(1150);
+        if (cancelled) break;
+
+        // Move cursor directly onto "Open Fix PR" on expanded `next` row & click
+        moveCursorToEl(
+          nextOpenFixPrBtnRef.current,
+          0.5,
+          0.5,
+          "Creating Package Fix PR",
+        );
+        await sleep(750);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setFixPrCreated(true);
+        setToastMsg(
+          "Opened GitHub PR #147 updating package.json (next → 16.4.1).",
+        );
+        await sleep(1150);
+        if (cancelled) break;
+
+        // Scroll slightly lower to show katex & clean inventory packages
+        await scrollElementIntoView(katexRowRef.current, 50, 900);
+        if (cancelled) break;
+        moveCursorToEl(
+          katexRowRef.current,
+          0.35,
+          0.4,
+          "54 Clean & Compatible Packages",
+        );
+        await sleep(1100);
+        if (cancelled) break;
+        setToastMsg(null);
+
+        // Scroll smoothly back to top of Detail page
+        await smoothScrollTo(0, 950);
+        if (cancelled) break;
+        await sleep(250);
+        if (cancelled) break;
+
+        // Move cursor directly onto "Apply All Safe Fixes & Open PR" & click
+        moveCursorToEl(
+          applyAllPrBtnRef.current,
+          0.5,
+          0.5,
+          "Applying All Safe Upgrades",
+        );
+        await sleep(750);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setAllFixesApplied(true);
+        setToastMsg("Opened GitHub PR #148 applying 4 verified safe upgrades.");
+        await sleep(1300);
+        if (cancelled) break;
+
+        // Move cursor directly onto "<- Back to Security Watch" & click to loop
+        moveCursorToEl(
+          backBtnRef.current,
+          0.5,
+          0.5,
+          "Returning to Security Watch",
+        );
+        await sleep(750);
+        if (cancelled) break;
+
+        await triggerClick();
+        if (cancelled) break;
+        setToastMsg(null);
+        await sleep(300);
+      }
+    };
+
+    runLoop();
 
     return () => {
-      timers.forEach(clearTimeout);
+      cancelled = true;
+      rafIds.forEach(cancelAnimationFrame);
     };
-  }, [pageView, userInteracting]);
+  }, [moveCursorToEl]);
 
   const renderNewsBanner = (type: NewsCardItem["bannerType"]) => {
     switch (type) {
@@ -403,20 +542,18 @@ export function SecurityWatchShowcase() {
         return (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0B2948] via-[#09192C] to-[#080B12]">
             <div className="grid grid-cols-2 gap-1 p-2 rounded-lg bg-sky-500/10 border border-sky-400/30">
-              <div className="h-3.5 w-3.5 bg-sky-400/90" />
-              <div className="h-3.5 w-3.5 bg-sky-400/70" />
-              <div className="h-3.5 w-3.5 bg-sky-400/70" />
-              <div className="h-3.5 w-3.5 bg-sky-400/50" />
+              <div className="h-3 w-3 bg-sky-400/90" />
+              <div className="h-3 w-3 bg-sky-400/70" />
+              <div className="h-3 w-3 bg-sky-400/70" />
+              <div className="h-3 w-3 bg-sky-400/50" />
             </div>
           </div>
         );
       case "matrix":
         return (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1A1A26] via-[#0F0F17] to-[#09060C] font-mono text-[9px] text-emerald-400/50 leading-none overflow-hidden px-3">
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1A1A26] via-[#0F0F17] to-[#09060C] font-mono text-[9px] text-emerald-400/50 leading-tight overflow-hidden px-3">
             <div>
               01001101 01010011 01010010 01000011
-              <br />
-              01000011 01010110 01000101 00101101
               <br />
               <span className="text-[#FF2A5F] font-bold">
                 CVE-2026-PATCH-DROP
@@ -429,7 +566,7 @@ export function SecurityWatchShowcase() {
       case "outlook":
         return (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#122438] via-[#1C1228] to-[#0B0710]">
-            <div className="flex h-10 w-14 items-center justify-center rounded-lg border border-sky-400/40 bg-sky-500/20 font-mono text-xs font-bold text-sky-300 shadow-[0_0_20px_rgba(56,189,248,0.25)]">
+            <div className="flex h-9 w-14 items-center justify-center rounded-lg border border-sky-400/40 bg-sky-500/20 font-mono text-xs font-bold text-sky-300 shadow-[0_0_20px_rgba(56,189,248,0.25)]">
               SSR
             </div>
           </div>
@@ -437,7 +574,7 @@ export function SecurityWatchShowcase() {
       case "shield":
         return (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#2C1222] via-[#150A18] to-[#09050D]">
-            <ShieldAlert className="h-8 w-8 text-[#FF2A5F]/80" />
+            <ShieldAlert className="h-7 w-7 text-[#FF2A5F]/80" />
           </div>
         );
       case "php":
@@ -452,26 +589,25 @@ export function SecurityWatchShowcase() {
     }
   };
 
-  const renderNewsMarquee = (headingTitle: string) => (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between px-1">
+  const renderNewsMarquee = (
+    headingTitle: string,
+    sectionRef?: React.RefObject<HTMLDivElement | null>,
+  ) => (
+    <div ref={sectionRef} className="space-y-2.5">
+      <div className="flex items-center justify-between px-0.5 gap-2">
         <div className="flex items-center gap-2 text-xs font-bold text-white">
           <Newspaper className="h-3.5 w-3.5 text-[#FF2A5F]" />
           <span>{headingTitle}</span>
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+        <span className="font-mono text-[10px] text-zinc-500 shrink-0">
           Auto-scrolling • Hover card to pause
         </span>
       </div>
 
-      {/* Horizontal Right-to-Left Auto-Scrolling Container */}
-      <div
-        onMouseEnter={() => setPauseMarquee(true)}
-        onMouseLeave={() => setPauseMarquee(false)}
-        className="relative overflow-hidden py-1"
-      >
+      {/* Continuous Right-to-Left Auto-Scrolling Track (Exact SecurityNewsMarquee) */}
+      <div className="relative overflow-hidden py-1">
         <motion.div
-          animate={pauseMarquee ? { x: undefined } : { x: ["0%", "-50%"] }}
+          animate={{ x: ["0%", "-50%"] }}
           transition={{
             x: {
               repeat: Infinity,
@@ -485,22 +621,20 @@ export function SecurityWatchShowcase() {
           {[...NEWS_FEED, ...NEWS_FEED].map((item, idx) => (
             <div
               key={`${item.id}-${idx}`}
-              className="w-[270px] shrink-0 rounded-2xl border border-[#241429] bg-[#110915] overflow-hidden flex flex-col justify-between hover:border-[#FF2A5F]/40 transition-colors cursor-pointer"
+              className="w-[245px] shrink-0 rounded-xl border border-[#28192D] bg-[#0E0812]/95 overflow-hidden flex flex-col justify-between"
             >
               <div>
-                {/* Top Visual Banner */}
-                <div className="relative h-24 w-full border-b border-[#1E1022]">
+                <div className="relative aspect-[1.9/1] w-full border-b border-[#28192D]">
                   {renderNewsBanner(item.bannerType)}
-                  <span className="absolute left-2.5 top-2.5 rounded-md border border-white/15 bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-md">
+                  <span className="absolute left-2.5 top-2.5 rounded-md border border-white/10 bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-100 backdrop-blur-md">
                     {item.pkg}
                   </span>
                 </div>
 
-                {/* Card Body */}
-                <div className="p-3.5 space-y-1.5">
+                <div className="p-3 space-y-1.5">
                   <div className="flex items-center justify-between font-mono text-[10px] text-zinc-500">
-                    <span>{item.source}</span>
-                    <span>{item.timeAgo}</span>
+                    <span className="truncate">{item.source}</span>
+                    <span className="shrink-0">{item.timeAgo}</span>
                   </div>
                   <div className="line-clamp-2 text-xs font-bold text-white leading-snug">
                     {item.title}
@@ -511,14 +645,13 @@ export function SecurityWatchShowcase() {
                 </div>
               </div>
 
-              {/* Card Footer */}
-              <div className="flex items-center justify-between border-t border-[#1E1022] px-3.5 py-2 font-mono text-[10px]">
+              <div className="flex items-center justify-between border-t border-white/5 px-3 py-2 font-mono text-[10px]">
                 <span className="font-semibold text-emerald-400">
                   Safe: {item.safeVersion}
                 </span>
-                <span className="flex items-center gap-1 text-zinc-300 hover:text-white">
+                <span className="inline-flex items-center gap-0.5 text-zinc-300">
                   <span>Read article</span>
-                  <ExternalLink className="h-2.5 w-2.5" />
+                  <ChevronRight className="h-3 w-3" />
                 </span>
               </div>
             </div>
@@ -530,196 +663,226 @@ export function SecurityWatchShowcase() {
 
   return (
     <div
-      onMouseMove={handleUserActivity}
-      onClick={handleUserActivity}
-      className="relative mx-auto w-full max-w-[1260px] rounded-2xl border border-[#26142A] bg-[#09050C] shadow-[0_30px_100px_rgba(0,0,0,0.95)] overflow-hidden text-left font-sans select-none"
+      ref={containerRef}
+      className="relative mx-auto w-full rounded-2xl border border-[#26142A] bg-[#09050C] shadow-[0_30px_100px_rgba(0,0,0,0.95)] overflow-hidden text-left font-sans select-none flex flex-col h-[580px] pointer-events-none"
     >
-      {/* Ambient Top Glow */}
+      {/* Ambient Top Crimson Aura */}
       <div className="pointer-events-none absolute -top-24 left-1/2 h-[320px] w-[680px] -translate-x-1/2 rounded-full bg-[#FF2A5F]/[0.07] blur-[120px]" />
 
-      {/* Autonomous Virtual Cursor */}
-      <VirtualCursor
-        x={cursorPos.x}
-        y={cursorPos.y}
-        isClicking={isClicking}
-        visible={!userInteracting}
-        label={cursorLabel}
-      />
+      {/* Calibrated Autonomous Virtual Cursor */}
+      <div className="pointer-events-none absolute inset-0 z-50">
+        <VirtualCursor
+          x={cursorPos.x}
+          y={cursorPos.y}
+          isClicking={isClicking}
+          visible={true}
+          label={cursorLabel}
+          color="#FF2A5F"
+        />
+      </div>
+
+      {/* Floating Toast Confirmation (Exact FloatingToast feedback) */}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            className="absolute bottom-4 right-4 z-40 max-w-sm rounded-xl border border-emerald-500/35 bg-[#0F1714]/95 backdrop-blur-xl px-3.5 py-2.5 shadow-2xl flex items-center gap-2 text-xs font-mono text-emerald-300"
+          >
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span className="leading-snug">{toastMsg}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Scrollable Pure Main Content Viewport */}
       <div
         ref={viewportScrollRef}
-        className="max-h-[680px] overflow-y-auto p-5 sm:p-7 space-y-5 scroll-smooth bg-[#09050C]"
+        className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 scrollbar-thin bg-[#09050C]"
       >
         <AnimatePresence mode="wait">
           {pageView === "overview" ? (
-            /* =============================================================== */
-            /* PAGE 1: SECURITY WATCH & PACKAGE COMPATIBILITY OVERVIEW         */
-            /* =============================================================== */
+            /* ═══════════════════════════════════════════════════════════════ */
+            /* PAGE 1: SECURITY WATCH HUB (Exact SecurityWatchHub.tsx)         */
+            /* ═══════════════════════════════════════════════════════════════ */
             <motion.div
               key="overview-page"
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
-              className="space-y-5"
+              className="space-y-4"
             >
               {/* Top Hero Banner Card */}
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-2xl border border-[#241329] bg-[#110915] p-5">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-[#FF2A5F]">
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    <span>SECURITY WATCH & PACKAGE COMPATIBILITY SERVICE</span>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-[#241329] bg-[#110915]/90 p-5 shadow-xl">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    <ShieldAlert className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                    <span>
+                      SECURITY WATCH &amp; PACKAGE COMPATIBILITY SERVICE
+                    </span>
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    Vulnerability & Advisory Watchlist
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                    Vulnerability &amp; Advisory Watchlist
                   </h2>
-                  <p className="max-w-2xl text-xs text-zinc-400 leading-relaxed">
+                  <p className="max-w-xl text-xs text-zinc-400 leading-relaxed">
                     Repositories ranked by live OSV.dev advisory exposure, safe
                     Upgrade or Downgrade paths, and AST checks verifying whether
                     your source code needs changes or can stay untouched.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsScanningAll(true);
-                      setTimeout(() => setIsScanningAll(false), 1200);
-                    }}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#FF2A5F] px-4 py-2 text-xs font-semibold text-white shadow-[0_0_20px_rgba(255,42,95,0.4)] hover:bg-[#FF2A5F]/90 transition-all cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${
-                        isScanningAll ? "animate-spin" : ""
-                      }`}
-                    />
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#FF2A5F] bg-[#FF2A5F] px-3.5 py-2 text-[11px] font-mono font-semibold text-white shadow-[0_0_20px_rgba(255,42,95,0.4)]">
+                    <RefreshCw className="h-3.5 w-3.5" />
                     <span>Scan All Repositories</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-full border border-[#2A1730] bg-[#160C1C] px-4 py-2 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
-                  >
+                  </div>
+                  <div className="rounded-xl border border-[#2A1730] bg-[#160C1C] px-3 py-2 text-[11px] font-mono text-zinc-300">
                     Dashboard
-                  </button>
+                  </div>
                 </div>
               </div>
 
-              {/* 4 Metric Cards Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>Total Vulnerable Packages</span>
-                    <ShieldAlert className="h-3.5 w-3.5 text-[#FF2A5F]" />
+              {/* 4 Global Metric Cards Row (Exact Icons & Labels) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span className="truncate">Total Vulnerable Packages</span>
+                    <ShieldAlert className="h-3.5 w-3.5 text-[#FF2A5F] shrink-0" />
                   </div>
-                  <div className="text-2xl font-bold text-white">9</div>
-                  <div className="font-mono text-[11px]">
-                    <span className="text-red-400">3 Critical</span>
+                  <div className="text-xl font-black font-mono text-white">
+                    9
+                  </div>
+                  <div className="font-mono text-[10px]">
+                    <span className="text-rose-400">5 Critical</span>
                     <span className="text-zinc-600"> • </span>
-                    <span className="text-amber-400">6 High</span>
+                    <span className="text-amber-400">3 High</span>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>Version Actions Needed</span>
-                    <ArrowUpDown className="h-3.5 w-3.5 text-amber-400" />
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span className="truncate">Version Actions Needed</span>
+                    <TrendingUp className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                   </div>
-                  <div className="text-2xl font-bold text-white">10</div>
-                  <div className="font-mono text-[11px]">
-                    <span className="text-emerald-400">↗ 10 Upgrades</span>
-                    <span className="text-zinc-600"> • </span>
-                    <span className="text-amber-400">↘ 0 Downgrades</span>
+                  <div className="text-xl font-black font-mono text-white">
+                    10
                   </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>Code Compatibility Verdict</span>
-                    <Code2 className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                  </div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl font-bold text-white">0</span>
-                    <span className="text-xs text-zinc-400">Require Edits</span>
-                  </div>
-                  <div className="flex items-center gap-1 font-mono text-[11px] text-sky-400">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>10 Safe to Leave Code As-Is</span>
+                  <div className="font-mono text-[10px] flex items-center gap-1.5">
+                    <span className="text-emerald-400 inline-flex items-center gap-0.5">
+                      <TrendingUp className="h-2.5 w-2.5" /> 10 Upgrade
+                    </span>
+                    <span className="text-amber-400 inline-flex items-center gap-0.5">
+                      <TrendingDown className="h-2.5 w-2.5" /> 0 Downgrade
+                    </span>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>Repository Coverage</span>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span className="truncate">Code Compatibility Verdict</span>
+                    <Code2 className="h-3.5 w-3.5 text-[#FF2A5F] shrink-0" />
                   </div>
-                  <div className="text-2xl font-bold text-white">4/4</div>
-                  <div className="font-mono text-[11px] text-zinc-400">
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-xl font-black font-mono text-white">
+                      0
+                    </span>
+                    <span className="text-[10px] text-zinc-400">
+                      Require Edits
+                    </span>
+                  </div>
+                  <div className="font-mono text-[10px] text-sky-400 truncate">
+                    10 Safe to Leave Code As-Is
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span className="truncate">Repository Coverage</span>
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-white">
+                    4/4
+                  </div>
+                  <div className="font-mono text-[10px] text-zinc-400">
                     Audited repositories
                   </div>
                 </div>
               </div>
 
-              {/* Live Security & Dependency News Feed (10) Marquee */}
-              {renderNewsMarquee("Live Security & Dependency News Feed (10)")}
+              {/* Live Security & Dependency News Feed Marquee */}
+              {renderNewsMarquee(
+                "Live Security & Dependency News Feed (10)",
+                overviewMarqueeRef,
+              )}
 
-              {/* Repositories Watchlist Container */}
-              <div className="rounded-2xl border border-[#241329] bg-[#110915] overflow-hidden">
-                {/* Filter & Search Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#1F1124] p-4">
+              {/* Repositories Ranked Watchlist Container */}
+              <div
+                ref={repoWatchlistRef}
+                className="rounded-2xl border border-[#241329] bg-[#110915]/85 overflow-hidden shadow-lg"
+              >
+                {/* Filter Tabs & Search Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1F1124] p-4">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { id: "all", label: "All Repos" },
-                      { id: "vuln", label: "Vulnerable" },
-                      { id: "update", label: "Needs Code Update" },
-                      { id: "clean", label: "Clean / Unscanned" },
+                      { id: "ALL", label: "All Repos", active: true },
+                      { id: "VULN", label: "Vulnerable", active: false },
+                      {
+                        id: "CODE",
+                        label: "Needs Code Update",
+                        active: false,
+                      },
+                      {
+                        id: "CLEAN",
+                        label: "Clean / Unscanned",
+                        active: false,
+                      },
                     ].map((tab) => (
-                      <button
+                      <div
                         key={tab.id}
-                        type="button"
-                        onClick={() => setActiveRepoFilter(tab.id)}
-                        className={`rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
-                          activeRepoFilter === tab.id
-                            ? "border border-[#FF2A5F]/50 bg-[#FF2A5F]/15 text-white font-semibold"
-                            : "text-zinc-400 hover:text-white"
-                        }`}
+                        className={cn(
+                          "rounded-lg px-2.5 py-1 text-[10.5px] font-mono border",
+                          tab.active
+                            ? "border-[#FF2A5F] bg-[#FF2A5F]/15 text-white font-semibold"
+                            : "border-[#26152B] bg-[#150B1A] text-zinc-400",
+                        )}
                       >
                         {tab.label}
-                      </button>
+                      </div>
                     ))}
                   </div>
 
-                  <div className="relative w-full sm:w-64">
-                    <Search className="absolute left-3 top-2 h-3.5 w-3.5 text-zinc-500" />
-                    <input
-                      type="text"
-                      readOnly
-                      placeholder="Filter repositories..."
-                      className="w-full rounded-full border border-[#26152B] bg-[#0B060E] pl-8 pr-3 py-1 text-xs text-zinc-300 placeholder-zinc-500 outline-none"
-                    />
+                  <div className="relative w-44">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
+                    <div className="h-8 w-full rounded-lg border border-[#26152B] bg-[#0B060E] pl-8 pr-3 text-[11px] text-zinc-500 flex items-center">
+                      Filter repositories...
+                    </div>
                   </div>
                 </div>
 
                 {/* 4 Repository Rows */}
                 <div className="divide-y divide-[#1F1124]">
-                  {REPOSITORIES.map((repo) => {
-                    const isBtnHighlighted = hoveredRepoBtn === repo.id;
+                  {REPOSITORIES.map((repo, index) => {
+                    const isHovered = hoveredRepoId === repo.id;
                     return (
                       <div
                         key={repo.id}
-                        className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 p-4 hover:bg-[#150B1A]/60 transition-colors"
+                        className={cn(
+                          "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 transition-colors",
+                          isHovered ? "bg-[#190D20]/80" : "bg-transparent",
+                        )}
                       >
-                        <div className="space-y-1.5">
+                        <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <FolderGit2 className="h-4 w-4 text-zinc-400" />
-                            <span className="text-sm font-bold text-white">
+                            <GitBranch className="h-3.5 w-3.5 text-[#FF2A5F] shrink-0" />
+                            <span className="font-mono text-xs sm:text-sm font-bold text-white truncate">
                               {repo.name}
                             </span>
-                            <span className="rounded border border-[#29172E] bg-[#170C1D] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                            <span className="rounded border border-[#29172E] bg-[#170C1D] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                               {repo.manifest}
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-full border border-red-500/35 bg-red-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-red-400">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#FF2A5F]/45 bg-[#FF2A5F]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#FF6B8E]">
                               <AlertTriangle className="h-3 w-3" />
                               <span>
                                 Risk Score {repo.riskScore}/100 •{" "}
@@ -728,7 +891,7 @@ export function SecurityWatchShowcase() {
                             </span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-400">
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-zinc-400">
                             <span>Packages: {repo.packagesCount}</span>
                             <span>•</span>
                             <span className="text-emerald-400">
@@ -749,26 +912,24 @@ export function SecurityWatchShowcase() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <button
-                            type="button"
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#2A1730] bg-[#160C1C] px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
-                          >
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#2A1730] bg-[#160C1C] px-2.5 py-1.5 text-[11px] font-mono text-zinc-300">
                             <RefreshCw className="h-3 w-3" />
                             <span>Scan Now</span>
-                          </button>
+                          </div>
 
                           <button
+                            ref={index === 0 ? firstRepoSeeVulnRef : undefined}
                             type="button"
-                            onClick={() => setPageView("detail")}
-                            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                              isBtnHighlighted
-                                ? "bg-[#FF2A5F] text-white shadow-[0_0_24px_rgba(255,42,95,0.65)] scale-[1.03]"
-                                : "border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] hover:bg-[#FF2A5F] hover:text-white"
-                            }`}
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-mono font-semibold transition-all border",
+                              isHovered
+                                ? "border-[#FF2A5F] bg-[#FF2A5F] text-white shadow-[0_0_20px_rgba(255,42,95,0.55)] scale-[1.02]"
+                                : "border-[#FF2A5F]/45 bg-[#FF2A5F]/15 text-[#FF6B8E]",
+                            )}
                           >
                             <span>See Vulnerabilities</span>
-                            <ArrowRight className="h-3.5 w-3.5" />
+                            <ArrowRight className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
@@ -778,46 +939,44 @@ export function SecurityWatchShowcase() {
               </div>
             </motion.div>
           ) : (
-            /* =============================================================== */
-            /* PAGE 2: REPOSITORY VULNERABILITY DETAIL SUB-PAGE                */
-            /* =============================================================== */
+            /* ═══════════════════════════════════════════════════════════════ */
+            /* PAGE 2: REPOSITORY DETAIL (Exact RepoVulnerabilityDetail.tsx)   */
+            /* ═══════════════════════════════════════════════════════════════ */
             <motion.div
               key="detail-page"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.22 }}
-              className="space-y-5"
+              transition={{ duration: 0.2 }}
+              className="space-y-4"
             >
-              {/* Sub-Page Header Card */}
-              <div className="rounded-2xl border border-[#241329] bg-[#110915] p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Sub-Page Header Breadcrumb & Action Bar */}
+              <div className="rounded-2xl border border-[#241329] bg-[#110915]/90 p-5 shadow-xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <button
+                    ref={backBtnRef}
                     type="button"
-                    onClick={() => setPageView("overview")}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>Back to Security Watch</span>
                   </button>
 
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#2A1730] bg-[#160C1C] px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
-                    >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#2A1730] bg-[#160C1C] px-3 py-1.5 text-[11px] font-mono font-semibold text-zinc-200">
                       <RefreshCw className="h-3 w-3" />
                       <span>Re-Scan Packages</span>
-                    </button>
+                    </div>
 
                     <button
+                      ref={applyAllPrBtnRef}
                       type="button"
-                      onClick={() => setAllFixesApplied(true)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-[11px] font-mono font-semibold transition-all",
                         allFixesApplied
-                          ? "border border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
-                          : "bg-[#FF2A5F] text-white shadow-[0_0_20px_rgba(255,42,95,0.45)] hover:bg-[#FF2A5F]/90"
-                      }`}
+                          ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+                          : "border-[#FF2A5F] bg-[#FF2A5F] text-white shadow-[0_0_20px_rgba(255,42,95,0.45)]",
+                      )}
                     >
                       {allFixesApplied ? (
                         <>
@@ -826,122 +985,134 @@ export function SecurityWatchShowcase() {
                         </>
                       ) : (
                         <>
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>Apply All Safe Fixes & Open PR</span>
+                          <GitPullRequest className="h-3.5 w-3.5" />
+                          <span>Apply All Safe Fixes &amp; Open PR</span>
                         </>
                       )}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <FolderGit2 className="h-5 w-5 text-[#FF2A5F]" />
-                      <h2 className="text-xl sm:text-2xl font-bold text-white">
-                        acme-cloud/hyper-gateway
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <GitBranch className="h-4 w-4 text-[#FF2A5F]" />
+                      <h2 className="text-lg sm:text-xl font-extrabold font-mono text-white">
+                        veridian-labs/veridian-core-web
                       </h2>
-                      <span className="rounded border border-[#29172E] bg-[#170C1D] px-2 py-0.5 font-mono text-[11px] text-zinc-400">
+                      <span className="rounded border border-[#29172E] bg-[#170C1D] px-2 py-0.5 font-mono text-[10.5px] text-zinc-400">
                         package.json
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-xs text-zinc-500">
-                      Last checked: 2 days ago &nbsp;•&nbsp; Branch: main
+                    <div className="font-mono text-[11px] text-zinc-500">
+                      Last checked: 2 days ago • Branch: main
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2 text-center self-start sm:self-auto">
-                    <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-red-300">
+                  <div className="rounded-xl border border-[#FF2A5F]/45 bg-[#FF2A5F]/15 px-4 py-2 text-center self-start sm:self-auto">
+                    <div className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#FF6B8E]">
                       RISK SCORE
                     </div>
-                    <div className="text-lg font-bold text-red-400">80/100</div>
+                    <div className="text-lg font-black font-mono text-[#FF6B8E]">
+                      80/100
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* 4 Repo Detail Metric Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1">
-                  <div className="text-xs text-zinc-400">Packages Audited</div>
-                  <div className="text-2xl font-bold text-white">57</div>
-                  <div className="font-mono text-[10px] text-zinc-500">NPM</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5">
+                  <div className="text-[10.5px] font-mono text-zinc-400">
+                    Packages Audited
+                  </div>
+                  <div className="mt-1 text-xl font-black font-mono text-white">
+                    57
+                  </div>
+                  <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
+                    NPM
+                  </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1">
-                  <div className="text-xs text-zinc-400">
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5">
+                  <div className="text-[10.5px] font-mono text-zinc-400">
                     Vulnerable Packages
                   </div>
-                  <div className="text-2xl font-bold text-red-400">3</div>
-                  <div className="font-mono text-[10px] text-zinc-400">
+                  <div className="mt-1 text-xl font-black font-mono text-[#FF6B8E]">
+                    3
+                  </div>
+                  <div className="text-[10px] font-mono text-zinc-400 mt-0.5">
                     2 Crit • 0 High
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1">
-                  <div className="text-xs text-zinc-400">Version Strategy</div>
-                  <div className="text-base font-bold">
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5">
+                  <div className="text-[10.5px] font-mono text-zinc-400">
+                    Version Strategy
+                  </div>
+                  <div className="mt-1 text-sm font-black font-mono">
                     <span className="text-emerald-400">4 Upgrade</span>
                     <span className="text-zinc-500"> / </span>
                     <span className="text-amber-400">0 Downgrade</span>
                   </div>
-                  <div className="font-mono text-[10px] text-zinc-500">
-                    Lowest safe patched or clean rollback
+                  <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
+                    Lowest safe patched release
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#241329] bg-[#110915] p-4 space-y-1">
-                  <div className="text-xs text-zinc-400">
+                <div className="rounded-xl border border-[#241329] bg-[#110915]/85 p-3.5">
+                  <div className="text-[10.5px] font-mono text-zinc-400">
                     Source Code Impact
                   </div>
-                  <div className="text-base font-bold">
-                    <span className="text-[#FF2A5F]">0 Need Edits</span>
+                  <div className="mt-1 text-sm font-black font-mono">
+                    <span className="text-[#FF6B8E]">0 Need Edits</span>
                     <span className="text-zinc-500"> • </span>
                     <span className="text-sky-400">4 As-Is</span>
                   </div>
-                  <div className="font-mono text-[10px] text-zinc-500">
-                    Verified via AST import scanning
+                  <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
+                    Verified via AST scanning
                   </div>
                 </div>
               </div>
 
-              {/* Live Security & Ecosystem News (10) Marquee */}
+              {/* Live Security & Ecosystem News Marquee */}
               {renderNewsMarquee("Live Security & Ecosystem News (10)")}
 
-              {/* Security Advisories & Release Notes (16) — 6 Cards Grid */}
-              <div className="space-y-3 pt-1">
-                <div className="flex items-center gap-2 text-xs font-bold text-white px-1">
+              {/* Security Advisories & Release Notes (16) — 6 Card Grid */}
+              <div ref={detailAdvisoriesRef} className="space-y-2.5 pt-1">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
                   <ShieldAlert className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                  <span>Security Advisories & Release Notes (16)</span>
+                  <span>Security Advisories &amp; Release Notes (16)</span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {ADVISORIES_GRID.map((adv) => (
                     <div
                       key={adv.code}
-                      className="rounded-2xl border border-[#241329] bg-[#110915] p-4 flex flex-col justify-between space-y-3 hover:border-[#FF2A5F]/40 transition-colors"
+                      className="rounded-xl border border-[#28192D] bg-[#0E0812]/90 p-3.5 flex flex-col justify-between gap-2.5"
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between font-mono text-[10px]">
-                          <span className="rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 font-bold text-red-400">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                          <span className="rounded bg-[#FF2A5F]/15 border border-[#FF2A5F]/35 px-1.5 py-0.5 font-bold text-[#FF6B8E]">
                             CRITICAL
                           </span>
-                          <span className="text-zinc-500">
+                          <span className="text-zinc-500 truncate">
                             GitHub Security Advisory
                           </span>
                         </div>
-                        <div className="font-mono text-xs font-bold text-white">
+                        <div className="font-mono text-[11px] font-bold text-white">
                           {adv.code}
                         </div>
-                        <p className="text-[11px] text-zinc-400 leading-relaxed">
+                        <p className="text-[11px] text-zinc-400 leading-relaxed line-clamp-3">
                           {adv.desc}
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-[#1E1022] pt-2.5 font-mono text-[10px]">
-                        <span className="font-bold text-emerald-400">
+                      <div className="pt-2 border-t border-white/5 flex items-center justify-between font-mono text-[10px]">
+                        <span className="text-emerald-400 font-semibold">
                           UPGRADE: {adv.upgrade}
                         </span>
-                        <span className="flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer">
+                        <span className="inline-flex items-center gap-1 text-zinc-300">
                           <span>Read Advisory</span>
                           <ExternalLink className="h-2.5 w-2.5" />
                         </span>
@@ -952,11 +1123,14 @@ export function SecurityWatchShowcase() {
               </div>
 
               {/* Package Security & Code Impact Inventory (57) */}
-              <div className="rounded-2xl border border-[#241329] bg-[#110915] overflow-hidden">
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-[#1F1124] p-4">
+              <div
+                ref={detailInventoryRef}
+                className="rounded-2xl border border-[#241329] bg-[#110915]/85 overflow-hidden shadow-lg"
+              >
+                <div className="p-4 border-b border-[#1F1124] flex flex-wrap items-center justify-between gap-2.5">
                   <div>
-                    <h3 className="text-sm font-bold text-white">
-                      Package Security & Code Impact Inventory (57)
+                    <h3 className="text-xs sm:text-sm font-bold text-white">
+                      Package Security &amp; Code Impact Inventory (57)
                     </h3>
                     <p className="text-[11px] text-zinc-400">
                       Click any package row to inspect CVE details, affected
@@ -966,163 +1140,272 @@ export function SecurityWatchShowcase() {
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { id: "all", label: "All" },
-                      { id: "action", label: "Action Needed" },
-                      { id: "upgrade", label: "Upgrade" },
-                      { id: "downgrade", label: "Downgrade" },
-                      { id: "code", label: "Code Update Required" },
-                      { id: "clean", label: "Clean" },
+                      { label: "All", active: true },
+                      { label: "Action Needed", active: false },
+                      { label: "Upgrade", active: false },
+                      { label: "Downgrade", active: false },
+                      { label: "Code Update Required", active: false },
+                      { label: "Clean", active: false },
                     ].map((pill) => (
-                      <button
-                        key={pill.id}
-                        type="button"
-                        onClick={() => setActivePkgFilter(pill.id)}
-                        className={`rounded-full px-3 py-1 text-[11px] font-medium transition-all cursor-pointer ${
-                          activePkgFilter === pill.id
-                            ? "border border-[#FF2A5F]/50 bg-[#FF2A5F]/15 text-white font-semibold"
-                            : "border border-[#26152B] bg-[#150B1A] text-zinc-400 hover:text-white"
-                        }`}
+                      <div
+                        key={pill.label}
+                        className={cn(
+                          "rounded-lg px-2 py-0.5 text-[10px] font-mono border",
+                          pill.active
+                            ? "border-[#FF2A5F] bg-[#FF2A5F]/15 text-white font-semibold"
+                            : "border-[#26152B] bg-[#150B1A] text-zinc-400",
+                        )}
                       >
                         {pill.label}
-                      </button>
+                      </div>
                     ))}
                   </div>
                 </div>
 
-                {/* Expanded Package Item: next */}
-                <div className="p-4 space-y-4">
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ChevronDown className="h-4 w-4 text-zinc-400" />
-                        <span className="font-mono text-sm font-bold text-white">
-                          next
-                        </span>
-                        <span className="font-mono text-xs text-zinc-400">
-                          Installed: 16.1.6
-                        </span>
-                        <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
-                          ↗ UPGRADE → 16.4.1
-                        </span>
-                        <span className="rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-red-400">
-                          ⚠ 20 CVE (CRITICAL)
-                        </span>
-                      </div>
-                      <p className="pl-6 text-xs text-zinc-400">
-                        Upgrade to 16.4.1 (lowest same-major patched release
-                        resolving 20 advisory/advisories).
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 pl-6 lg:pl-0">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/10 px-3 py-1 font-mono text-[11px] font-medium text-sky-400">
-                        <Code2 className="h-3.5 w-3.5" />
-                        <span>Leave Code As-Is</span>
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => setFixPrCreated(true)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-all cursor-pointer ${
-                          fixPrCreated
-                            ? "border border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
-                            : "border border-[#2E1A36] bg-[#180D1E] text-white hover:border-[#FF2A5F]"
-                        }`}
-                      >
-                        {fixPrCreated ? (
-                          <>
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                            <span>Fix PR #147 Opened</span>
-                          </>
-                        ) : (
-                          <>
-                            <GitPullRequest className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                            <span>Open Fix PR</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* CODE COMPATIBILITY ANALYSIS Box */}
-                  <div className="rounded-xl border border-[#241429] bg-[#0C0710] p-4 space-y-3">
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                      CODE COMPATIBILITY ANALYSIS
-                    </div>
-                    <p className="text-xs text-zinc-200 leading-relaxed">
-                      Upgrading next from 16.1.6 to 16.4.1 is a minor version
-                      bump addressing security vulnerabilities without
-                      introducing breaking changes to the NextConfig types or
-                      configuration options used in this project.
-                    </p>
-
-                    {/* Affected File 1 */}
-                    <div className="rounded-xl border border-[#221327] bg-[#110915] p-3 space-y-1.5">
-                      <div className="flex items-center justify-between font-mono text-xs">
-                        <span className="flex items-center gap-2 font-bold text-white">
-                          <FileCode className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                          <span>app/api/auth/[...nextauth]/route.ts:1</span>
-                        </span>
-                        <span className="text-[11px] text-sky-400">
-                          Compatible Usage
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-zinc-400">
-                        Imports or calls &quot;next&quot; cleanly.
-                      </div>
-                      <div className="rounded-lg border border-[#1E1023] bg-[#08040B] px-3 py-2 font-mono text-[11px] text-zinc-300">
-                        import NextAuth from &quot;next-auth&quot;
-                      </div>
-                    </div>
-
-                    {/* Affected File 2 */}
-                    <div className="rounded-xl border border-[#221327] bg-[#110915] p-3 space-y-1.5">
-                      <div className="flex items-center justify-between font-mono text-xs">
-                        <span className="flex items-center gap-2 font-bold text-white">
-                          <FileCode className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                          <span>next.config.ts:1</span>
-                        </span>
-                        <span className="text-[11px] text-sky-400">
-                          Compatible Usage
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-zinc-400">
-                        Imports or calls &quot;next&quot; cleanly.
-                      </div>
-                      <div className="rounded-lg border border-[#1E1023] bg-[#08040B] px-3 py-2 font-mono text-[11px] text-zinc-300">
-                        import type {"{"} NextConfig {"}"} from
-                        &quot;next&quot;;
-                      </div>
-                    </div>
-
-                    {/* MATCHED ADVISORIES List */}
-                    <div className="pt-2 space-y-2">
-                      <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                        MATCHED ADVISORIES
-                      </div>
-                      <div className="divide-y divide-[#1E1022] rounded-xl border border-[#221327] bg-[#110915]">
-                        {MATCHED_ADVISORIES_LIST.map((adv) => (
-                          <div
-                            key={adv.id}
-                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 font-mono text-[11px]"
-                          >
-                            <div className="flex flex-wrap items-center gap-3">
-                              <span className="font-bold text-red-400">
-                                {adv.id}
-                              </span>
-                              <span className="font-sans text-zinc-300">
-                                {adv.title}
-                              </span>
-                            </div>
-                            <span className="shrink-0 flex items-center gap-1 text-sky-400 hover:underline cursor-pointer">
-                              <span>Details</span>
-                              <ExternalLink className="h-2.5 w-2.5" />
+                {/* Package Rows */}
+                <div className="divide-y divide-[#1F1124]">
+                  {/* 1. Expanded Package Row: next */}
+                  <div>
+                    <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <ChevronDown className="h-4 w-4 text-zinc-400 mt-0.5 shrink-0" />
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs sm:text-sm font-bold text-white">
+                              next
+                            </span>
+                            <span className="rounded border border-[#29172E] bg-[#170C1D] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                              installed 16.2.10
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                              <TrendingUp className="h-3 w-3" />
+                              UPGRADE → 16.4.1
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded border border-[#FF2A5F]/45 bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FF6B8E]">
+                              <AlertTriangle className="h-3 w-3" />
+                              20 CVE (CRITICAL)
                             </span>
                           </div>
-                        ))}
+                          <p className="text-[11px] text-zinc-400">
+                            Upgrade to 16.4.1 (lowest same-major patched release
+                            resolving 20 advisory/advisories).
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pl-6 sm:pl-0 shrink-0">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-[10.5px] font-semibold text-sky-300">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Leave Code As-Is</span>
+                        </span>
+
+                        <button
+                          ref={nextOpenFixPrBtnRef}
+                          type="button"
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold transition-all",
+                            fixPrCreated
+                              ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+                              : "border-[#2E1A36] bg-[#180D1E] text-white",
+                          )}
+                        >
+                          {fixPrCreated ? (
+                            <>
+                              <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                              <span>Fix PR #147 Opened</span>
+                            </>
+                          ) : (
+                            <>
+                              <GitPullRequest className="h-3 w-3 text-[#FF2A5F]" />
+                              <span>Open Fix PR</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* CODE COMPATIBILITY ANALYSIS Box */}
+                    <div className="px-4 pb-4 pl-10">
+                      <div className="rounded-xl border border-[#28192D] bg-[#0C0710] p-3.5 space-y-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                          CODE COMPATIBILITY ANALYSIS
+                        </div>
+                        <p className="text-[11.5px] text-zinc-200 leading-relaxed">
+                          Upgrading Next.js from 16.2.10 to 16.4.1 is a minor
+                          version bump addressing security vulnerabilities
+                          without introducing breaking changes to the NextConfig
+                          types or configuration options used in this project.
+                        </p>
+
+                        {/* Affected Files */}
+                        <div className="space-y-2 pt-1">
+                          <div className="rounded-lg border border-white/10 bg-black/40 p-2.5 space-y-1 font-mono text-[10.5px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-zinc-200 font-semibold">
+                                <FileCode className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                                app/api/auth/[...nextauth]/route.ts:1
+                              </span>
+                              <span className="text-sky-400">
+                                Compatible Usage
+                              </span>
+                            </div>
+                            <div className="text-zinc-400">
+                              Imports or calls &quot;next&quot; cleanly.
+                            </div>
+                            <pre className="rounded bg-white/5 px-2.5 py-1.5 text-zinc-300 overflow-x-auto">
+                              import NextAuth from &quot;next-auth&quot;
+                            </pre>
+                          </div>
+
+                          <div className="rounded-lg border border-white/10 bg-black/40 p-2.5 space-y-1 font-mono text-[10.5px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-zinc-200 font-semibold">
+                                <FileCode className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                                next.config.ts:1
+                              </span>
+                              <span className="text-sky-400">
+                                Compatible Usage
+                              </span>
+                            </div>
+                            <div className="text-zinc-400">
+                              Imports or calls &quot;next&quot; cleanly.
+                            </div>
+                            <pre className="rounded bg-white/5 px-2.5 py-1.5 text-zinc-300 overflow-x-auto">
+                              import type {"{"} NextConfig {"}"} from
+                              &quot;next&quot;;
+                            </pre>
+                          </div>
+                        </div>
+
+                        {/* Matched Advisories */}
+                        <div className="pt-1.5 space-y-1.5">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                            MATCHED ADVISORIES
+                          </div>
+                          {MATCHED_ADVISORIES_LIST.map((v) => (
+                            <div
+                              key={v.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-1.5 font-mono text-[10.5px]"
+                            >
+                              <div className="min-w-0 truncate">
+                                <span className="font-bold text-[#FF6B8E]">
+                                  {v.id}
+                                </span>
+                                <span className="text-zinc-400 ml-2 font-sans">
+                                  {v.title}
+                                </span>
+                              </div>
+                              <span className="text-sky-400 inline-flex items-center gap-1 shrink-0">
+                                Details <ExternalLink className="h-2.5 w-2.5" />
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
+
+                  {/* 2. Expanded Low-Severity Row: katex (Matches Screenshot 14) */}
+                  <div ref={katexRowRef}>
+                    <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <ChevronDown className="h-4 w-4 text-zinc-400 mt-0.5 shrink-0" />
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs sm:text-sm font-bold text-white">
+                              katex
+                            </span>
+                            <span className="rounded border border-[#29172E] bg-[#170C1D] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                              installed 0.17.0
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                              <TrendingUp className="h-3 w-3" />
+                              UPGRADE → 0.18.2
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded border border-[#FF2A5F]/45 bg-[#FF2A5F]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FF6B8E]">
+                              <AlertTriangle className="h-3 w-3" />1 CVE (LOW)
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400">
+                            Upgrade to 0.18.2 (lowest same-major patched release
+                            resolving 1 advisory/advisories).
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pl-6 sm:pl-0 shrink-0">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-[10.5px] font-semibold text-sky-300">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Leave Code As-Is</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-[#2E1A36] bg-[#180D1E] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-white">
+                          <GitPullRequest className="h-3 w-3 text-[#FF2A5F]" />
+                          <span>Open Fix PR</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="px-4 pb-3.5 pl-10">
+                      <div className="rounded-xl border border-[#28192D] bg-[#0C0710] p-3 space-y-2">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                          CODE COMPATIBILITY ANALYSIS
+                        </div>
+                        <p className="text-[11px] text-zinc-300">
+                          No direct source-file imports of &quot;katex&quot;
+                          found in inspected files. Safe to upgrade manifest
+                          cleanly to 0.18.2 and leave application code as-is.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 3. Collapsed Clean Package Rows */}
+                  {CLEAN_PACKAGE_ROWS.map((pkg) => (
+                    <div
+                      key={pkg.name}
+                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <ChevronRight className="h-4 w-4 text-zinc-500 mt-0.5 shrink-0" />
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-white">
+                              {pkg.name}
+                            </span>
+                            <span className="rounded border border-[#29172E] bg-[#170C1D] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                              installed {pkg.version}
+                            </span>
+                            {pkg.upgradeTo && (
+                              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                                <TrendingUp className="h-3 w-3" />
+                                UPGRADE → {pkg.upgradeTo}
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-400">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Clean
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-500 truncate">
+                            {pkg.note}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pl-6 sm:pl-0 shrink-0">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-[10.5px] font-semibold text-sky-300">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Leave Code As-Is</span>
+                        </span>
+                        {pkg.upgradeTo && (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-[#2E1A36] bg-[#180D1E] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-white">
+                            <GitPullRequest className="h-3 w-3 text-[#FF2A5F]" />
+                            <span>Open Fix PR</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </motion.div>

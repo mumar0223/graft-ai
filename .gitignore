@@ -12,6 +12,7 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
+/scripts
 
 # testing
 /coverage

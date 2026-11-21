@@ -184,3 +184,12 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - Horizontal and vertical scroll containers in `SwarmTabs` and `ThinkingAccordion` use the Graft Crimson thumb `#FF2A5F`.
 - The thumb uses `[&::-webkit-scrollbar-thumb]:bg-crimson/50` with a hover state of `hover:[&::-webkit-scrollbar-thumb]:bg-crimson`.
 - The track remains transparent through `[&::-webkit-scrollbar-track]:bg-transparent`. Zinc, gray, and default browser scrollbar colors are not used on dark chat surfaces.
+
+## Landing Showcase Architecture & Uniform Constraints
+
+- The public landing page uses one flagship Agent Studio hero, four alternating capability showcase cards, and one upgraded CTA/footer surface. The redundant before/after ModernizationSlider is not rendered in the active page flow.
+- All four capability showcase cards use a strict outer height of `h-[580px]`. Each card owns its internal overflow with `overflow-y-auto scrollbar-thin`; content must not expand the page vertically or change the height of neighboring cards.
+- The Codebase Map showcase uses the seven-column layout with a proportionally balanced right sidebar of `w-[38%] min-w-[250px]`. The 3D WebGL architecture graph receives the remaining approximately 62% of the card width.
+- The alternating card anchors use `scroll-mt-28` and map to `#architecture`, `#security`, `#codemods`, and `#pipeline`. The Security Watch card routes to the canonical `/dashboard/vulnerabilities` page.
+- The CTA surface uses the glass/crimson treatment and includes the three trust badges: `100% Compiler-Verified AST`, `Isolated E2B Micro-VM Gate`, and `Zero Regex Hallucinations`. `components/navigation/landing-footer.tsx` provides the multi-column dark footer with live five-stage engine status, smooth-scroll capability links, platform links, and Kiroween 2026 attribution.
+- Showcase and footer copy remains strictly left-aligned where the card presents workspace or sidebar text. Agent Studio showcase actions must not add redundant Copy or Read Aloud controls to the autonomous loop presentation.

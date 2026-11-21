@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Dependency Modernization detects obsolete dependencies and source patterns across Pages Router code, React 19 hook usage, Next.js 16 migrations, and Prisma 7 syntax. The current product includes the user-relational `DeprecationFinding` model, reviewable original/proposed code fields, the registered Inngest scan workflow, repository counters, an AST-themed capability card, and a before/after modernization slider. Full source visitors and dependency resolution remain implementation requirements.
+Dependency Modernization detects obsolete dependencies and source patterns across Pages Router code, React 19 hook usage, Next.js 16 migrations, and Prisma 7 syntax. The current product includes the user-relational `DeprecationFinding` model, reviewable original/proposed code fields, the registered Inngest scan workflow, repository counters, an AST-themed capability card, four alternating landing capability showcases, and an upgraded CTA/footer surface. Full source visitors and dependency resolution remain implementation requirements.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 **User Story:** As a product user, I want to understand the modernization pipeline before scanning, so that I can evaluate the proposed transformation.
 
 #### Acceptance Criteria
-1. WHEN the landing page renders THE SYSTEM SHALL show the AST Deprecation Hunter capability and the before/after modernization slider.
+1. WHEN the landing page renders THE SYSTEM SHALL show the flagship Agent Studio hero, four alternating capability showcases, the upgraded CTA card, and the multi-column dark footer with trust verification badges.
 2. WHEN a scan workflow is registered THE SYSTEM SHALL expose the `scanAstDeprecations` Inngest function with bounded concurrency.
 3. WHEN a finding is shown for migration review THE SYSTEM SHALL retain its `originalCode` and `proposedCode` values.
 

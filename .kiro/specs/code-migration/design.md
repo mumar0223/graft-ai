@@ -2,7 +2,7 @@
 
 ## Overview
 
-Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification in Inngest. It also provides the Hyper Crimson four-section landing page, session-aware navigation, the protected dashboard cockpit, dual-layer sessions, and Prisma 7 user relations. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
+Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification in Inngest. It also provides dual-layer sessions, Prisma 7 user relations, the protected dashboard cockpit, and a focused three-part Hyper Crimson landing experience: the flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA card with the multi-column dark footer. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
 
 ## Components and Interfaces
 
@@ -85,7 +85,7 @@ Unsupported syntax yields a review-required refusal and leaves the source unchan
 
 ## Testing Strategy
 
-Test the four landing sections, navbar thresholds, exact 1% scroll-state dimensions, clean sans-serif typography, session-aware links, and no-hash URL behavior. Test the auth endpoints and dual-layer session lifecycle. Test the Prisma adapter and cascade relations. Test AST recipes with unchanged, expected, unsupported, ambiguous, idempotent, and reversible fixtures. Test patch determinism, sandbox limits, secret redaction, failed validation gates, and authorized GitHub adapters as those future components are implemented.
+Test the three landing sections, flagship Agent Studio hero, four alternating capability cards, upgraded CTA/footer, navbar thresholds, exact 1% scroll-state dimensions, clean sans-serif typography, session-aware links, and no-hash URL behavior. Test uniform `h-[580px]` showcase height, internal overflow containers, Codebase Map proportional sidebar sizing, canonical Security Watch routing, trust badges, live engine status, and left-aligned Agent Studio showcase copy. Test the auth endpoints and dual-layer session lifecycle. Test AST recipes with unchanged, expected, unsupported, ambiguous, idempotent, and reversible fixtures. Test patch determinism, sandbox limits, secret redaction, failed validation gates, and authorized GitHub adapters as those future components are implemented.
 
 ## State Machine
 
@@ -323,3 +323,16 @@ Shiki Core loads Tokyo Night languages lazily through `createJavaScriptRegexEngi
 - A missing or unauthorized repository on `/dashboard/migration-studio/review` performs a pure redirect to `/dashboard/migration-studio`, never to a retired migration route.
 - Automated sweep completion toasts and Inngest notification rows use `/dashboard/migration-studio/review?repo=<id>&job=<id>` action URLs.
 - Canonical route handoffs must not introduce fallback shims for `/dashboard/map`, `/dashboard/migrations`, or `/dashboard/migrations/review`.
+
+
+## Landing Showcase Architecture
+
+The landing page is organized as a focused sequence rather than a repeated diff tour:
+
+1. The flagship Agent Studio hero uses the `#simulation` anchor.
+2. `AlternatingShowcaseSection` presents four capability cards anchored at `#architecture`, `#security`, `#codemods`, and `#pipeline`.
+3. `LandingFooter` follows the upgraded CTA card with trust badges, live five-stage engine status, smooth-scroll capability links, platform links, and Kiroween 2026 attribution.
+
+Each showcase has a strict `h-[580px]` outer frame and an internal `overflow-y-auto scrollbar-thin` content region. The Codebase Map card uses a seven-column layout with a `w-[38%] min-w-[250px]` sidebar so the WebGL graph retains the majority of the width. The Security Watch card points to `/dashboard/vulnerabilities`.
+
+The landing navbar exposes the five single-word power links Studio, Architecture, Security, Codemods, and Pipeline. `scrollToSection()` performs smooth hashless navigation to the corresponding anchors. The Agent Studio showcase keeps workspace/sidebar copy left-aligned and avoids duplicating message actions inside the autonomous loop tab.

@@ -9,8 +9,8 @@
   - [x] 2.3 Register `nightlyModernizationCron` at `0 0 * * *`.
   - [x] 2.4 Register `verifyPullRequest` for PR verification events.
 - [x] 3. Implement the user-facing modernization experience.
-  - [x] 3.1 Ship the Hyper Crimson four-section landing page.
-  - [x] 3.2 Ship the live before/after modernization slider and PR showcase.
+  - [x] 3.1 Ship the focused three-part landing page with the flagship Agent Studio hero, four alternating capability cards, and upgraded CTA/footer.
+  - [x] 3.2 Ship uniform `h-[580px]` capability showcases with internal scrolling, trust badges, live engine status, and canonical capability links.
   - [x] 3.3 Ship the dashboard cockpit route and session-aware CTAs.
 - [x] 4. Implement session and database foundations used by migration workflows.
   - [x] 4.1 Provide dual-layer session verification with a five-minute cache and PostgreSQL validation.
@@ -85,3 +85,12 @@
   - [x] 15.4 Add actionable `exitCode`, `stderr`, `stdout`, and `failedFiles` diagnostics to push engines and failure notifications.
   - [x] 15.5 Add immediate sandbox teardown and the in-memory TypeScript AST fallback when E2B is unavailable.
   - [x] 15.6 Replace generic Sparkles icons with developer-native Bot and Workflow iconography in the updated cockpit surfaces.
+
+
+- [x] 16. Calibrate landing showcases, the five-link power navbar, and the modern dark footer.
+  - [x] 16.1 Standardize `h-[580px]` outer height and internal `overflow-y-auto scrollbar-thin` containers across all four alternating showcase cards.
+  - [x] 16.2 Implement the five single-word navbar power links: Studio, Architecture, Security, Codemods, and Pipeline, with hashless smooth scrolling to `#simulation`, `#architecture`, `#security`, `#codemods`, and `#pipeline`.
+  - [x] 16.3 Rebalance the Codebase Map showcase sidebar to `w-[38%] min-w-[250px]` inside the seven-column layout.
+  - [x] 16.4 Update the Security Watch showcase action to the canonical `/dashboard/vulnerabilities` route.
+  - [x] 16.5 Replace the redundant before/after slider with the high-conversion CTA card and multi-column dark footer, including live engine status and the three trust verification badges.
+  - [x] 16.6 Keep Agent Studio showcase workspace and sidebar copy left-aligned and remove redundant copy/speak actions from the autonomous loop tab.

@@ -12,7 +12,11 @@ import {
   Search,
 } from "lucide-react";
 import { CodebaseFileTree, type FileNodeItem } from "./codebase-file-tree";
-import { ArchitectureNodeGraph, type GraphNode, type GraphEdge } from "./architecture-node-graph";
+import {
+  ArchitectureNodeGraph,
+  type GraphNode,
+  type GraphEdge,
+} from "./architecture-node-graph";
 import { AiChatSidebar } from "../ai/ai-chat-sidebar";
 import { GraphCanvasSkeleton, FileTreeSkeleton } from "./map-skeletons";
 
@@ -48,21 +52,31 @@ export function CodebaseMapCockpit({
   const router = useRouter();
 
   // Active repo ID controls whether we are in Phase 1 (list grid) or Phase 2 (full map canvas)
-  const [activeRepoId, setActiveRepoId] = React.useState<string | null>(initialRepoId);
+  const [activeRepoId, setActiveRepoId] = React.useState<string | null>(
+    initialRepoId,
+  );
   const [previewRepoId, setPreviewRepoId] = React.useState<string>(
-    initialRepoId || repositories[0]?.id || ""
+    initialRepoId || repositories[0]?.id || "",
   );
 
   const [activeTab, setActiveTab] = React.useState<"files" | "graph">("graph");
   const [isAiSidebarOpen, setIsAiSidebarOpen] = React.useState(true);
   const [fileSearch, setFileSearch] = React.useState("");
-  const [selectedFilePath, setSelectedFilePath] = React.useState<string | null>(null);
+  const [selectedFilePath, setSelectedFilePath] = React.useState<string | null>(
+    null,
+  );
   const [reviewedFiles, setReviewedFiles] = React.useState<string[]>([]);
   const [searchRepoQuery, setSearchRepoQuery] = React.useState("");
 
   // Map data & Client cache
   const cacheRef = React.useRef<
-    Map<string, { graph: { nodes: GraphNode[]; edges: GraphEdge[] }; fileTree: FileNodeItem[] }>
+    Map<
+      string,
+      {
+        graph: { nodes: GraphNode[]; edges: GraphEdge[] };
+        fileTree: FileNodeItem[];
+      }
+    >
   >(new Map());
 
   // Seed cache with SSR data if available
@@ -70,11 +84,12 @@ export function CodebaseMapCockpit({
     cacheRef.current.set(initialRepoId, initialMapData);
   }
 
-  const [graphData, setGraphData] = React.useState<{ nodes: GraphNode[]; edges: GraphEdge[] } | null>(
-    initialMapData?.graph || null
-  );
+  const [graphData, setGraphData] = React.useState<{
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+  } | null>(initialMapData?.graph || null);
   const [treeData, setTreeData] = React.useState<FileNodeItem[] | null>(
-    initialMapData?.fileTree || null
+    initialMapData?.fileTree || null,
   );
   const [isLoadingMap, setIsLoadingMap] = React.useState(false);
 
@@ -168,7 +183,8 @@ export function CodebaseMapCockpit({
     (r) =>
       r.name.toLowerCase().includes(searchRepoQuery.toLowerCase()) ||
       r.fullName.toLowerCase().includes(searchRepoQuery.toLowerCase()) ||
-      (r.language && r.language.toLowerCase().includes(searchRepoQuery.toLowerCase()))
+      (r.language &&
+        r.language.toLowerCase().includes(searchRepoQuery.toLowerCase())),
   );
 
   // Filtered file tree
@@ -179,10 +195,15 @@ export function CodebaseMapCockpit({
       return nodes
         .map((node) => {
           if (node.type === "file") {
-            return node.name.toLowerCase().includes(fileSearch.toLowerCase()) ? node : null;
+            return node.name.toLowerCase().includes(fileSearch.toLowerCase())
+              ? node
+              : null;
           }
           const children = node.children ? filter(node.children) : [];
-          if (children.length > 0 || node.name.toLowerCase().includes(fileSearch.toLowerCase())) {
+          if (
+            children.length > 0 ||
+            node.name.toLowerCase().includes(fileSearch.toLowerCase())
+          ) {
             return { ...node, children };
           }
           return null;
@@ -211,7 +232,8 @@ export function CodebaseMapCockpit({
               Codebase Architecture Maps
             </h1>
             <p className="text-xs text-muted-foreground font-sans">
-              Select a repository to explore its real-time AST dependency graph and activate the AI Archaeologist.
+              Select a repository to explore its real-time AST dependency graph
+              and activate the AI Archaeologist.
             </p>
           </div>
 
@@ -283,7 +305,9 @@ export function CodebaseMapCockpit({
                           <>
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-border/60 bg-secondary/50 text-[10.5px] font-mono text-foreground">
                               <span className="h-1.5 w-1.5 rounded-full bg-crimson" />
-                              <span>{repo.deprecatedApisCount ?? 0} Flagged</span>
+                              <span>
+                                {repo.deprecatedApisCount ?? 0} Flagged
+                              </span>
                             </span>
 
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-border/60 bg-secondary/50 text-[10.5px] font-mono text-foreground">
@@ -292,7 +316,9 @@ export function CodebaseMapCockpit({
                             </span>
 
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-border/60 bg-secondary/50 text-[10.5px] font-mono text-muted-foreground">
-                              <span>{repo.outdatedDepsCount ?? 0} Outdated</span>
+                              <span>
+                                {repo.outdatedDepsCount ?? 0} Outdated
+                              </span>
                             </span>
                           </>
                         ) : (
@@ -348,7 +374,10 @@ export function CodebaseMapCockpit({
                     {previewRepo?.fullName}
                   </h2>
                   <p className="text-xs text-muted-foreground font-sans">
-                    Default branch: <span className="font-mono text-foreground">{previewRepo?.defaultBranch}</span>
+                    Default branch:{" "}
+                    <span className="font-mono text-foreground">
+                      {previewRepo?.defaultBranch}
+                    </span>
                   </p>
                 </div>
 
@@ -370,9 +399,13 @@ export function CodebaseMapCockpit({
                     Flagged Deprecations
                   </span>
                   <p className="text-lg font-bold text-crimson font-mono">
-                    {previewRepo?.lastScanAt ? (previewRepo.deprecatedApisCount ?? 0) : "—"}
+                    {previewRepo?.lastScanAt
+                      ? (previewRepo.deprecatedApisCount ?? 0)
+                      : "—"}
                   </p>
-                  <p className="text-[10.5px] text-muted-foreground">AST syntax violations</p>
+                  <p className="text-[10.5px] text-muted-foreground">
+                    AST syntax violations
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
@@ -380,9 +413,13 @@ export function CodebaseMapCockpit({
                     Verified Fixed
                   </span>
                   <p className="text-lg font-bold text-emerald-400 font-mono">
-                    {previewRepo?.lastScanAt ? (previewRepo.verifiedFixedCount ?? 0) : "—"}
+                    {previewRepo?.lastScanAt
+                      ? (previewRepo.verifiedFixedCount ?? 0)
+                      : "—"}
                   </p>
-                  <p className="text-[10.5px] text-muted-foreground">Auto-resurrected</p>
+                  <p className="text-[10.5px] text-muted-foreground">
+                    Auto-resurrected
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
@@ -390,9 +427,13 @@ export function CodebaseMapCockpit({
                     Outdated Deps
                   </span>
                   <p className="text-lg font-bold text-amber-400 font-mono">
-                    {previewRepo?.lastScanAt ? (previewRepo.outdatedDepsCount ?? 0) : "—"}
+                    {previewRepo?.lastScanAt
+                      ? (previewRepo.outdatedDepsCount ?? 0)
+                      : "—"}
                   </p>
-                  <p className="text-[10.5px] text-muted-foreground">Drifted versions</p>
+                  <p className="text-[10.5px] text-muted-foreground">
+                    Drifted versions
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
@@ -402,23 +443,37 @@ export function CodebaseMapCockpit({
                   <p className="text-lg font-bold text-foreground font-mono truncate">
                     {previewRepo?.language || "TypeScript"}
                   </p>
-                  <p className="text-[10.5px] text-muted-foreground">React 19 / Next 15</p>
+                  <p className="text-[10.5px] text-muted-foreground">
+                    React 19 / Next 15
+                  </p>
                 </div>
               </div>
 
               {/* Architecture & Modernization Readiness Status */}
               <div className="space-y-2.5 rounded-xl border border-border/60 bg-secondary/50 p-3.5">
                 <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-muted-foreground">AST Modernization Sweep:</span>
-                  <span className="text-emerald-400 font-semibold">Active &amp; Armed</span>
+                  <span className="text-muted-foreground">
+                    AST Modernization Sweep:
+                  </span>
+                  <span className="text-emerald-400 font-semibold">
+                    Active &amp; Armed
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-muted-foreground">AI Archaeologist:</span>
-                  <span className="text-crimson font-semibold">Vertex AI Grounded</span>
+                  <span className="text-muted-foreground">
+                    AI Archaeologist:
+                  </span>
+                  <span className="text-crimson font-semibold">
+                    Vertex AI Grounded
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-muted-foreground">Autonomous PR Engine:</span>
-                  <span className="text-foreground font-semibold">Nightly at 02:00 UTC</span>
+                  <span className="text-muted-foreground">
+                    Autonomous PR Engine:
+                  </span>
+                  <span className="text-foreground font-semibold">
+                    Nightly at 02:00 UTC
+                  </span>
                 </div>
               </div>
 
@@ -477,8 +532,8 @@ export function CodebaseMapCockpit({
           </div>
 
           {/* TAB 1: ARCHITECTURE NODE GRAPH */}
-          {activeTab === "graph" && (
-            isLoadingMap ? (
+          {activeTab === "graph" &&
+            (isLoadingMap ? (
               <GraphCanvasSkeleton />
             ) : graphData ? (
               <ArchitectureNodeGraph
@@ -488,17 +543,18 @@ export function CodebaseMapCockpit({
                 onBack={handleBackToRepos}
                 isSidebarOpen={isAiSidebarOpen}
                 onSendToMigration={(node) => {
-                  router.push(`/dashboard/migration-studio/review?${activeRepoId ? `repo=${activeRepoId}&` : ""}file=${encodeURIComponent(node.path)}`);
+                  router.push(
+                    `/dashboard/migration-studio/review?${activeRepoId ? `repo=${activeRepoId}&` : ""}file=${encodeURIComponent(node.path)}`,
+                  );
                 }}
               />
             ) : (
               <GraphCanvasSkeleton />
-            )
-          )}
+            ))}
 
           {/* TAB 2: CODE FILES EXPLORER */}
-          {activeTab === "files" && (
-            isLoadingMap ? (
+          {activeTab === "files" &&
+            (isLoadingMap ? (
               <FileTreeSkeleton />
             ) : treeData ? (
               <CodebaseFileTree
@@ -512,8 +568,7 @@ export function CodebaseMapCockpit({
               />
             ) : (
               <FileTreeSkeleton />
-            )
-          )}
+            ))}
         </div>
 
         {/* DEDICATED REPOSITORY FOOTER (Overflow-Y enabled for smaller screens, no overlapping) */}
@@ -556,8 +611,12 @@ export function CodebaseMapCockpit({
             )}
 
             <div className="hidden md:inline-flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
-              <span className={`h-1.5 w-1.5 rounded-full ${selectedRepo?.lastScanAt ? "bg-emerald-400" : "bg-muted-foreground"}`} />
-              <span>{selectedRepo?.lastScanAt ? "Nightly AST Armed" : "Scan Queued"}</span>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${selectedRepo?.lastScanAt ? "bg-emerald-400" : "bg-muted-foreground"}`}
+              />
+              <span>
+                {selectedRepo?.lastScanAt ? "Nightly AST Armed" : "Scan Queued"}
+              </span>
             </div>
           </div>
         </div>

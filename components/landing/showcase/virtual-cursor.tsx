@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { cn } from "@/lib/utils";
 
 export interface VirtualCursorProps {
   x: number; // percentage 0-100
@@ -20,6 +21,11 @@ export function VirtualCursor({
   label,
   color = "#FF2A5F",
 }: VirtualCursorProps) {
+  // Collision-aware position computation (similar to shadcn/radix popover collision boundary)
+  const isRightEdge = x > 65;
+  const isBottomEdge = y > 80;
+  const isTopEdge = y < 15;
+
   return (
     <AnimatePresence>
       {visible && (
@@ -70,16 +76,20 @@ export function VirtualCursor({
             />
           </svg>
 
-          {/* Optional Action Badge */}
+          {/* Optional Collision-Aware Action Badge */}
           <AnimatePresence>
             {label && (
               <motion.div
-                initial={{ opacity: 0, y: 4, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 2, scale: 0.95 }}
-                className="ml-4 -mt-2 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#2B1832] bg-[#130D16]/95 px-2.5 py-1 text-[11px] font-mono font-medium text-white shadow-2xl backdrop-blur-md"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className={cn(
+                  "absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#2B1832] bg-[#130D16]/95 px-2.5 py-1 text-[11px] font-mono font-medium text-white shadow-2xl backdrop-blur-md pointer-events-none",
+                  isRightEdge ? "right-full mr-3.5" : "left-full ml-3.5",
+                  isBottomEdge ? "bottom-0 mb-1" : isTopEdge ? "top-full mt-2" : "top-0 -mt-1"
+                )}
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#FF2A5F] animate-pulse" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#FF2A5F] animate-pulse shrink-0" />
                 <span>{label}</span>
               </motion.div>
             )}

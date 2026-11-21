@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Flame } from "lucide-react";
+import { Flame, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession, type SessionData } from "@/hooks/use-session";
 
@@ -70,28 +70,14 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
           </div>
         </Link>
 
-        {/* Center: Anchor buttons (NO URL # HASHES) */}
-        <div className="hidden md:flex items-center gap-9 font-medium text-sm text-zinc-300">
-          <button
-            type="button"
-            onClick={() => scrollToSection("engine")}
-            className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
-          >
-            Engine
-          </button>
+        {/* Center: Anchor buttons (Set 1: Studio • Architecture • Security • Codemods • Pipeline) */}
+        <div className="hidden md:flex items-center gap-7 lg:gap-8 font-medium text-sm text-zinc-300">
           <button
             type="button"
             onClick={() => scrollToSection("simulation")}
             className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
           >
-            Live Simulation
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection("pipeline")}
-            className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
-          >
-            Nightly Pipeline
+            Studio
           </button>
           <button
             type="button"
@@ -99,6 +85,27 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
             className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
           >
             Architecture
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollToSection("security")}
+            className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
+          >
+            Security
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollToSection("codemods")}
+            className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
+          >
+            Codemods
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollToSection("pipeline")}
+            className="cursor-pointer transition-colors hover:text-white hover:drop-shadow-[0_0_8px_rgba(255,42,95,0.6)]"
+          >
+            Pipeline
           </button>
         </div>
 
@@ -108,11 +115,12 @@ export function LandingNavbar({ initialSession }: LandingNavbarProps) {
             <Link
               href="/dashboard"
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border border-[#FF2A5F] bg-[#FF2A5F] font-bold text-sm text-white shadow-[0_0_20px_rgba(255,42,95,0.45)] transition-all hover:bg-[#E11D48] hover:shadow-[0_0_25px_rgba(255,42,95,0.7)]",
+                "group inline-flex items-center gap-1.5 rounded-full border border-[#FF2A5F] bg-[#FF2A5F] font-bold text-sm text-white shadow-[0_0_20px_rgba(255,42,95,0.45)] transition-all hover:bg-[#E11D48] hover:shadow-[0_0_25px_rgba(255,42,95,0.7)]",
                 isScrolled ? "px-5 py-2" : "px-6 py-2.5"
               )}
             >
-              <span>Dashboard →</span>
+              <span>Dashboard</span>
+              <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
             </Link>
           ) : (
             <div className="flex items-center gap-4">

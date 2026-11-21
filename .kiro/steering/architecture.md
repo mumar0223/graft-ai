@@ -6,7 +6,7 @@ inclusion: always
 
 ## Route Groups and Navigation
 
-- Keep `app/page.tsx` as the public landing page at `/`. The implemented landing page has four sections: hero and dual-window showcase, capability pipeline, live modernization slider, and the minimalist CTA footer.
+- Keep `app/page.tsx` as the public landing page at `/`. The landing page has three core sections: Hero with Flagship Agent Studio Swarm, four alternating capability cards anchored at `#architecture`, `#security`, `#codemods`, and `#pipeline`, and the upgraded high-conversion CTA card with the comprehensive multi-column dark footer from `components/navigation/landing-footer.tsx`. The redundant ModernizationSlider section is not part of the active landing flow.
 - Keep authentication screens in `app/(auth)/`: `/login` and `/signup`. Authenticated users must be redirected to `/dashboard`; unauthenticated users must not reach protected workspace routes.
 - Keep the protected product cockpit in `app/(app)/`: `/dashboard` uses the two-panel workspace layout, with a fixed 250px left sidebar and a full-width analytics main panel, and must enforce authentication on the server.
 - Use Next.js 16 App Router Server Components by default. Add `"use client"` only for hooks, browser APIs, form state, or interactive client behavior.
@@ -24,6 +24,7 @@ inclusion: always
 - At `scrollY <= 20`, render the flush navbar at `top-0` with `max-w-7xl` (1280px), `h-[74px]`, transparent background, and no visible border.
 - At `scrollY > 20`, render the navbar exactly one percent smaller with `max-w-[1265px]` and `h-[72px]`, rounded-full geometry, frosted obsidian translucency, `backdrop-blur-2xl`, and `border-white/[0.08]`.
 - Use `useSession()` in the landing navbar and CTA controls. The hook fetches `/api/auth/session` on mount, revalidates on window focus, exposes `isAuthenticated`, `user`, `isLoading`, and `mutate`, and never exposes the session token to client code.
+- Center navigation uses five single-word power links: `Studio`, `Architecture`, `Security`, `Codemods`, and `Pipeline`. Map them to `#simulation`, `#architecture`, `#security`, `#codemods`, and `#pipeline` through hashless `scrollToSection()` calls. These controls must scroll smoothly without mutating the browser URL.
 - Use programmatic `scrollToSection()` smooth scrolling for landing-page navigation. Do not use hash anchors for these controls and do not mutate the browser URL with `#` fragments.
 - Render `Dashboard →` for authenticated visitors and `Sign In` plus `Get Started` for guests. The hero and footer CTA controls route authenticated users to `/dashboard` and guests to `/signup`.
 
