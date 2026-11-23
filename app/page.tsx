@@ -63,7 +63,7 @@ export default async function LandingPage() {
               Autonomous Systems Cockpit
             </span>
             <h2 className="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
-              Built for Zero-Regression Modernization
+              Built for Sandbox-Verified Modernization
             </h2>
             <p className="mt-3 text-base text-zinc-400 leading-relaxed">
               Real-time telemetry across Security Watch, 3D Architecture,

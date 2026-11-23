@@ -10,7 +10,7 @@ import { withAiRetry } from "@/lib/ai/autonomous-runner";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import {
   verifyAndSelfHealWithE2B,
-  runIsolatedSandboxCheck,
+  runStaticAstCheck,
   type E2BVerificationResult,
 } from "@/lib/sandbox/e2b-verifier";
 
@@ -406,15 +406,16 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       ];
 
       // Read real user system settings
-      const userSettings = (repo.user?.settings as Record<string, any>) || {};
-      const useIsolatedContainer = userSettings.isolatedContainer ?? true;
+      const userSettings = (repo.user?.settings as Record<string, unknown> | null) || {};
+      // Both gates default to on; only an explicit false disables them.
+      const useIsolatedContainer = userSettings.isolatedContainer !== false;
       const strictInvariants =
-        userSettings.strictInvariants ?? userSettings.strictTypeScript ?? true;
+        (userSettings.strictInvariants ?? userSettings.strictTypeScript) !== false;
 
       let verification: E2BVerificationResult;
       if (!useIsolatedContainer) {
         // Fast in-memory static AST & syntax verification pass (when cloud sandbox is disabled in settings)
-        const staticCheck = await runIsolatedSandboxCheck({ files: candidateFiles });
+        const staticCheck = runStaticAstCheck(candidateFiles);
         verification = {
           ok: staticCheck.ok,
           attempts: 1,
@@ -425,6 +426,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
             ...staticCheck.logs,
           ],
           durationMs: Date.now() - step4Start,
+          badge: "Static AST Syntax Check (isolated container disabled)",
           exitCode: staticCheck.exitCode,
           stderr: staticCheck.stderr,
           stdout: staticCheck.stdout,
@@ -449,9 +451,10 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
           ? `[SandboxVerify] Verification Suite Passed: 0 syntax or AST invariant errors detected (Attempts: ${verification.attempts}/3).`
           : `[SandboxVerify] Sandbox verification failed after ${verification.attempts}/3 attempts. Withholding code from GitHub.`,
       ];
+      // Record the verification mode that actually ran; static mode is weaker than E2B.
+      const ranInE2B = useIsolatedContainer && Boolean(process.env.E2B_API_KEY);
       const toolCalls = [
-        "e2b_cloud_sandbox",
-        "isolated_container_runner",
+        ...(ranInE2B ? ["e2b_cloud_sandbox", "isolated_container_runner"] : ["static_ast_fallback"]),
         "ast_invariant_check",
         ...(verification.attempts > 1 ? ["ai_self_healing_fixer"] : []),
       ];
@@ -563,8 +566,8 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       const prTitle = `chore(modernization): upgrade ${step1Result.outdatedCount || 0} dependencies and verify AST invariants`;
 
       // Read real user system settings
-      const userSettings = (repo.user?.settings as Record<string, any>) || {};
-      const autoOpenPRs = Boolean(userSettings.autoOpenPRs);
+      const userSettings = (repo.user?.settings as Record<string, unknown> | null) || {};
+      const autoOpenPRs = userSettings.autoOpenPRs === true;
 
       let prUrl = "";
       let prNumber: number | null = null;
@@ -944,7 +947,14 @@ export const nightlyModernizationCron = inngest.createFunction(
       };
     }
 
+    // One idempotency key per repository per UTC day: Inngest drops duplicate
+    // event IDs, so a cron retry cannot dispatch the same nightly scan twice.
+    // Memoized in a step so replays reuse the same date even across midnight.
+    const sweepDate = await step.run("resolve-sweep-date", () =>
+      new Date().toISOString().slice(0, 10),
+    );
     const fanOutEvents = repositories.map((repo: { id: string; name: string; fullName: string }) => ({
+      id: `nightly-${repo.id}-${sweepDate}`,
       name: "repo/modernize.requested" as const,
       data: {
         repositoryId: repo.id,
@@ -972,12 +982,31 @@ export const verifyPullRequest = inngest.createFunction(
   async ({ event, step }) => {
     const { taskId, prNumber } = event.data;
 
-    const verification = await step.run("run-isolated-test-harness", async () => {
+    // Report the persisted Stage 4 sandbox result for this ScanJob. Nothing here is
+    // assumed to have passed: a missing record is reported as UNVERIFIED.
+    const verification = await step.run("read-stage4-verification-receipt", async () => {
+      const job = await prisma.scanJob.findUnique({
+        where: { id: taskId },
+        select: { stageLogs: true },
+      });
+      const stageLogs =
+        job?.stageLogs && typeof job.stageLogs === "object" && !Array.isArray(job.stageLogs)
+          ? (job.stageLogs as Record<string, unknown>)
+          : null;
+      const step4 =
+        stageLogs?.step4 && typeof stageLogs.step4 === "object"
+          ? (stageLogs.step4 as { status?: unknown; toolCalls?: unknown })
+          : null;
+
+      if (!step4) {
+        return { status: "UNVERIFIED" as const, sandboxPassed: false, mode: null, checkedAt: new Date().toISOString() };
+      }
+      const toolCalls = Array.isArray(step4.toolCalls) ? step4.toolCalls : [];
       return {
-        typecheckPassed: true,
-        lintPassed: true,
-        testsPassed: true,
-        verifiedAt: new Date().toISOString(),
+        status: step4.status === "completed" ? ("PASSED" as const) : ("FAILED" as const),
+        sandboxPassed: step4.status === "completed",
+        mode: toolCalls.includes("e2b_cloud_sandbox") ? "e2b" : "static_ast",
+        checkedAt: new Date().toISOString(),
       };
     });
 

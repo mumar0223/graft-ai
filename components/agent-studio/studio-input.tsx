@@ -63,7 +63,7 @@ export function StudioInput({
     },
     {
       title: "Synthesize Migration PR Patch",
-      desc: "Generate zero-regression code diffs & dependency bumps",
+      desc: "Generate sandbox-verified code diffs & dependency bumps",
       icon: GitPullRequest,
       prompt: "Synthesize an automated migration pull request with unified Git diffs to upgrade dependencies and modern APIs.",
     },

@@ -23,6 +23,11 @@ export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET;
 
+  // Fail closed in production: unsigned webhook deliveries are never accepted there.
+  if (!webhookSecret && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Webhook receiver is not configured." }, { status: 503 });
+  }
+
   if (webhookSecret) {
     const signature = req.headers.get("x-hub-signature-256");
     if (!verifyGitHubSignature(rawBody, signature, webhookSecret)) {
@@ -55,7 +60,7 @@ export async function POST(req: NextRequest) {
 
     const repo = await prisma.repository.findUnique({
       where: { fullName },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, user: { select: { settings: true } } },
     });
 
     if (!repo) {
@@ -74,9 +79,16 @@ export async function POST(req: NextRequest) {
         repositoryId: repo.id,
       });
 
-      // Autonomous auto-remediation PR upon webhook trigger:
-      // If unpatched critical/high CVEs are detected and safe fixes are available, open remediation PR
+      // Automatic remediation PRs require the owner's explicit opt-in through the
+      // `autoOpenPRs` setting (default false). Without it the audit is persisted for review only.
+      const ownerSettings =
+        repo.user?.settings && typeof repo.user.settings === "object" && !Array.isArray(repo.user.settings)
+          ? (repo.user.settings as Record<string, unknown>)
+          : {};
+      const autoRemediationAuthorized = ownerSettings.autoOpenPRs === true;
+
       if (
+        autoRemediationAuthorized &&
         audit &&
         audit.vulnerableCount > 0 &&
         (audit.criticalCount > 0 || audit.highCount > 0) &&
@@ -87,8 +99,8 @@ export async function POST(req: NextRequest) {
             userId: repo.userId,
             repositoryId: repo.id,
           });
-        } catch (autoRemediateErr) {
-          console.warn("[Webhook] Autonomous security fix PR skipped/errored:", autoRemediateErr);
+        } catch {
+          console.warn("[Webhook] Automatic security fix PR was skipped after a remediation error.");
         }
       }
     });

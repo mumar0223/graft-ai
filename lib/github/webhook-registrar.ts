@@ -17,13 +17,30 @@ export interface AutoRegisterWebhookResult {
   message: string;
 }
 
-export function getWebhookConfig() {
-  const appUrl = (
-    process.env.NEXT_PUBLIC_APP_URL || "https://graft.dev"
-  ).replace(/\/+$/, "");
-  const webhookUrl = `${appUrl}/api/webhooks/github`;
+export interface WebhookConfig {
+  appUrl: string | null;
+  webhookUrl: string | null;
+  webhookSecret: string;
+}
+
+/**
+ * Resolves the public webhook target from NEXT_PUBLIC_APP_URL. Returns null URLs when the
+ * variable is missing or not an http(s) URL so callers never register hooks against a
+ * domain this deployment does not own.
+ */
+export function getWebhookConfig(): WebhookConfig {
   const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET || "";
-  return { appUrl, webhookUrl, webhookSecret };
+  const raw = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  if (!raw) return { appUrl: null, webhookUrl: null, webhookSecret };
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { appUrl: null, webhookUrl: null, webhookSecret };
+    }
+  } catch {
+    return { appUrl: null, webhookUrl: null, webhookSecret };
+  }
+  return { appUrl: raw, webhookUrl: `${raw}/api/webhooks/github`, webhookSecret };
 }
 
 /**
@@ -43,6 +60,12 @@ export async function autoRegisterRepositoryWebhook(opts: {
   }
 
   const { webhookUrl, webhookSecret } = getWebhookConfig();
+  if (!webhookUrl) {
+    return {
+      success: false,
+      message: "Webhook registration skipped: NEXT_PUBLIC_APP_URL is not configured.",
+    };
+  }
 
   const ghHeaders: Record<string, string> = {
     Authorization: `Bearer ${githubAccessToken}`,
@@ -154,6 +177,12 @@ export async function removeRepositoryWebhook(opts: {
   }
 
   const { webhookUrl } = getWebhookConfig();
+  if (!webhookUrl) {
+    return {
+      success: false,
+      message: "Webhook removal skipped: NEXT_PUBLIC_APP_URL is not configured.",
+    };
+  }
 
   const ghHeaders: Record<string, string> = {
     Authorization: `Bearer ${githubAccessToken}`,

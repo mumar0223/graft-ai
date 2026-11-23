@@ -184,8 +184,8 @@ export function ConnectReposView({
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
               Authorize Graft to discover repositories, run automated AST
-              deprecation scans, and open verified modernization pull requests
-              at 02:00 AM.
+              deprecation scans every night, and stage verified modernization
+              patches for your review.
             </p>
 
             <div className="pt-2">

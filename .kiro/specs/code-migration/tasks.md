@@ -48,7 +48,7 @@
   - [x] 10.5 Add authenticated Vertex synthesis and GitHub branch/PR push APIs.
 - [x] 11. Implement pipeline streaming, E2B verification, and notification refresh.
   - [x] 11.1 Update stages 1–5 with immediate RUNNING state, per-stage logs, tool calls, and durations.
-  - [x] 11.2 Add E2B `/home/user/repo` and `/home/user/patch.*` micro-VM verification with AST fallback.
+  - [x] 11.2 Add E2B micro-VM verification (candidates under `/home/user/repo/<path>` or `/home/user/workspace/<path>`) with AST fallback.
   - [x] 11.3 Add targeted `scanJobId` SSE, stale RUNNING recovery, repository-switch isolation, and active-stage elapsed time.
   - [x] 11.4 Add SUCCESS/ERROR Notification persistence and user-scoped notification API operations.
   - [x] 11.5 Add zero-polling `graft:fetch-notifications` refresh and completion/error toasts.

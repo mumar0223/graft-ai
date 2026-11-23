@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local, gitignored folders that are not part of the application source.
+    ".npm-cache/**",
+    "inngest-bin/**",
+    "sample/**",
+    "scripts/**",
   ]),
 ]);
 

@@ -115,6 +115,8 @@ inclusion: always
 - Persist each stage's name, status, logs, tool calls, and stage-specific duration on the user-owned `ScanJob`. Never reuse a total pipeline duration for individual stages.
 - Stage 2 must scan real source structure, persist user-owned deprecation findings, update the architecture graph, and save health state. Stage 3 must ground Vertex AI generation in the detected ecosystem and manifest. Stage 4 must parse synthesized patches with the TypeScript compiler API. Stage 5 must verify the default branch head through the authenticated GitHub API and produce branch/PR metadata.
 - Preserve the existing workflow boundaries for `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, and `verifyPullRequest` alongside `modernizeRepository`.
+- `nightlyModernizationCron` sends each fan-out event with the idempotency ID `nightly-<repositoryId>-<YYYY-MM-DD>`, using a date memoized in `step.run`, so cron retries cannot double-dispatch. It currently dispatches every `scanEnabled` repository at 00:00 UTC. Per-repository `scanHour`, `scanMinute`, and `scanFrequency` are persisted by the schedule view but are not yet used to filter dispatch; UI copy must not promise a specific per-repository run time until that filter exists.
+- `verifyPullRequest` reports the persisted Stage 4 receipt (`PASSED`, `FAILED`, or `UNVERIFIED`, plus `e2b` or `static_ast` mode) from the ScanJob. It must never return hardcoded pass values for typecheck, lint, or tests.
 
 ## Real-Time Modernization UI
 
@@ -134,7 +136,7 @@ inclusion: always
 
 ## Migration Pipeline, E2B, and Notifications
 
-- Each durable modernization stage must write its own `stage`, `currentStageName`, `status`, logs, tool calls, and duration before and after execution. Stage 4 uses E2B Cloud Micro-VMs at `/home/user/repo` and `/home/user/patch.*` when configured, with a TypeScript AST fallback when no E2B key exists.
+- Each durable modernization stage must write its own `stage`, `currentStageName`, `status`, logs, tool calls, and duration before and after execution. Stage 4 uses E2B Cloud Micro-VMs with candidates under `/home/user/repo/<path>` (cloned repository) or `/home/user/workspace/<path>` (scratch workspace) when configured, with a TypeScript AST fallback when no E2B key exists.
 - Stage 5 verifies the default branch head, creates a modernization branch, opens a GitHub PR, and records real PR metadata when the authenticated GitHub token permits it.
 - `/api/modernize/stream` accepts `repositoryId` or targeted `scanJobId`, emits initial and changed ScanJob snapshots over SSE, recovers RUNNING jobs older than three minutes to FAILED, and emits `done` on terminal state or abort.
 - Store SUCCESS and ERROR pipeline outcomes in the user-owned `Notification` model. Notification reads, writes, updates, and deletes must remain user-scoped.
@@ -226,13 +228,14 @@ inclusion: always
 - `lib/sandbox/e2b-verifier.ts` is the universal pre-push verification boundary. Security Watch remediation, AI security-fix and modernization tools, Inngest Stage 5, and webhook-triggered fixes must verify candidate files before creating a GitHub branch or commit.
 - The verifier detects Node, Python, Rust, or Go candidates, runs the bounded ecosystem check in one E2B micro-VM session, and returns on the first successful attempt. Failed attempts may invoke a five-step Gemini repair loop, write repaired candidate contents back into the same VM, and retry up to three total verification attempts.
 - The shared GitHub engine consumes repaired files only after a passing verification result. A failed result carries `exitCode`, `stderr`, `stdout`, `failedFiles`, attempt count, and a user-actionable diagnostic. No branch, commit, or PR is allowed after the Stage 4 safety abort.
-- E2B teardown is unconditional through `finally`/`sbx.kill()`. When E2B is unavailable, the verifier uses an in-memory TypeScript AST fallback and records the weaker verification badge. Candidate path validation, command restrictions, token-safe clone handling, and complete sandbox resource isolation remain required security hardening.
+- E2B teardown is unconditional through `finally`/`sbx.kill()`. When E2B is unavailable, the verifier uses an in-memory TypeScript AST fallback and records the weaker verification badge. Candidate path validation, fixed verification commands, a manifest-based path handoff, and token-safe cloning through an environment-scoped git credential helper are implemented. E2B SDK `CommandExitError` results are converted back into exit codes so failed checks reach the repair loop. Complete resource isolation beyond the E2B VM boundary remains a hardening goal.
 
 ## Autonomous GitHub Webhook Registration & External Triggers
 
+- `getWebhookConfig()` derives the hook URL only from `NEXT_PUBLIC_APP_URL`. When it is unset, registration and removal return a skipped result instead of targeting a fallback domain.
 - `POST /api/repositories` calls `autoRegisterRepositoryWebhook()` after creating an authenticated user-owned repository. `lib/github/webhook-registrar.ts` creates or reuses the `/api/webhooks/github` hook with `push`, `dependabot_alert`, and `repository_vulnerability_alert` subscriptions.
 - The webhook route verifies `x-hub-signature-256` with constant-time HMAC SHA-256 when configured, recognizes `ping`, push, Dependabot, and repository vulnerability events, and uses Next.js `after()` to return a fast HTTP 202 while running the user-owned audit in the background.
-- Background vulnerability findings may flow through the same pre-push E2B gate and shared PR engine. Automatic remediation must remain subject to an explicit user or repository policy authorization; the current automatic webhook remediation path is a visible hardening boundary rather than a substitute for consent.
+- Background vulnerability findings may flow through the same pre-push E2B gate and shared PR engine. Automatic webhook remediation runs only when the owner's `settings.autoOpenPRs === true`. With the default `false`, webhook events audit and persist findings without any GitHub write.
 - Webhook registration and event handling must be idempotent, timeout-bounded, user-scoped, and redacted. Missing production secrets, raw provider diagnostics, global repository lookups, and unbounded webhook requests are failures to fix rather than valid success states.
 
 ## Developer-Native Iconography
@@ -315,7 +318,7 @@ inclusion: always
 ## System Settings and Autonomous PR Safety Pipeline
 
 - `User.settings` accepts the three operational controls `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`; `strictTypeScript` remains a backward-compatible alias for the invariant gate. Retire `themeMode` and `colorAccent` as cosmetic ghost fields and reject them at the settings API boundary.
-- Stage 4 Sandbox Verification reads `user.settings.isolatedContainer`. When enabled it uses the E2B cloud micro-VM; when disabled it uses the in-memory static AST check and records that weaker verification mode.
+- Stage 4 Sandbox Verification reads `user.settings.isolatedContainer`. When enabled it uses the E2B cloud micro-VM; when disabled it calls `runStaticAstCheck()` directly (never E2B) and records `static_ast_fallback` in the stage tool calls.
 - Stage 5 PR Generation reads `user.settings.autoOpenPRs`. When false it must not create a GitHub branch, commit, or PR; it stores verified diffs as `STAGED` in PostgreSQL and creates an in-app review notification. When true it may create the authorized branch and GitHub PR after all verification gates pass.
 - Rebrand the third setting as **AI Command Runner & Multi-Ecosystem Invariant Gate**. It covers TypeScript/TSX, Python, Rust, and Go checks plus the bounded three-attempt, five-step-per-retry AI self-healing flow.
 

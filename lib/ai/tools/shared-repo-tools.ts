@@ -978,15 +978,10 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
             })
           )
           .min(1)
-          .describe("Array of candidate files to write and verify in the sandbox"),
-        command: z
-          .string()
-          .optional()
-          .describe(
-            "Optional verification command to execute (e.g. 'node --check lib/auth.ts', 'python3 -m py_compile app.py'). Defaults to ecosystem syntax check."
-          ),
+          .max(50)
+          .describe("Array of candidate files to write and verify in the sandbox. The sandbox runs fixed ecosystem checks (TypeScript parser, node --check, Python compile, cargo check, go vet); free-form shell commands are not accepted."),
       }),
-      execute: async ({ files, command }) => {
+      execute: async ({ files }) => {
         const toolId = `tool-e2b-${Date.now()}`;
         ctx.onToolDelta?.({
           toolCall: {
@@ -999,7 +994,7 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
         });
 
         try {
-          const res = await runIsolatedSandboxCheck({ files, command });
+          const res = await runIsolatedSandboxCheck({ files });
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,

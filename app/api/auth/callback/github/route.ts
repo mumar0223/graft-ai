@@ -239,10 +239,11 @@ export async function GET(req: Request) {
     );
 
     return NextResponse.redirect(new URL("/dashboard", origin));
-  } catch (err: any) {
-    console.error("GitHub Callback Exception:", err);
+  } catch (err: unknown) {
+    // Log only the error class; raw messages can carry Prisma, host, or token details.
+    console.error("GitHub OAuth callback failed:", err instanceof Error ? err.name : "UnknownError");
     return NextResponse.redirect(
-      new URL(`/dashboard/connect?error=${encodeURIComponent(err.message || "OAuth exchange failed")}`, origin)
+      new URL(`/dashboard/connect?error=${encodeURIComponent("GitHub sign-in failed. Please try again.")}`, origin)
     );
   }
 }

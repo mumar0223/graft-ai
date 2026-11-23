@@ -533,7 +533,7 @@ export function SecurityWatchShowcase() {
       case "apache":
         return (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#2B102F] via-[#17091C] to-[#0D0611]">
-            <div className="rounded border border-white/10 bg-white/5 px-3 py-1 font-serif text-sm font-bold tracking-widest text-white shadow-inner">
+            <div className="rounded border border-white/10 bg-white/5 px-3 py-1 font-sans text-sm font-bold tracking-widest text-white shadow-inner">
               <span className="text-[#FF2A5F]">/</span>APACHE
             </div>
           </div>

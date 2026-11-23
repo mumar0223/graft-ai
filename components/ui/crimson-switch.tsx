@@ -23,7 +23,9 @@ export function CrimsonSwitch({
   label,
   description,
 }: CrimsonSwitchProps) {
-  const switchId = id || React.useId();
+  // Call useId unconditionally so hook order never changes between renders.
+  const generatedId = React.useId();
+  const switchId = id || generatedId;
 
   return (
     <div className={cn("flex items-center justify-between gap-4", className)}>

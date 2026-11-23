@@ -89,7 +89,7 @@ const QUICK_PROMPT_CHIPS = [
   },
   {
     title: "Synthesize Migration PR Patch",
-    desc: "Generate zero-regression code diffs & dependency bumps",
+    desc: "Generate sandbox-verified code diffs & dependency bumps",
     icon: GitPullRequest,
   },
   {

@@ -29,7 +29,7 @@ Enterprise codebases do not die with a bang; they slowly decay under the weight 
 
 Thousands of production web applications remain trapped on legacy versions (React 15–18, Next.js 12–15, deprecated Node APIs) because engineering teams fear breaking undocumented runtime behavior.
 
-**Graft AI** is an autonomous modernization cockpit built to perform **Codebase Resurrection**. Instead of relying on manual refactoring sprints or hallucinated generic AI prompts, Graft AI combines **deterministic AST (Abstract Syntax Tree) transformation engines, 3D caller-callee blast radius graphs, and autonomous Inngest agent sweeps** to safely upgrade legacy applications to modern standards (Next.js 16, React 19, modern async boundaries) with verified, zero-regression GitHub pull requests.
+**Graft AI** is an autonomous modernization cockpit built to perform **Codebase Resurrection**. Instead of relying on manual refactoring sprints or hallucinated generic AI prompts, Graft AI combines **deterministic AST (Abstract Syntax Tree) transformation engines, 3D caller-callee blast radius graphs, and autonomous Inngest agent sweeps** to safely upgrade legacy applications to modern standards (Next.js 16, React 19, modern async boundaries) with sandbox-verified GitHub pull requests that you review before anything is pushed.
 
 ---
 
@@ -71,9 +71,9 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 * **AI Archaeologist Sidebar:** Ask deep architectural questions about any file, historical commit reasonings, or potential refactoring risks.
 
 ### 🌙 3. Nightly Automations (Autonomous Inngest Engine)
-* **Zero-Touch Scheduled Sweeps:** Runs cron workflows every night at 2:00 AM UTC via Inngest.
+* **Zero-Touch Scheduled Sweeps:** An Inngest cron (`0 0 * * *`, midnight UTC) fans out a sweep to every monitored repository.
 * **Morning Briefings:** Wakes developers up with a pre-staged PR containing deprecation fixes, security patches, and changelog summaries.
-* **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database and automatically queues remediation branches.
+* **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database. GitHub push and Dependabot webhooks trigger a fresh audit; remediation PRs open automatically only when you enable `autoOpenPRs` in Settings.
 
 ### 🛡️ 4. Security Watch & Codemod Synthesis
 * **Precision AST Codemod Engine:** Performs deterministic code transformations including:
@@ -103,7 +103,7 @@ flowchart TD
 1. **Dependency Sentinel:** Audits Node.js, Python, Rust, and Go manifests against the live OSV vulnerability database and package registries.
 2. **Deep AST Archaeologist:** Scans codebase syntax trees for breaking API usages, deprecated lifecycle methods, and maps circular dependencies.
 3. **AI Codemod Synthesizer:** Grounds Google Vertex AI (Gemini 3.7 Flash) with repository context to synthesize deterministic AST refactoring patches.
-4. **Isolated Sandbox Verification:** Boots an isolated E2B micro-VM to execute build and typecheck gates (`npx tsc --noEmit`) with multi-attempt self-healing loops and an AST fallback.
+4. **Isolated Sandbox Verification:** Boots an isolated E2B micro-VM and runs fixed ecosystem checks: the TypeScript compiler parser for TS/TSX, `node --check` for JavaScript, Python `compile()`, `cargo check`, and `go vet`. Failures get up to three attempts with AI repair in between, and a failed gate blocks the push. Without E2B, a syntax-only TypeScript compiler API check runs instead and is labeled as the weaker mode.
 5. **Autonomous PR Generation:** Stages verified patches in PostgreSQL for developer review, or automatically opens a pull request on GitHub when `autoOpenPRs` is enabled.
 
 ---
@@ -143,13 +143,13 @@ By following structured requirement checklists, Kiro Agent delivered complex AST
 To ensure rapid iteration without regressions, custom event-driven hooks were configured to run automatically inside Kiro IDE:
 * **Global TypeScript Guard (`verification.json`):** Triggers `npx tsc --noEmit` on every `.ts` and `.tsx` file save, immediately catching type errors before they compound.
 * **Prisma Schema Generator (`migration-integration.json`):** Automatically regenerates the Prisma client via `npx prisma generate` whenever `prisma/schema.prisma` is saved.
-* **AST Function Guard (`analyzer-integration.json`):** Typechecks Inngest background functions on save via `npx tsc --noEmit`.
+* **Inngest Workflow Lint (`analyzer-integration.json`):** Runs `npx eslint lib/inngest/functions` whenever a durable workflow is saved, adding lint coverage on top of the global typecheck.
 
 ### 4. Zero-Drift Engineering via Steering Docs (`.kiro/steering/`)
 Five active steering documents guided Kiro Agent’s decision-making across every file creation and edit:
 * **`architecture.md`:** Standardized Next.js 16 App Router server components, Inngest background lifecycles, and dual-layer session authentication caching.
 * **`design-system.md`:** Enforced the Hyper Crimson on Deep Obsidian visual system—Obsidian `#09060C` base with glowing Hyper Crimson `#F43F5E` accents, glassmorphic cards, and clean sans-serif typography.
-* **`modernization-rules.md`:** Embedded Next.js 16 async lifecycles (`await cookies()`, `await headers()`) and React 19 prop conventions into Kiro's code generator.
+* **`modernization-rules.md`:** Required every code transformation to go through syntax-aware AST visitors (never regex rewrites), every patch to be deterministic and reversible as a unified diff, and detection to stay separate from transformation.
 * **`security-and-sandbox.md`:** Defined isolated execution boundaries and token-safe GitHub API operations.
 * **`testing-strategy.md`:** Outlined regression prevention rules and sandbox verification before pull requests.
 
@@ -165,7 +165,7 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 | **Background Workflows** | [Inngest 4.26](https://inngest.com/) (Scheduled sweeps, event queues, resilience pipelines) |
 | **Database & ORM** | [PostgreSQL](https://www.postgresql.org/) with [Prisma 7](https://www.prisma.io/) (`@prisma/adapter-pg`) |
 | **Authentication** | Custom Dual-Layer Session Engine (5-minute memory cache + Neon PostgreSQL verification) with GitHub OAuth |
-| **Visualizations** | [Three.js](https://threejs.org/) (3D Force Graphs), [Mermaid v12](https://mermaid.js.org/), [Shiki](https://shiki.style/) Syntax Highlighting |
+| **Visualizations** | [Three.js](https://threejs.org/) (3D spherical architecture graph), [Mermaid v12](https://mermaid.js.org/), [Shiki](https://shiki.style/) Syntax Highlighting |
 | **Code Execution Sandbox**| [E2B Code Interpreter](https://e2b.dev/) for pre-push build and type verification |
 
 ---
@@ -176,7 +176,7 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 * **Node.js:** `v20.x` or higher
 * **PostgreSQL:** Running database instance (local or hosted e.g. Neon, Supabase)
 * **GitHub OAuth App:** Client ID and Secret with `repo` scope permissions
-* **Google Cloud:** Vertex AI credentials or Gemini API key
+* **Google Cloud:** A Vertex AI service account (client email and private key)
 
 ### 1. Clone the Repository
 ```bash
@@ -194,12 +194,15 @@ cp .env.example .env.local
 
 Required keys in `.env.local` (or `.env`):
 * `DATABASE_URL`: Neon or PostgreSQL connection string (`?sslmode=require`)
-* `NEON_AUTH_COOKIE_SECRET`: 32-character random hex secret for session token signing
+* `NEXT_PUBLIC_APP_URL`: Public base URL of the deployment (`http://localhost:3000` locally). Webhook registration is skipped when it is unset.
 * `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth application credentials
 * `GOOGLE_VERTEX_PROJECT` / `GOOGLE_VERTEX_LOCATION`: Google Cloud project configuration
 * `GOOGLE_CLIENT_EMAIL` / `GOOGLE_PRIVATE_KEY`: Google Cloud service account credentials
 * `GOOGLE_VERTEX_MODEL`: `gemini-3.7-flash`
-* `E2B_API_KEY`: E2B API key for isolated sandbox execution verification
+* `E2B_API_KEY` (optional): E2B key for micro-VM verification. Without it, the syntax-only fallback runs.
+* `GITHUB_WEBHOOK_SECRET`: HMAC secret for GitHub webhook signatures. Required in production.
+* `UPLOADTHING_TOKEN`: Profile image uploads
+* `EXA_API_KEY` / `SERPAPI_API_KEY` (optional): Web research and security news grounding
 * `INNGEST_DEV`: Set to `"1"` for local background execution
 
 ### 3. Sync Database Schema
@@ -226,7 +229,7 @@ Access the Inngest execution dashboard at [http://localhost:8288](http://localho
 
 ```
 ├── .kiro/                       # Kiro IDE configuration & artifacts
-│   ├── hooks/                   # Active event hooks (tsc guard, prisma sync, AST verify)
+│   ├── hooks/                   # Active event hooks (tsc guard, prisma sync, Inngest lint)
 │   ├── specs/                   # Spec-Driven Development (requirements, design, tasks)
 │   └── steering/                # Persistent architectural steering rules
 ├── app/                         # Next.js 16 App Router routes

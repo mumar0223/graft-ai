@@ -2,13 +2,15 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "Verify AST Analyzers",
+      "name": "Lint Inngest Workflows",
+      "description": "Runs ESLint over the durable Inngest workflows when one is saved. The Global TypeScript Guard already typechecks these files, so this hook adds lint coverage instead of a second tsc run.",
       "trigger": "PostFileSave",
       "matcher": "lib/inngest/functions/.*\\.ts$",
       "action": {
         "type": "command",
-        "command": "npx tsc --noEmit"
-      }
+        "command": "npx eslint lib/inngest/functions"
+      },
+      "timeout": 120
     }
   ]
 }

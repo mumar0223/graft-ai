@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import type { User, Session } from "@prisma/client";
@@ -151,7 +152,10 @@ export async function destroySession(): Promise<void> {
         where: { sessionToken: token },
       });
     } catch (err) {
-      console.error("Error deleting session row:", err);
+      console.error(
+        "Error deleting session row:",
+        err instanceof Error ? err.name : "UnknownError",
+      );
     }
 
     // Clear Cookie
@@ -234,7 +238,13 @@ export async function getVerifiedSession(): Promise<VerifiedSessionResult> {
       session: dbSession,
     };
   } catch (error) {
-    console.error("Failed to verify dual-layer session:", error);
+    // Let Next.js control-flow signals (dynamic rendering bailout, redirect, notFound) propagate.
+    unstable_rethrow(error);
+    // Log only the error class; raw Prisma messages can contain database hostnames.
+    console.error(
+      "Failed to verify dual-layer session:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
     return { isAuthenticated: false, user: null };
   }
 }

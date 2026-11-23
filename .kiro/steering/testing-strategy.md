@@ -5,6 +5,8 @@ inclusion: always
 # Testing and Pull Request Rules
 
 - Run `npx tsc --noEmit` automatically on TypeScript and TSX saves through the verification hook. A failed typecheck blocks the workflow until fixed.
+- Run `npx eslint lib/inngest/functions` on durable workflow saves through the `analyzer-integration` hook. ESLint ignores the gitignored local folders `sample/`, `scripts/`, `.npm-cache/`, and `inngest-bin/`.
+- `npm run build` must finish without `DYNAMIC_SERVER_USAGE` log noise. Server helpers that wrap `cookies()`, `headers()`, `redirect()`, or `notFound()` in `try/catch` must call `unstable_rethrow()` first in the catch block.
 - Validate the implemented public landing page at its four sections, including scroll-reactive navbar states, session-aware actions, smooth programmatic navigation, and the absence of hash mutation in navigation controls.
 - Validate clean sans-serif typography across headings, inputs, cards, and navigation. Regression checks must reject newly introduced serif font declarations.
 - Test `useSession()` with an initial server snapshot, a mount fetch, a window-focus revalidation, loading transitions, sanitized user data, and the `mutate()` refresh function.
@@ -45,7 +47,7 @@ inclusion: always
 - Test SSR metrics and query ownership for `/dashboard/migration-studio` and `/dashboard/migration-studio/review`, including PATCHED/PENDING/PR_OPENED counts and Unscanned health state.
 - Test the shared diff scroll container, Split/Unified modes, full-file context, syntax tokens, line gutters, search matches, changed-file tree, collapse tab, and repository/branch footer.
 - Test synthesis and push APIs with owned and unauthorized findings/repositories, GitHub branch-head responses, branch creation, PR creation, finding status updates, ScanJob summaries, and SUCCESS notifications.
-- Test E2B success/failure/fallback, `/home/user/repo` and `/home/user/patch.*` paths, cleanup, exit codes, stage logs, and ERROR notifications.
+- Test E2B success/failure/fallback, `/home/user/repo/<path>` and `/home/user/workspace/<path>` paths, cleanup, exit codes, stage logs, and ERROR notifications.
 - Test targeted SSE `scanJobId` ownership, stale-job recovery, terminal done events, abort cleanup, and repository switch resets.
 - Test NotificationPopover mount/event refresh, unread/read/delete/clear flows, and the absence of interval polling.
 

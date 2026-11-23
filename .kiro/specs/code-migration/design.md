@@ -209,7 +209,7 @@ The action bar sits directly on `#09060C`, uses a single ChevronLeft back contro
 
 ### E2B Pipeline and Notifications
 
-Stages 1–5 update ScanJob stage/status before execution and persist stage-specific logs, tool calls, and durations. Stage 4 uses an E2B Cloud Micro-VM with `/home/user/repo` and `/home/user/patch.*` paths when available, then records the zero-error verification receipt or a fallback AST result. Stage 5 persists real branch/PR metadata when GitHub succeeds. The workflow completion path creates a SUCCESS notification; `onFailure` creates an ERROR notification.
+Stages 1–5 update ScanJob stage/status before execution and persist stage-specific logs, tool calls, and durations. Stage 4 uses an E2B Cloud Micro-VM with candidates under `/home/user/repo/<path>` (cloned repository) or `/home/user/workspace/<path>` (scratch workspace) when available, then records the zero-error verification receipt or a fallback AST result. Stage 5 persists real branch/PR metadata when GitHub succeeds. The workflow completion path creates a SUCCESS notification; `onFailure` creates an ERROR notification.
 
 `GET /api/modernize/stream` accepts a repository or targeted job, emits state over SSE, recovers stale RUNNING jobs after three minutes, and closes with `done`. Pipeline clients maintain a live active-stage timer, switch to a newly triggered scan job via `connectSse(targetJobId)`, reset state when repositories change, and dispatch `graft:fetch-notifications` on terminal events.
 

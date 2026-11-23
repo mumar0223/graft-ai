@@ -86,7 +86,7 @@
   - [x] 16.1 Integrate OSV.dev live CVE advisory auditing into Stage 1 `step-1-dependency-sentinel` and persist security counters and stage telemetry.
   - [x] 16.2 Implement the background `/api/webhooks/github` handler with Next.js `after()`, HTTP 202 acknowledgment, HMAC validation, and user-owned vulnerability audit scheduling.
   - [x] 16.3 Implement automated webhook registration through GitHub REST API on repository connect for push, Dependabot, and vulnerability-alert events.
-  - [x] 16.4 Route eligible webhook remediation through the E2B pre-push verifier and shared PR engine, while retaining explicit authorization as the required security hardening boundary.
+  - [x] 16.4 Route eligible webhook remediation through the E2B pre-push verifier and shared PR engine, gated by the owner's explicit `settings.autoOpenPRs` opt-in.
   - [x] 16.5 Replace artificial AI step termination with the multi-agent continuation runner and bounded retry resilience.
   - [x] 16.6 Add strict sequence and URL-match guards for AI chat switching, reload hydration, and stale response cancellation.
   - [x] 16.7 Enforce `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` across Stage 4 sandbox verification and Stage 5 PR/staged-review behavior.
