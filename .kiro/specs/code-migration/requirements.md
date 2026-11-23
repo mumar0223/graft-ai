@@ -18,7 +18,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 **User Story:** As an operator, I want nightly scans and migration verification to fan out safely, so that active repositories are processed without duplicate work.
 
 #### Acceptance Criteria
-1. WHEN the nightly cron fires at `0 0 * * *` THE SYSTEM SHALL fan out eligible active repository jobs through Inngest with bounded concurrency and idempotency keys.
+1. WHEN a repository's saved UTC run time arrives THE SYSTEM SHALL run exactly one sweep for it through its own delayed Inngest event, with a per-occurrence claim so duplicate events never scan twice.
 2. WHEN a migration job is retried THE SYSTEM SHALL reconcile existing state rather than create duplicate branches, commits, or pull requests.
 3. WHEN a user requests migration status THE SYSTEM SHALL return only jobs, patches, and pull requests belonging to the verified session user.
 

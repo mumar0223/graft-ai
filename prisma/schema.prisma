@@ -58,7 +58,7 @@ model Repository {
   language            String?              @default("TypeScript")
   scanEnabled         Boolean              @default(true)
   scanFrequency       String               @default("nightly") // "nightly" | "weekly" | "webhook"
-  scanHour            Int                  @default(2)
+  scanHour            Int                  @default(12) // Default schedule: daily at 12:00 AM local
   scanMinute          Int                  @default(0)
   scanSecond          Int                  @default(0)
   scanAmPm            String               @default("AM") // "AM" | "PM"

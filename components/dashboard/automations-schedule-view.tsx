@@ -145,7 +145,7 @@ export function AutomationsScheduleView({
   );
 
   // Exact Time Inputs: Hours, Minutes, Seconds, AM/PM
-  const [hour, setHour] = React.useState<number>(selectedRepo?.scanHour ?? 2);
+  const [hour, setHour] = React.useState<number>(selectedRepo?.scanHour ?? 12);
   const [minute, setMinute] = React.useState<number>(selectedRepo?.scanMinute ?? 0);
   const [second, setSecond] = React.useState<number>(selectedRepo?.scanSecond ?? 0);
   const [amPm, setAmPm] = React.useState<"AM" | "PM">(
@@ -158,7 +158,7 @@ export function AutomationsScheduleView({
 
   const [isSaving, setIsSaving] = React.useState(false);
   const [saveToast, setSaveToast] = React.useState<string | null>(null);
-  // UTC instant of the saved timed run; null means the default 00:00 UTC nightly cron.
+  // UTC instant of the saved run; null only for "On Push" repositories.
   const [savedNextScanAt, setSavedNextScanAt] = React.useState<string | null>(
     selectedRepo?.nextScanAt ?? null
   );
@@ -177,7 +177,7 @@ export function AutomationsScheduleView({
     } else {
       setFrequencyMode(selectedRepo.scanFrequency || "nightly");
     }
-    setHour(selectedRepo.scanHour ?? 2);
+    setHour(selectedRepo.scanHour ?? 12);
     setMinute(selectedRepo.scanMinute ?? 0);
     setSecond(selectedRepo.scanSecond ?? 0);
     setAmPm((selectedRepo.scanAmPm as "AM" | "PM") || "AM");
@@ -605,7 +605,9 @@ export function AutomationsScheduleView({
                 <span className="text-foreground font-semibold text-right" suppressHydrationWarning>
                   {savedNextScanAt
                     ? `${scanEnabled ? "Next run" : "Paused, next run"} ${new Date(savedNextScanAt).toLocaleString()}`
-                    : "Default nightly sweep at 00:00 UTC (no custom time saved)"}
+                    : frequencyMode === "webhook"
+                      ? "Sweeps on every push to the default branch"
+                      : "No timed run saved yet. Save to schedule it."}
                 </span>
               </div>
             </div>

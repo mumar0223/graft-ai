@@ -534,7 +534,7 @@ export function getStudioTools(ctx: StudioToolContext) {
               icon: "file-code",
               summary: sync.nextScanAt
                 ? `Schedule saved: ${frequency.toUpperCase()} at ${timeLabel}. Next run ${sync.nextScanAt.toISOString()}.`
-                : `Schedule saved: ${frequency.toUpperCase()}. Uses the default nightly sweep (00:00 UTC).`,
+                : `Schedule saved: ${frequency.toUpperCase()}. Sweeps on every push to the default branch.`,
             },
           });
 

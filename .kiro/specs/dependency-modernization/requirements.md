@@ -83,7 +83,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 3. WHEN a package action may affect source code THE SYSTEM SHALL inspect real source references and classify CODE_UPDATE_REQUIRED or LEAVE_CODE_AS_IS with grounded affected locations.
 4. WHEN an authenticated user opens Security Watch or a repository detail page THE SYSTEM SHALL show vulnerability, severity, action, code-impact, and advisory-news data only for repositories owned by that user.
 5. WHEN a user explicitly applies a safe security fix THE SYSTEM SHALL route the manifest/source changes through the shared GitHub PR engine and create a user-owned success notification.
-6. WHEN a GitHub Dependabot, vulnerability-alert, push, or ping webhook is received THE SYSTEM SHALL verify the configured HMAC signature and schedule an after-based user-owned audit.
+6. WHEN a GitHub Dependabot, vulnerability-alert, push, or ping webhook is received THE SYSTEM SHALL verify the configured HMAC signature and schedule an after-based user-owned audit; a push to the default branch of a repository in "On Push" mode SHALL instead dispatch exactly one full 5-stage sweep per commit.
 
 ### Requirement 12
 **User Story:** As a security-conscious maintainer, I want remediation PRs to survive GitHub permission differences, so that safe fixes work for both directly writable repositories and read-only upstream repositories.

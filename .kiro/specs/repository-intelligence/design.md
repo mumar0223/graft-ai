@@ -280,6 +280,6 @@ The Sidebar Archaeologist receives eleven shared codebase/security/sandbox tools
 
 Security Watch runs asynchronous Next.js `after()` audits, while the durable Inngest modernization pipeline remains intact. `/api/modernize/stream/active` is an on-demand SSE stream for active ScanJobs: it emits `snapshot`, recovers stale RUNNING/QUEUED jobs after three minutes, emits `idle` when no active jobs remain, and closes to avoid idle database-pool pressure. The dashboard carousel uses SSR `initialNowMs` and deferred client-clock synchronization to avoid hydration mismatches.
 
-The authenticated GitHub webhook handles signed Dependabot/security/push events and schedules the same user-owned vulnerability audit. Security Watch and the dashboard share `graft:fetch-notifications` refresh events without replacing durable Notification history.
+The authenticated GitHub webhook handles signed Dependabot/security/push events and schedules the same user-owned vulnerability audit. Repositories in "On Push" mode run one full 5-stage sweep per default-branch push instead. Security Watch and the dashboard share `graft:fetch-notifications` refresh events without replacing durable Notification history.
 
 The active dashboard uses `initial data` from `getDashboardCockpitData` and refreshes through `/api/dashboard`. Active modernization work uses the `/api/modernize/stream/active` route with snapshot and idle events.

@@ -68,6 +68,8 @@ export function ImportReposView({
           githubRepoId: repo.id,
           defaultBranch: repo.defaultBranch,
           language: repo.language || "TypeScript",
+          // Lets the server store the 12:00 AM default as one UTC instant.
+          utcOffsetMinutes: new Date().getTimezoneOffset(),
         }),
       });
 

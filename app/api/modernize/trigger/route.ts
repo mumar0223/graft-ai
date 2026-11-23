@@ -41,15 +41,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Auto-capture current time if first scan
+    // A manual sweep never changes the repository's saved schedule.
     const now = new Date();
-    const currentHour = now.getHours();
-    const currentMinute = now.getMinutes();
-    const currentSecond = now.getSeconds();
-    const currentAmPm = currentHour >= 12 ? "PM" : "AM";
-    const hour12 = currentHour % 12 || 12;
-
-    const hadPriorScan = repo.lastScanAt !== null;
 
     // Create new active ScanJob in PostgreSQL with stage 1 initialized
     const scanJob = await prisma.scanJob.create({
@@ -93,20 +86,10 @@ export async function POST(req: Request) {
       );
     }
 
-    // Update repository scan timing once dispatch succeeds
+    // Record the sweep time once dispatch succeeds
     await prisma.repository.update({
       where: { id: repo.id },
-      data: {
-        lastScanAt: now,
-        ...(!hadPriorScan
-          ? {
-              scanHour: hour12,
-              scanMinute: currentMinute,
-              scanSecond: currentSecond,
-              scanAmPm: currentAmPm,
-            }
-          : {}),
-      },
+      data: { lastScanAt: now },
     });
 
     return NextResponse.json({

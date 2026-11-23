@@ -158,3 +158,4 @@ inclusion: always
 
 - A `repository/scheduled.sweep` event runs only if `Repository.nextScanAt` still equals its `scheduledFor`, so edited, paused, or deleted schedules cannot be triggered by old events. Schedule input is validated (hour 1–12, minute and second 0–59, known frequency, future one-time date) before it is saved.
 - The UTC offset is accepted only as an integer between -840 and 720 and is never stored.
+- "On Push" sweeps start only from a signed webhook delivery for an enabled repository, only for a push to its default branch with a valid 40-character commit SHA. A fixed ScanJob ID and event ID per commit make GitHub redeliveries no-ops.

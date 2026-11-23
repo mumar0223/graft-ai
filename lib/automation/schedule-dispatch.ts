@@ -70,15 +70,15 @@ function toFields(repo: {
 }
 
 /**
- * Recomputes and queues a repository's timed schedule after its fields change.
+ * Recomputes and queues a repository's one schedule after its fields change.
+ * Every repository has exactly one schedule (default: daily at 12:00 AM, the
+ * user's local time) and its own delayed event; nothing else scans it.
  *
- * - `mode: "save"`: the user saved a schedule. The repo leaves the midnight cron
- *   and gets its own timed run (webhook mode returns it to the cron).
- * - `mode: "toggle"`: only `scanEnabled` changed. Repos that never had a custom
- *   schedule stay on the cron; a re-enabled custom schedule is re-queued.
- *
- * `nextScanAt` is the marker: null means "default midnight cron", a value means
- * "custom timed schedule". A paused custom schedule keeps its marker.
+ * - `mode: "save"`: a schedule was saved (on connect or from the schedule page).
+ *   Timed modes get `nextScanAt` and one delayed event; webhook mode clears
+ *   `nextScanAt` because it sweeps on push instead.
+ * - `mode: "toggle"`: only `scanEnabled` changed. A re-enabled timed schedule is
+ *   re-queued; a paused one keeps `nextScanAt` and its alarm exits on fire.
  */
 export async function syncRepositorySchedule(opts: {
   repositoryId: string;
@@ -125,7 +125,7 @@ export async function syncRepositorySchedule(opts: {
     return {
       nextScanAt: null,
       queued: false,
-      message: "No timed run: this repository uses the default nightly sweep at 00:00 UTC.",
+      message: "No timed run: this repository sweeps on every push to its default branch.",
     };
   }
   if (!repo.scanEnabled) {
@@ -142,6 +142,6 @@ export async function syncRepositorySchedule(opts: {
     queued,
     message: queued
       ? undefined
-      : "Schedule saved, but the background worker is offline. The nightly cron will queue it.",
+      : "Schedule saved, but the background worker is offline. The nightly keeper will re-arm it.",
   };
 }

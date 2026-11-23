@@ -71,8 +71,9 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 * **AI Archaeologist Sidebar:** Ask deep architectural questions about any file, historical commit reasonings, or potential refactoring risks.
 
 ### 🌙 3. Nightly Automations (Autonomous Inngest Engine)
-* **Zero-Touch Scheduled Sweeps:** By default, an Inngest cron (`0 0 * * *`, midnight UTC) sweeps every monitored repository.
-* **Per-Repository Schedules:** Pick daily, weekly, monthly, every-N-days, or a one-time date at your own local time. Graft converts it to one UTC instant and sends a single delayed Inngest event that fires at that time, with no polling. Scheduled repositories leave the midnight sweep, so nothing is scanned twice.
+* **One Schedule per Repository:** Every connected repository starts at **12:00 AM daily in your local time**. Change it on the schedule page to daily, weekly, monthly, every N days, a one-time date, or **On Push**. Graft stores the time as one UTC instant (12:00 AM in India is stored as 18:30 UTC) and sends a single delayed Inngest event that fires at that moment, with no polling. Each occurrence runs exactly once.
+* **On Push:** In this mode, every push to the default branch runs one full 5-stage sweep for that commit.
+* **Nightly Schedule Keeper:** A daily Inngest cron (`0 0 * * *`) starts no scans. It only re-arms the day's alarms so a lost one still fires on time.
 * **Morning Briefings:** Wakes developers up with a pre-staged PR containing deprecation fixes, security patches, and changelog summaries.
 * **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database. GitHub push and Dependabot webhooks trigger a fresh audit; remediation PRs open automatically only when you enable `autoOpenPRs` in Settings.
 

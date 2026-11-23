@@ -123,7 +123,9 @@ inclusion: always
 ## Scheduled Sweeps and PR Approval Card Validation
 
 - Test `computeNextScanAt` with fixed `now` values for daily, weekly, monthly (day-31 clamping and year rollover), every-N-days catch-up, one-time future/past dates, webhook mode, and positive and negative UTC offsets. Test `deriveUtcOffsetMinutes` and input validation.
-- Test that the nightly cron dispatches only repositories with `nextScanAt` null and re-queues only enabled custom schedules more than ten minutes overdue.
+- Test that the nightly keeper starts no scans, re-arms only enabled schedules due within 24 hours, re-queues only runs more than ten minutes overdue, and ignores "On Push" repositories. Test that two runs for the same occurrence produce one scan (`already_claimed`).
+- Test that connecting a repository saves 12:00:00 AM daily with a UTC `nextScanAt` from the browser offset, and that a manual sweep never changes the saved time.
+- Test "On Push" sweeps: only default-branch pushes on enabled repositories dispatch, one ScanJob per commit, redeliveries are ignored, and deleted-branch or zero-SHA pushes are skipped.
 - Test `scheduledRepositorySweep` skip paths (`repository_deleted`, `paused`, `superseded`), next-occurrence queuing before pipeline dispatch, and chain end for one-time dates and auto-pause. Verify a delayed event stays `Scheduled` until its `ts` on the Inngest Dev Server.
 - Test PR approval cards in both stream routes: card creation without any GitHub write, exact message/card ID matching, 404 for foreign or missing cards, 409 for answered cards, atomic claim under concurrent clicks, decline, `no_longer_needed`, `outdated` base-SHA detection, failed sandbox diagnostics, and receipt persistence when the client aborts.
 - Verify `redactInteractiveUiForClient()` removes file contents from SSE events and chat-loading responses, and that reloads show only the receipt for answered cards.

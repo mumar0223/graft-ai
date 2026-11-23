@@ -107,7 +107,11 @@
   - [x] 18.3 Validate schedule input and reject past one-time dates in `PATCH /api/repositories/[id]`; route the `set_repository_schedule` tool through the same sync path.
   - [x] 18.4 Register `scheduledRepositorySweep` with stale-event validation, next-occurrence queuing before dispatch, chain end for one-time and auto-pause, and a visible ScanJob.
   - [x] 18.5 Limit the nightly cron to repositories without a custom schedule and re-queue missed custom schedules from the same daily run.
-  - [x] 18.6 Show the saved next run (or the 00:00 UTC default) on the automation schedule view.
+  - [x] 18.6 Show the saved next run (or the push-sweep note) on the automation schedule view.
+  - [x] 18.7 Default every connected repository to 12:00 AM daily in the user's local time (stored as UTC) and stop manual sweeps from overwriting the saved time.
+  - [x] 18.8 Turn the nightly cron into a schedule keeper that starts no scans, and make each occurrence claimable only once.
+  - [x] 18.9 Run one full 5-stage sweep per default-branch push for "On Push" repositories, idempotent per commit.
+  - [x] 18.10 Backfill existing repositories with a UTC `nextScanAt`, moving untouched 2 AM defaults to 12:00 AM.
 - [x] 19. Gate the security-fix PR tool behind an in-chat approval card in both AI surfaces.
   - [x] 19.1 Build security-fix plans from the persisted audit (or a fresh no-news audit) and emit a `pr_confirmation` card without writing to GitHub.
   - [x] 19.2 Add `ChatMessage.interactiveUi` and port the Studio continuation flow to `/api/ai/stream` with exact card matching, atomic claims, and same-bubble continuation.

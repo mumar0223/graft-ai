@@ -50,7 +50,7 @@ function getHealthGrade(score: number | null): { label: string; colorClass: stri
 }
 
 function formatRepoSchedule(repo: DashboardRepoSummary): string {
-  const hh = String(repo.scanHour ?? 2).padStart(2, "0");
+  const hh = String(repo.scanHour ?? 12).padStart(2, "0");
   const mm = String(repo.scanMinute ?? 0).padStart(2, "0");
   const freq =
     repo.scanFrequency === "weekly"

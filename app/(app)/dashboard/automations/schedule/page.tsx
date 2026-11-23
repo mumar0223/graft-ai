@@ -52,7 +52,7 @@ export default async function AutomationsSchedulePage({ searchParams }: Schedule
     language: r.language || "TypeScript",
     scanEnabled: r.scanEnabled,
     scanFrequency: r.scanFrequency || "nightly",
-    scanHour: r.scanHour ?? 2,
+    scanHour: r.scanHour ?? 12,
     scanMinute: r.scanMinute ?? 0,
     scanSecond: r.scanSecond ?? 0,
     scanAmPm: r.scanAmPm || "AM",

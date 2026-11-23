@@ -931,77 +931,64 @@ export const scanAstDeprecations = inngest.createFunction(
 );
 
 /**
- * 4. Inngest Nightly Cron Fan-Out Engine
+ * 4. Nightly Schedule Keeper
+ * Every repository has exactly one schedule and its own delayed event, so this
+ * cron never starts a scan itself. Once a day it re-sends the next 24 hours of
+ * alarms (duplicates are harmless: each occurrence can be claimed only once) and
+ * re-queues runs that are overdue because their alarm was lost.
  */
 export const nightlyModernizationCron = inngest.createFunction(
   {
     id: "nightly-modernization-cron",
-    name: "Nightly Cron Modernization Fan-Out",
+    name: "Nightly Schedule Keeper",
     triggers: [{ cron: "0 0 * * *" }],
   },
   async ({ step }) => {
-    // Default repos only: a saved custom schedule sets nextScanAt, and those
-    // repos run from their own timed event instead, so nothing is scanned twice.
-    const repositories = await step.run("fetch-monitored-repositories", async () => {
-      return await prisma.repository.findMany({
-        where: { scanEnabled: true, nextScanAt: null },
-        select: { id: true, name: true, fullName: true, userId: true },
-      });
-    });
-
-    // Safety net: re-queue custom schedules whose timed event never fired
-    // (for example after a local dev-server restart). Runs only inside this
-    // existing daily cron, so it adds no polling.
-    const missedSchedules = await step.run("find-missed-scheduled-sweeps", async () => {
+    const plan = await step.run("find-schedules-to-rearm", async () => {
+      const nowMs = Date.now();
       const rows = await prisma.repository.findMany({
         where: {
           scanEnabled: true,
-          nextScanAt: { lt: new Date(Date.now() - 10 * 60 * 1000) },
+          nextScanAt: { not: null, lt: new Date(nowMs + 24 * 60 * 60 * 1000) },
         },
         select: { id: true, nextScanAt: true },
       });
-      return rows.map((r) => ({ id: r.id, scheduledFor: r.nextScanAt ? r.nextScanAt.getTime() : 0 }));
+      return {
+        sweepDate: new Date(nowMs).toISOString().slice(0, 10),
+        rows: rows.map((r) => {
+          const at = r.nextScanAt ? r.nextScanAt.getTime() : 0;
+          // Overdue by more than ten minutes means the alarm was lost: run it now.
+          return { id: r.id, scheduledFor: at, overdue: at < nowMs - 10 * 60 * 1000 };
+        }),
+      };
     });
 
-    // One idempotency key per repository per UTC day: Inngest drops duplicate
-    // event IDs, so a cron retry cannot dispatch the same nightly scan twice.
-    // Memoized in a step so replays reuse the same date even across midnight.
-    const sweepDate = await step.run("resolve-sweep-date", () =>
-      new Date().toISOString().slice(0, 10),
-    );
-
-    if (repositories.length > 0) {
-      const fanOutEvents = repositories.map((repo: { id: string; name: string; fullName: string }) => ({
-        id: `nightly-${repo.id}-${sweepDate}`,
-        name: "repo/modernize.requested" as const,
-        data: {
-          repositoryId: repo.id,
-        },
-      }));
-      await step.sendEvent("fan-out-repository-scans", fanOutEvents);
-    }
-
-    const requeue = missedSchedules.filter((m) => m.scheduledFor > 0);
-    if (requeue.length > 0) {
-      await step.sendEvent(
-        "requeue-missed-scheduled-sweeps",
-        requeue.map((m) => ({
-          id: `sched-requeue-${m.id}-${m.scheduledFor}-${sweepDate}`,
-          name: "repository/scheduled.sweep" as const,
-          data: { repositoryId: m.id, scheduledFor: m.scheduledFor },
-        })),
+    const events = plan.rows
+      .filter((r) => r.scheduledFor > 0)
+      .map((r) =>
+        r.overdue
+          ? {
+              id: `sched-requeue-${r.id}-${r.scheduledFor}-${plan.sweepDate}`,
+              name: "repository/scheduled.sweep" as const,
+              data: { repositoryId: r.id, scheduledFor: r.scheduledFor },
+            }
+          : {
+              // Same ID as the original alarm; Inngest drops it if that alarm still exists.
+              id: `sched-${r.id}-${r.scheduledFor}`,
+              name: "repository/scheduled.sweep" as const,
+              data: { repositoryId: r.id, scheduledFor: r.scheduledFor },
+              ts: r.scheduledFor,
+            },
       );
+
+    if (events.length > 0) {
+      await step.sendEvent("rearm-scheduled-sweeps", events);
     }
 
-    if (repositories.length === 0 && requeue.length === 0) {
-      return {
-        message: "No active repositories found for nightly modernization fan-out.",
-      };
-    }
     return {
-      status: "FAN_OUT_COMPLETED",
-      scannedCount: repositories.length,
-      requeuedScheduledCount: requeue.length,
+      status: "SCHEDULES_REARMED",
+      rearmed: events.length,
+      overdue: plan.rows.filter((r) => r.overdue).length,
     };
   }
 );
@@ -1105,8 +1092,10 @@ export const scheduledRepositorySweep = inngest.createFunction(
     }
     const repo = check.repo;
 
-    // 2. Queue the next occurrence first. One-time dates and auto-pause end the chain.
-    const next = await step.run("schedule-next-occurrence", async () => {
+    // 2. Claim this occurrence and queue the next one. The conditional update means
+    //    only one run can claim it, so a duplicate or re-sent alarm never scans twice.
+    //    One-time dates and auto-pause end the chain.
+    const claim = await step.run("claim-and-schedule-next", async () => {
       const fields = {
         scanFrequency: repo.scanFrequency,
         scanHour: repo.scanHour,
@@ -1127,19 +1116,28 @@ export const scheduledRepositorySweep = inngest.createFunction(
       if (!nextAt) {
         // Keep nextScanAt as the "custom schedule" marker, but pause so neither the
         // cron nor the missed-run safety net picks this repository up again.
-        await prisma.repository.updateMany({
-          where: { id: repo.id, nextScanAt: previous },
+        // Only the run that flips scanEnabled claims this last occurrence.
+        const ended = await prisma.repository.updateMany({
+          where: { id: repo.id, nextScanAt: previous, scanEnabled: true },
           data: { scanEnabled: false },
         });
-        return null;
+        return { claimed: ended.count === 1, next: null };
       }
       // Conditional update: if the user saved a new schedule meanwhile, theirs wins.
       const moved = await prisma.repository.updateMany({
-        where: { id: repo.id, nextScanAt: previous },
+        where: { id: repo.id, nextScanAt: previous, scanEnabled: true },
         data: { nextScanAt: nextAt },
       });
-      return moved.count === 1 ? { at: nextAt.getTime(), offset } : null;
+      return moved.count === 1
+        ? { claimed: true, next: { at: nextAt.getTime(), offset } }
+        : { claimed: false, next: null };
     });
+
+    // A duplicate or re-sent alarm for an occurrence another run already claimed stops here.
+    if (!claim.claimed) {
+      return { status: "SKIPPED", reason: "already_claimed" };
+    }
+    const next = claim.next;
 
     if (next) {
       await step.sendEvent("queue-next-occurrence", {

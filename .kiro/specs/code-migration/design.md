@@ -8,7 +8,7 @@ Code Migration coordinates Graft's implemented modernization workflow boundaries
 
 ### Nightly Dispatcher
 
-The registered `nightlyModernizationCron` function runs at `0 0 * * *`, loads scan-enabled repositories, and sends AST scan events. Idempotency and full authorization checks remain required for production branch operations.
+Every repository has exactly one schedule (default: daily at 12:00 AM in the user's local time, stored as a UTC instant in `nextScanAt`) and its own delayed `repository/scheduled.sweep` event, handled by `scheduledRepositorySweep`. The registered `nightlyModernizationCron` (`0 0 * * *`) is the schedule keeper: it starts no scans itself and only re-arms the next 24 hours of alarms and re-queues overdue ones. Webhook-mode repositories sweep on each push to the default branch.
 
 ### Registered Workflow Functions
 
@@ -99,12 +99,12 @@ stateDiagram-v2
     COMPLETED --> COMPLETED: reconcile existing result
 ```
 
-## Distributed Fan-Out Sequence
+## Scheduled Sweep Sequence
 
 ```mermaid
 sequenceDiagram
-    participant Cron as Inngest Cron
-    participant Dispatcher
+    participant Alarm as Inngest Delayed Event
+    participant Dispatcher as scheduledRepositorySweep
     participant Prisma
     participant Worker as Migration Workers
     participant AST as AST Recipe Registry
@@ -112,9 +112,9 @@ sequenceDiagram
     participant GitHub
     participant PR as Pull Request
 
-    Cron->>Dispatcher: Trigger 0 0 * * *
-    Dispatcher->>Prisma: Load active user-owned repositories
-    Dispatcher->>Worker: Dispatch repository migration jobs
+    Alarm->>Dispatcher: repository/scheduled.sweep at the saved UTC time
+    Dispatcher->>Prisma: Validate and claim this occurrence, queue the next one
+    Dispatcher->>Worker: Dispatch the repository migration job
     Worker->>Prisma: Claim ScanJob as RUNNING
     Worker->>AST: Apply approved AST recipes
     AST-->>Worker: Proposed source changes

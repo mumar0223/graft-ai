@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { inngest } from "@/lib/inngest/client";
 import {
   applySecurityFixesWithPreCheck,
   executeAndPersistSecurityAudit,
@@ -51,7 +52,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const payload = JSON.parse(rawBody) as {
-      repository?: { full_name?: string };
+      repository?: { full_name?: string; default_branch?: string };
+      ref?: string;
+      after?: string;
+      deleted?: boolean;
     };
     const fullName = payload.repository?.full_name;
     if (!fullName) {
@@ -60,11 +64,75 @@ export async function POST(req: NextRequest) {
 
     const repo = await prisma.repository.findUnique({
       where: { fullName },
-      select: { id: true, userId: true, user: { select: { settings: true } } },
+      select: {
+        id: true,
+        name: true,
+        userId: true,
+        scanEnabled: true,
+        scanFrequency: true,
+        defaultBranch: true,
+        user: { select: { settings: true } },
+      },
     });
 
     if (!repo) {
       return NextResponse.json({ ignored: true, reason: "Repository not registered in Graft." });
+    }
+
+    // "On Push" schedule: a push to the default branch runs the full 5-stage sweep,
+    // once per pushed commit. The pipeline includes the security audit, so nothing else runs.
+    if (eventType === "push" && repo.scanFrequency === "webhook") {
+      const defaultRef = `refs/heads/${repo.defaultBranch || payload.repository?.default_branch || "main"}`;
+      const headSha = typeof payload.after === "string" ? payload.after : "";
+      if (!repo.scanEnabled || payload.deleted || payload.ref !== defaultRef || !/^[0-9a-f]{40}$/.test(headSha) || /^0+$/.test(headSha)) {
+        return NextResponse.json({ ignored: true, reason: "Push does not trigger a sweep for this repository." });
+      }
+
+      after(async () => {
+        try {
+          // GitHub can redeliver a webhook. A fixed job ID per commit makes the second
+          // create fail on the primary key, so one commit gets exactly one sweep.
+          const commitTag = `(${headSha.slice(0, 12)})`;
+          const pushJobId = `push-${repo.id}-${headSha.slice(0, 12)}`;
+          const job = await prisma.scanJob.create({
+            data: {
+              id: pushJobId,
+              userId: repo.userId,
+              repositoryId: repo.id,
+              status: "RUNNING",
+              stage: 1,
+              currentStageName: "Dependency Sentinel",
+              triggeredBy: "WEBHOOK",
+              summary: `Push-Triggered 5-Stage Modernization Sweep for ${repo.name} ${commitTag}`,
+              stageLogs: {
+                step1: {
+                  logs: [`[Webhook] Push to ${defaultRef} (${headSha.slice(0, 7)}). Dispatching pipeline...`],
+                  toolCalls: ["read_package_json"],
+                  status: "running",
+                },
+              },
+              toolCalls: ["read_package_json"],
+            },
+          });
+          try {
+            await inngest.send({
+              // One sweep per pushed commit, even if GitHub redelivers the webhook.
+              id: `push-${repo.id}-${headSha}`,
+              name: "repo/modernize.requested",
+              data: { repositoryId: repo.id, scanJobId: job.id },
+            });
+            await prisma.repository.update({ where: { id: repo.id }, data: { lastScanAt: new Date() } });
+          } catch {
+            await prisma.scanJob.delete({ where: { id: job.id } }).catch(() => {});
+            console.warn("[Webhook] Push sweep could not be dispatched; the worker may be offline.");
+          }
+        } catch {
+          // Most often a redelivered push whose job already exists; nothing else to do.
+          console.warn("[Webhook] Push sweep skipped (already queued for this commit or could not be created).");
+        }
+      });
+
+      return NextResponse.json({ accepted: true, eventType, fullName, action: "push_sweep" }, { status: 202 });
     }
 
     await prisma.vulnerabilityReport.upsert({

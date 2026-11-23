@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { autoRegisterRepositoryWebhook, AutoRegisterWebhookResult } from "@/lib/github/webhook-registrar";
+import { normalizeUtcOffsetMinutes } from "@/lib/automation/schedule";
+import { syncRepositorySchedule } from "@/lib/automation/schedule-dispatch";
 
 export async function GET() {
   const session = await getVerifiedSession();
@@ -62,11 +64,27 @@ export async function POST(req: Request) {
         defaultBranch: defaultBranch || "main",
         language: language || "TypeScript",
         scanEnabled: true,
+        // Every connected repo starts with its own schedule: daily at 12:00 AM, user's local time.
         scanFrequency: "nightly",
-        scanHour: 2,
+        scanHour: 12,
+        scanMinute: 0,
+        scanSecond: 0,
+        scanAmPm: "AM",
         healthScore: 95,
       },
     });
+
+    // Convert 12:00 AM local to one UTC instant and queue the repo's first timed run.
+    try {
+      await syncRepositorySchedule({
+        repositoryId: repo.id,
+        userId: session.user.id,
+        mode: "save",
+        utcOffsetMinutes: normalizeUtcOffsetMinutes(body.utcOffsetMinutes),
+      });
+    } catch {
+      console.warn("[Repositories] Default schedule could not be queued; the nightly keeper will re-arm it.");
+    }
 
     // Autonomously register GitHub webhook using the connected user's access token
     let webhookRegistration: AutoRegisterWebhookResult | null = null;
