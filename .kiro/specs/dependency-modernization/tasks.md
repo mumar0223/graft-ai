@@ -13,17 +13,17 @@
 - [x] 4. Implement the focused modernization-facing landing UI baseline.
   - [x] 4.1 Ship the flagship Agent Studio hero and four alternating capability showcases.
   - [x] 4.2 Ship the upgraded CTA/footer with trust badges, live engine status, and canonical capability links.
-- [ ] 5. Implement the custom Babel visitor.
-  - [ ] 5.1 Detect Pages Router and React 19 patterns through AST traversal.
-  - [ ] 5.2 Preserve source evidence and source locations.
-- [ ] 6. Implement TypeScript Compiler API visitors.
-  - [ ] 6.1 Detect Next.js 16 navigation and Server Component patterns.
-  - [ ] 6.2 Detect Prisma 7 schema and client syntax.
-- [ ] 7. Implement dependency resolution and regression coverage.
-  - [ ] 7.1 Normalize manifest and lockfile versions.
-  - [ ] 7.2 Report conflicts without speculative resolution.
-  - [ ] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax.
-  - [ ] 7.4 Test deterministic evidence hashes and finding reconciliation.
+- [x] 5. Implement the custom Babel visitor.
+  - [x] 5.1 Detect Pages Router and React 19 patterns through AST traversal.
+  - [x] 5.2 Preserve source evidence and source locations.
+- [x] 6. Implement TypeScript Compiler API visitors.
+  - [x] 6.1 Detect Next.js 16 navigation and Server Component patterns.
+  - [x] 6.2 Detect Prisma 7 schema and client syntax.
+- [x] 7. Implement dependency resolution and regression coverage.
+  - [x] 7.1 Normalize manifest and lockfile versions.
+  - [x] 7.2 Report conflicts without speculative resolution.
+  - [x] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax.
+  - [x] 7.4 Test deterministic evidence hashes and finding reconciliation.
 
 - [x] 8. Record runtime and session-aware review enhancements.
   - [x] 8.1 Hydrate the landing navbar and modernization CTAs through `useSession()`.

@@ -16,17 +16,17 @@
   - [x] 4.1 Provide dual-layer session verification with a five-minute cache and PostgreSQL validation.
   - [x] 4.2 Provide Prisma 7 adapter configuration and cascade user relations.
   - [x] 4.3 Provide signup, login, logout, and session API boundaries.
-- [ ] 5. Implement the AST codemod recipe registry.
-  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes.
-  - [ ] 5.2 Refuse unsupported or ambiguous syntax safely.
-- [ ] 6. Implement deterministic patch generation.
-  - [ ] 6.1 Generate scoped reversible unified diffs.
-  - [ ] 6.2 Persist source fingerprints, rule IDs, and tool versions.
-- [ ] 7. Implement isolated verification and authorized GitHub integration.
-  - [ ] 7.1 Run syntax, unit, regression, and typecheck gates in a sandbox.
-  - [ ] 7.2 Redact diagnostics and clean up sandbox workspaces.
-  - [ ] 7.3 Push an idempotent authorized branch and create or reconcile the pull request.
-  - [ ] 7.4 Add rollback metadata and branch cleanup.
+- [x] 5. Implement the AST codemod recipe registry.
+  - [x] 5.1 Dispatch approved finding rules to syntax-aware recipes.
+  - [x] 5.2 Refuse unsupported or ambiguous syntax safely.
+- [x] 6. Implement deterministic patch generation.
+  - [x] 6.1 Generate scoped reversible unified diffs.
+  - [x] 6.2 Persist source fingerprints, rule IDs, and tool versions.
+- [x] 7. Implement isolated verification and authorized GitHub integration.
+  - [x] 7.1 Run syntax, unit, regression, and typecheck gates in a sandbox.
+  - [x] 7.2 Redact diagnostics and clean up sandbox workspaces.
+  - [x] 7.3 Push an idempotent authorized branch and create or reconcile the pull request.
+  - [x] 7.4 Add rollback metadata and branch cleanup.
 
 - [x] 8. Harden migration runtime entry points.
   - [x] 8.1 Configure the Neon-aware Prisma pool lifecycle and idle-error handling.
@@ -97,3 +97,9 @@
   - [x] 16.4 Update the Security Watch showcase action to the canonical `/dashboard/vulnerabilities` route.
   - [x] 16.5 Replace the redundant before/after slider with the high-conversion CTA card and multi-column dark footer, including live engine status and the three trust verification badges.
   - [x] 16.6 Keep Agent Studio showcase workspace and sidebar copy left-aligned and remove redundant copy/speak actions from the autonomous loop tab.
+
+- [x] 17. Package Kiroween 2026 production and hackathon delivery.
+  - [x] 17.1 Consolidate the official Graft brand identity with high-resolution `logo.png`, `logo.svg`, and `og-image.png` assets.
+  - [x] 17.2 Add the repository-root MIT `LICENSE` for hackathon and open-source eligibility.
+  - [x] 17.3 Document the Kiro IDE engineering story, Spec-Driven Development, and five-stage modernization pipeline in `README.md`.
+  - [x] 17.4 Verify the production route inventory and zero-error Next.js 16 App Router build target across 41 routes.

@@ -302,7 +302,7 @@ inclusion: always
 ## Autonomous Stream Continuation and Retry Engine
 
 - Replace artificial `stopWhen: isStepCount(8)` termination in the AI stream architecture with `runAutonomousStreamSession` from `lib/ai/autonomous-runner.ts`. A single assistant turn may continue through multiple model/tool rounds over one SSE connection and remains inside one assistant bubble.
-- Apply `withAiRetry` and `streamTextWithRetry` with exponential backoff and jitter to Vertex calls in both stream routes and specialized agents: `ast-deprecation.ts`, `dependency-tracer.ts`, `migration-synthesizer.ts`, `custom-subagent.ts`, `codebase-doctor.ts`, and `vulnerability-advisor.ts`.
+- Apply `withAiRetry` and `streamTextWithRetry` with exponential backoff and jitter to Vertex calls in both stream routes and specialized agents: `ast-deprecation.ts`, `dependency-tracer.ts`, `migration-synthesizer.ts`, `custom-subagent.ts`, `codebase-doctor.ts`, and `vulnerability-advisor.ts`. The SSE session handler must emit sanitized error fallback events, commit partial text on clean EOF, and close safely on client abort without duplicate bubbles.
 - `lib/ai/vertex-client.ts` authenticates Vertex requests through Google Auth Library JWT credentials. Retry handling must remain bounded, abort-aware, and sanitized; it must not duplicate assistant persistence or tool side effects.
 
 ## AI Chat Sidebar and Monotonic Session Lifecycle
@@ -340,7 +340,8 @@ inclusion: always
 ## Mermaid Rendering and Isolated Offscreen Sandbox
 
 - Mermaid renders through `getMermaidSandboxStage()` using a fixed offscreen stage: `position: fixed`, `left: -9999px`, `top: -9999px`, `width: 1600px`, `height: 1200px`, `visibility: hidden`, `pointerEvents: none`, and a negative z-index. Zero-width/zero-height measuring hosts and `overflow: hidden` stages are prohibited.
-- Initialize Mermaid with `theme: "base"` so the custom `#FF2A5F` and `#140D18` variables are not overridden by a dark preset. Queue renders through `enqueueMermaidRender` in FIFO order to avoid parser-state races.
+- Every rendered Mermaid block retains the same `my-3 h-[320px] w-full` viewport for loading, SVG, source, and error states. DOM errors are suppressed and removed after rendering; a failed parse keeps the formatted source and Copy action instead of collapsing the container.
+- Initialize Mermaid with `theme: "base"` so the custom `#FF2A5F` and `#140D18` variables are not overridden by a dark preset. Queue renders through `enqueueMermaidRender` in FIFO order with the existing debounce to avoid parser-state races.
 - `renderMermaidIsolated` must include a safe fallback pass without the stage when measurement fails. Rendering errors must remain visible as the fixed source/error state rather than silently producing a blank card.
 
 ## Universal Markdown Table Normalization

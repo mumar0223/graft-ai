@@ -1,36 +1,254 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Graft AI — Autonomous Codebase Resurrection
 
-## Getting Started
+<div align="center">
 
-First, run the development server:
+![Graft AI Banner](public/og-image.png)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+<br/>
+
+[![Kiroween 2026](https://img.shields.io/badge/Kiroween%202026-Category%3A%20Resurrection-FF2A5F?style=for-the-badge&logo=ghost&logoColor=white)](https://kiroween.devpost.com/)
+[![Built with Kiro IDE](https://img.shields.io/badge/Built%20With-Kiro%20IDE-7928CA?style=for-the-badge&logo=visualstudiocode&logoColor=white)](https://kiro.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.5-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.3.0-blue?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
+[![Inngest](https://img.shields.io/badge/Inngest-Background%20Sweeps-black?style=for-the-badge&logo=inngest&logoColor=white)](https://inngest.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
+
+<p align="center">
+  <strong>Autonomous agent swarms, AST deprecation codemods, 3D architecture blast radius topology, and scheduled Inngest nightly sweeps — bringing legacy codebases back to life with zero regressions.</strong>
+</p>
+
+</div>
+
+---
+
+## 🎃 Built for Kiroween 2026 (The Resurrection Category)
+
+> *"Bring your favorite dead technology back to life. Reimagine obsolete tech with today’s innovations or solving tomorrow’s problems."*
+
+Enterprise codebases do not die with a bang; they slowly decay under the weight of **deprecation fatigue, circular import chains, unmaintained dependencies, and breaking framework updates**. 
+
+Thousands of production web applications remain trapped on legacy versions (React 15–18, Next.js 12–15, deprecated Node APIs) because engineering teams fear breaking undocumented runtime behavior.
+
+**Graft AI** is an autonomous modernization cockpit built to perform **Codebase Resurrection**. Instead of relying on manual refactoring sprints or hallucinated generic AI prompts, Graft AI combines **deterministic AST (Abstract Syntax Tree) transformation engines, 3D caller-callee blast radius graphs, and autonomous Inngest agent sweeps** to safely upgrade legacy applications to modern standards (Next.js 16, React 19, modern async boundaries) with verified, zero-regression GitHub pull requests.
+
+---
+
+## What is Graft AI?
+
+Graft AI transforms technical debt remediation from a dreaded multi-month slog into an automated, transparent background process:
+
+* **No Blind Hallucinations:** Most AI assistants generate code that looks right on the surface but breaks subtle lifecycle rules or triggers infinite re-renders. Graft AI verifies code against formal AST rules and sandbox validation before presenting diffs.
+* **Blast Radius Awareness:** Before changing a single line of code, Graft AI traces the entire caller-callee import graph. If modifying an export breaks five downstream components, you see the ripple effect immediately on an interactive 3D map.
+* **Wake Up to Modern Code:** Through scheduled nightly Inngest sweeps, Graft AI audits repositories while the team sleeps, detects new security CVEs and deprecated APIs, synthesizes verified AST codemods, and stages pull requests ready for morning review.
+
+---
+
+## Flagship Modules & Capabilities
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                               GRAFT AI COCKPIT                              │
+├──────────────────────┬──────────────────────┬───────────────────────────────┤
+│    AGENT STUDIO      │     CODEBASE MAP     │       SECURITY WATCH          │
+│  Multi-agent swarms  │  3D/2D call graph    │  Live OSV vulnerability scan  │
+│  Interactive briefs  │  Circular import viz │  Precision AST codemods       │
+│  In-chat repo picker │  Blast radius tracer │  Guarded human approval gate  │
+├──────────────────────┴──────────────────────┴───────────────────────────────┤
+│                   NIGHTLY AUTOMATIONS & BACKGROUND SWEEPS                   │
+│   Inngest-powered cron workflows · Automated daily PR patch synthesis      │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 🤖 1. Agent Studio (Interactive Swarm Intelligence)
+* **Natural-Language Modernization:** Chat directly with an autonomous modernization swarm powered by Google Vertex AI (Gemini 2.5).
+* **In-Chat Repository Selector:** Seamlessly switch context between connected GitHub repositories directly within the stream.
+* **Multi-Tab Executive Briefings:** Jump between live generated **Architecture Graphs**, **AST Deprecations**, **Codemod Diffs**, and **Security Advisories** without leaving the chat.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 🗺️ 2. Codebase Map & AI Archaeologist
+* **3D/2D Architecture Graph:** Interactive force-directed topology powered by Three.js that visualizes every file, export, import, and module boundary.
+* **Circular Import Detection:** Identifies buried cyclic dependencies that choke build bundlers and cause runtime initialization bugs.
+* **Blast Radius Simulation:** Click any file to highlight its upstream callers and downstream dependents in glowing crimson.
+* **AI Archaeologist Sidebar:** Ask deep architectural questions about any file, historical commit reasonings, or potential refactoring risks.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 🌙 3. Nightly Automations (Autonomous Inngest Engine)
+* **Zero-Touch Scheduled Sweeps:** Runs cron workflows every night at 2:00 AM UTC via Inngest.
+* **Morning Briefings:** Wakes developers up with a pre-staged PR containing deprecation fixes, security patches, and changelog summaries.
+* **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database and automatically queues remediation branches.
 
-## Learn More
+### 🛡️ 4. Security Watch & Codemod Synthesis
+* **Precision AST Codemod Engine:** Performs deterministic code transformations including:
+  * Next.js 16 async lifecycles (`await cookies()`, `await headers()`, dynamic route params).
+  * React 19 `ref` as prop modernization and removal of `forwardRef` boilerplate.
+  * Deprecated package replacements and lifecycle method migration.
+* **Guarded Human Approval Gate:** Every proposed change produces an interactive syntax-highlighted side-by-side diff. No code is committed to GitHub without explicit developer sign-off.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## The 5-Stage Modernization Pipeline
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```mermaid
+flowchart TD
+    A[1. Repository Ingestion] -->|GitHub OAuth / Tree Scan| B[2. Deep AST Audit]
+    B -->|Detect Deprecated APIs & CVEs| C[3. Blast Radius Tracing]
+    C -->|Three.js Dependency Topology| D[4. Autonomous Codemod Synthesis]
+    D -->|Deterministic AST Rewrite & Sandbox Check| E[5. Guarded GitHub PR]
+    
+    style A fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
+    style B fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
+    style C fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
+    style D fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
+    style E fill:#130D16,stroke:#10B981,stroke-width:2px,color:#fff
+```
 
-## Deploy on Vercel
+1. **Repository Ingestion & Discovery:** Authenticates via GitHub OAuth, maps project architecture, and parses lockfiles.
+2. **Deep AST Deprecation Audit:** Traverses syntax trees to isolate breaking API usages, deprecated lifecycle methods, and vulnerable packages.
+3. **Dependency Blast Radius Tracing:** Computes topological call graphs, identifies circular loops, and projects impact across dependents.
+4. **Autonomous Codemod Synthesis:** Applies deterministic AST code transforms and validates syntax in an isolated sandbox.
+5. **Guarded GitHub PR Synthesis:** Developer reviews the verified diff in the cockpit and approves the one-click pull request.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 🧙 Built with Kiro IDE (The Kiro Engineering Story)
+
+Graft AI was built **100% exclusively in Kiro IDE**, leveraging Kiro's native AI agent, spec-driven development system, event-driven hooks, and architectural steering docs.
+
+```
+                  ┌─────────────────────────────────────────────────────────┐
+                  │                 THE KIRO IDE WORKFLOW                   │
+                  │                                                         │
+                  │   .kiro/steering/           .kiro/specs/                │
+                  │   (Persistent Rules) ──►    (Phased Architecture)       │
+                  │            │                     │                      │
+                  │            ▼                     ▼                      │
+                  │       KIRO AGENT ────────► AUTONOMOUS EXECUTION         │
+                  │            ▲                     │                      │
+                  │            │                     ▼                      │
+                  │   .kiro/hooks/       ◄──  SAVE TRIGGER                  │
+                  │   (Auto tsc & Prisma)    (Instant Feedback Loop)        │
+                  └─────────────────────────────────────────────────────────┘
+```
+
+### 1. Unified Cockpit: Zero Context-Switching
+Rather than jumping between external web chats, terminals, documentation pages, and code editors, Kiro IDE provided a unified native development environment. Kiro Agent retained full workspace context, reasoning simultaneously across Next.js 16 server actions, Prisma schemas, Inngest background functions, and Three.js canvas components.
+
+### 2. Spec-Driven Development (`.kiro/specs/`) vs. "Vibe Coding"
+Instead of unguided prompt-and-pray development, every major system in Graft AI was planned and executed using Kiro's Spec-Driven framework. Inside `.kiro/specs/`, three comprehensive specifications governed development:
+* **`code-migration`** (`requirements.md`, `design.md`, `tasks.md`): Phased AST codemod execution, TypeScript typecheck verification, and E2B sandbox isolation.
+* **`dependency-modernization`** (`requirements.md`, `design.md`, `tasks.md`): OSV vulnerability scanning, semver upgrade rules, and automated pull request generation.
+* **`repository-intelligence`** (`requirements.md`, `design.md`, `tasks.md`): Caller-callee dependency mapping, circular import detection, and Three.js 3D visual topology.
+
+By following structured requirement checklists, Kiro Agent delivered complex AST transforms without architectural drift or missed edge cases.
+
+### 3. Continuous Guardrails with Agent Hooks (`.kiro/hooks/`)
+To ensure rapid iteration without regressions, custom event-driven hooks were configured to run automatically inside Kiro IDE:
+* **Global TypeScript Guard (`verification.json`):** Triggers `npx tsc --noEmit` on every `.ts` and `.tsx` file save, immediately catching type errors before they compound.
+* **Prisma Schema Generator (`migration-integration.json`):** Automatically regenerates the Prisma client via `npx prisma generate` whenever `prisma/schema.prisma` is saved.
+* **AST Analyzer Verification (`analyzer-integration.json`):** Verifies that Inngest background functions adhere to AST visitor definitions on save.
+
+### 4. Zero-Drift Engineering via Steering Docs (`.kiro/steering/`)
+Five active steering documents guided Kiro Agent’s decision-making across every file creation and edit:
+* **`architecture.md`:** Standardized Next.js 16 App Router server components, Inngest background lifecycles, and dual-layer session authentication caching.
+* **`design-system.md`:** Enforced the dark cyberpunk visual theme—Obsidian `#09060C` base with glowing Hyper Crimson `#F43F5E` accents, glassmorphic cards, and clean typography.
+* **`modernization-rules.md`:** Embedded Next.js 16 async lifecycles (`await cookies()`, `await headers()`) and React 19 prop conventions into Kiro's code generator.
+* **`security-and-sandbox.md`:** Defined isolated execution boundaries and token-safe GitHub API operations.
+* **`testing-strategy.md`:** Outlined regression prevention rules and sandbox verification before pull requests.
+
+---
+
+## 💻 Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Framework & Runtime** | [Next.js 16](https://nextjs.org/) (App Router, Turbopack), [React 19](https://react.dev/), [Node.js 20+](https://nodejs.org/) |
+| **Styling & Design** | [Tailwind CSS v4](https://tailwindcss.com/), Hyper Crimson & Deep Obsidian theme, Lucide React, Framer Motion |
+| **AI Intelligence** | [Google Vertex AI](https://cloud.google.com/vertex-ai) (Gemini 2.5) via [AI SDK](https://sdk.vercel.ai/) |
+| **Background Workflows** | [Inngest 4.26](https://inngest.com/) (Scheduled sweeps, event queues, resilience pipelines) |
+| **Database & ORM** | [PostgreSQL](https://www.postgresql.org/) with [Prisma 7](https://www.prisma.io/) (`@prisma/adapter-pg`) |
+| **Authentication** | [Better-Auth](https://better-auth.com/) with GitHub OAuth and Dual-Layer Session Caching |
+| **Visualizations** | [Three.js](https://threejs.org/) (3D Force Graphs), [Mermaid v12](https://mermaid.js.org/), [Shiki](https://shiki.style/) Syntax Highlighting |
+| **Code Execution Sandbox**| [E2B Code Interpreter](https://e2b.dev/) for pre-push build and type verification |
+
+---
+
+## 🚀 Quick Start & Setup Guide
+
+### Prerequisites
+* **Node.js:** `v20.x` or higher
+* **PostgreSQL:** Running database instance (local or hosted e.g. Neon, Supabase)
+* **GitHub OAuth App:** Client ID and Secret with `repo` scope permissions
+* **Google Cloud:** Vertex AI credentials or Gemini API key
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/your-username/graft.git
+cd graft
+npm install
+```
+
+### 2. Configure Environment Variables
+Create a `.env.local` (or `.env`) file in the project root:
+
+```env
+# Database
+DATABASE_URL="postgresql://user:password@localhost:5432/graft_db"
+
+# Authentication
+BETTER_AUTH_SECRET="your-32-character-random-secret"
+BETTER_AUTH_URL="http://localhost:3000"
+
+# GitHub OAuth Integration
+GITHUB_CLIENT_ID="your-github-oauth-client-id"
+GITHUB_CLIENT_SECRET="your-github-oauth-client-secret"
+
+# Google Vertex AI / Gemini
+GOOGLE_VERTEX_PROJECT="your-google-cloud-project-id"
+GOOGLE_VERTEX_LOCATION="us-central1"
+
+# Inngest Background Engine
+INNGEST_EVENT_KEY="local"
+INNGEST_SIGNING_KEY="local"
+```
+
+### 3. Sync Database Schema
+```bash
+npx prisma db push
+```
+
+### 4. Start Development Server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) to view the application cockpit.
+
+### 5. Launch Inngest Background Engine
+In a separate terminal, launch the local Inngest Dev Server:
+```bash
+npm run inngest
+```
+Access the Inngest execution dashboard at [http://localhost:8288](http://localhost:8288).
+
+---
+
+## 📂 Repository Structure & Kiro Artifacts
+
+```
+├── .kiro/                       # Kiro IDE configuration & artifacts
+│   ├── hooks/                   # Active event hooks (tsc guard, prisma sync, AST verify)
+│   ├── specs/                   # Spec-Driven Development (requirements, design, tasks)
+│   └── steering/                # Persistent architectural steering rules
+├── app/                         # Next.js 16 App Router routes
+│   ├── (app)/dashboard/         # Product cockpit (Agent Studio, Map, Sweeps, Security)
+│   ├── (auth)/                  # Glassmorphic auth screens (Login, Signup)
+│   └── api/                     # Server routes (AI stream, GitHub sync, Inngest handler)
+├── components/                  # Design system primitives & interactive widgets
+├── lib/                         # Core engines (AST parsers, Inngest functions, AI SDK, Prisma)
+├── public/                      # Brand assets (Flame Logo, OpenGraph banners, icons)
+├── LICENSE                      # MIT Open Source License
+└── README.md                    # Project documentation
+```
+
+---
+
+## 📜 Open Source License
+
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for complete details.

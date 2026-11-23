@@ -191,7 +191,7 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - When a user message contains tables or box-drawing characters matching `/[┌┐└┘├┤┬┴┼─│]|\+[+-=]+\+/`, route the content through `MarkdownRenderer`. Normal text uses `whitespace-pre-wrap break-words`; user bubbles do not create internal horizontal scrollbars.
 - Assistant messages remain one continuous turn using `ThinkingAccordion` and `SwarmTabs`. Tables render as responsive HTML with `border-[#28192D]`, `bg-[#140D18]`, crimson accents, and monospace uppercase column headers.
 - Mermaid diagrams use a hidden fixed `1600px × 1200px` offscreen stage, `theme: "base"`, FIFO rendering, and a safe fallback pass. A `0px` measuring host is not permitted.
-- Graft AI brand assets replace default Next.js/Vercel favicon assets across app and public metadata surfaces. Remove the animated red ping dot from Flame logo marks while preserving the static icon.
+- Graft AI brand assets replace default Next.js/Vercel favicon assets across `public/logo.png`, `public/og-image.png`, `public/logo.svg`, `public/site.webmanifest`, `app/icon.png`, `app/apple-icon.png`, and favicon metadata. Use the Deep Obsidian `#09060C` base with dark-rose accents `#FF2A5F`, `#F43F5E`, and `#1F0E20`; remove the animated red ping dot from Flame logo marks while preserving the static icon.
 
 ## Landing Showcase Architecture & Uniform Constraints
 

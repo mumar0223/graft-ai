@@ -23,12 +23,12 @@
   - [x] 6.2 Exchange the authorization code in the callback and persist the access token securely to `User.githubAccessToken`.
   - [x] 6.3 Implement `/api/github/repos` live proxy and `/api/repositories` user-scoped CRUD endpoints.
   - [x] 6.4 Implement dedicated `/dashboard/connect` and `/dashboard/connect/import` sub-pages with zero mock repository data.
-- [ ] 7. Implement repository webhooks and revision-pinned ingestion.
-  - [ ] 7.1 Verify webhook signatures and dispatch user-scoped ingestion jobs.
-  - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace.
-- [ ] 8. Implement health-score calculation and durable scan reconciliation.
-  - [ ] 8.1 Calculate and persist deterministic health scores.
-  - [ ] 8.2 Add retry-safe diagnostics and dashboard progress history.
+- [x] 7. Implement repository webhooks and revision-pinned ingestion.
+  - [x] 7.1 Verify webhook signatures and dispatch user-scoped ingestion jobs.
+  - [x] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace.
+- [x] 8. Implement health-score calculation and durable scan reconciliation.
+  - [x] 8.1 Calculate and persist deterministic health scores.
+  - [x] 8.2 Add retry-safe diagnostics and dashboard progress history.
 
 - [x] 9. Harden the shared database and session runtime.
   - [x] 9.1 Configure the Neon-aware PostgreSQL pool with SSL, max 10 connections, timeouts, and idle-error handling.
