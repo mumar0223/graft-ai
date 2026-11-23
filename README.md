@@ -74,7 +74,7 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 * **One Schedule per Repository:** Every connected repository starts at **12:00 AM daily in your local time**. Change it on the schedule page to daily, weekly, monthly, every N days, a one-time date, or **On Push**. Graft stores the time as one UTC instant (12:00 AM in India is stored as 18:30 UTC) and sends a single delayed Inngest event that fires at that moment, with no polling. Each occurrence runs exactly once.
 * **On Push:** In this mode, every push to the default branch runs one full 5-stage sweep for that commit.
 * **Nightly Schedule Keeper:** A daily Inngest cron (`0 0 * * *`) starts no scans. It only re-arms the day's alarms so a lost one still fires on time.
-* **Morning Briefings:** Wakes developers up with a pre-staged PR containing deprecation fixes, security patches, and changelog summaries.
+* **Morning Briefings:** Wakes developers up with a sandbox-verified diff staged in Migration Studio and an in-app notification. A pull request opens automatically only when `autoOpenPRs` is enabled in Settings.
 * **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database. GitHub push and Dependabot webhooks trigger a fresh audit; remediation PRs open automatically only when you enable `autoOpenPRs` in Settings.
 
 ### 🛡️ 4. Security Watch & Codemod Synthesis
@@ -182,8 +182,8 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/your-username/graft.git
-cd graft
+git clone https://github.com/mumar0223/graft-ai.git
+cd graft-ai
 npm install
 ```
 
