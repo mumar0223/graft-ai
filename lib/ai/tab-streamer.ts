@@ -1,9 +1,12 @@
 import type { SubAgentResultTab, ToolCallItem } from "./types";
+import type { PrConfirmationCard } from "./pr-confirmation-types";
 
 export interface TabDeltaEmitter {
   onToolDelta?: (delta: {
     toolCall: ToolCallItem;
     subAgentTab?: SubAgentResultTab;
+    /** In-chat card to persist on the assistant message (e.g. PR approval). */
+    interactiveUi?: PrConfirmationCard;
   }) => void;
 }
 

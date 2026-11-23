@@ -103,3 +103,9 @@
   - [x] 17.2 Add the repository-root MIT `LICENSE` for hackathon and open-source eligibility.
   - [x] 17.3 Document the Kiro IDE engineering story, Spec-Driven Development, and five-stage modernization pipeline in `README.md`.
   - [x] 17.4 Verify the production route inventory and zero-error Next.js 16 App Router build target across 41 routes.
+
+- [x] 18. Require a human click for every AI-initiated Pull Request.
+  - [x] 18.1 Change `push_to_github_pr` to build a plan with base-file blob SHAs (max 12 files, 400 KB) and emit a `pr_confirmation` card instead of writing.
+  - [x] 18.2 Execute approved cards on the server with outdated-file detection, the E2B gate, and the shared PR engine, then continue the same assistant bubble with a server-written result.
+  - [x] 18.3 Clear answered cards from carried tool calls, persist receipts immediately, reject replays with HTTP 409, and redact file contents from client payloads.
+  - [x] 18.4 Fix the repo-selector continuation filter so the answered selector's tool row is actually removed.

@@ -93,7 +93,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN the user can read but not push to the upstream repository THE SYSTEM SHALL create or reuse an authorized user fork, wait for its default branch to initialize, write only to that fork, and open a cross-repository Pull Request.
 3. WHEN the fork, branch head, or Pull Request operation fails THE SYSTEM SHALL stop without broadening authorization and SHALL NOT expose raw GitHub response bodies, tokens, or provider traces.
 4. WHEN a security fix is requested THE SYSTEM SHALL re-check the live manifest and open Pull Requests before writing, and SHALL skip an already-patched target or duplicate security PR.
-5. WHEN a security write is requested through an AI tool THE SYSTEM SHALL require explicit `userConfirmed: true`; scans, audits, recommendations, and generated diffs SHALL NOT write to GitHub.
+5. WHEN a security write is requested through an AI tool THE SYSTEM SHALL show a pending PR approval card and write to GitHub only after the user's server-verified Approve click; scans, audits, recommendations, and generated diffs SHALL NOT write to GitHub.
 
 ### Requirement 13
 **User Story:** As a user running scans, I want operation feedback that does not move the interface, so that Security Watch errors and remediation outcomes remain easy to act on.

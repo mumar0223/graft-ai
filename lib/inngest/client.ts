@@ -36,6 +36,16 @@ export type InngestEvents = {
       prNumber: number;
     };
   };
+  /** Delayed per-repository sweep, delivered by Inngest at `ts` (no polling). */
+  "repository/scheduled.sweep": {
+    data: {
+      repositoryId: string;
+      /** UTC ms this occurrence was scheduled for; must still equal Repository.nextScanAt. */
+      scheduledFor: number;
+      /** Browser getTimezoneOffset() at save time, used for monthly calendar math. */
+      utcOffsetMinutes?: number;
+    };
+  };
 };
 
 const isDev = process.env.NODE_ENV === "development" || !process.env.NODE_ENV;

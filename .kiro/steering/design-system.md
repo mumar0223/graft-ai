@@ -201,3 +201,10 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - The alternating card anchors use `scroll-mt-28` and map to `#architecture`, `#security`, `#codemods`, and `#pipeline`. The Security Watch card routes to the canonical `/dashboard/vulnerabilities` page.
 - The CTA surface uses the glass/crimson treatment and includes the three trust badges: `100% Compiler-Verified AST`, `Isolated E2B Micro-VM Gate`, and `Zero Regex Hallucinations`. `components/navigation/landing-footer.tsx` provides the multi-column dark footer with live five-stage engine status, smooth-scroll capability links, platform links, and Kiroween 2026 attribution.
 - Showcase and footer copy remains strictly left-aligned where the card presents workspace or sidebar text. Agent Studio showcase actions must not add redundant Copy or Read Aloud controls to the autonomous loop presentation.
+
+## PR Approval Card and Saved Schedule State
+
+- `components/ai/pr-confirmation-card.tsx` is shared by Agent Studio and the Sidebar Archaeologist (`compact`). It uses the repo-selector card surface (`border-[#2D1B33] bg-[#140C1A]/90`, rounded-2xl), a `ShieldCheck` or `GitPullRequest` header icon, and a repository/base-branch chip.
+- Pending cards list packages (current → target, severity) or files (new/modified, size), state that nothing is written until approval, and show a crimson `Approve & Open PR` button plus a neutral `Cancel`. Buttons lock on the first click and show a spinner while processing.
+- Answered cards show only a receipt: emerald for an opened PR with a `View PR #N` link, neutral for declined, amber for no longer needed or outdated, and rose for failed. ThinkingAccordion shimmers only for a pending repo selector, never for a pending PR card.
+- The automation schedule view shows the server's saved state below the calculated preview: the next run in local time, or `Default nightly sweep at 00:00 UTC` when no custom time is saved.

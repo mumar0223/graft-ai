@@ -157,6 +157,7 @@ model ChatMessage {
   thinking       String?      @db.Text  // Stored duration & step log
   toolCalls      String?      @db.Text  // Serialized sub-agent tool runs
   subAgentData   String?      @db.Text  // Serialized multi-agent tab outputs
+  interactiveUi  String?      @db.Text  // Serialized in-chat card state (e.g. PR approval), same shape as AgentStudioMessage
   createdAt      DateTime     @default(now())
 
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

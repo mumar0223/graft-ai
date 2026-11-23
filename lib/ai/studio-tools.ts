@@ -7,19 +7,24 @@ import { createSharedArchaeologyTools } from "./tools/shared-repo-tools";
 import { createTabStreamer } from "./tab-streamer";
 import { universalSearch } from "./tools/universal-search";
 import { searchWorkspaceEntities } from "@/lib/search/workspace-search";
-import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
+import { syncRepositorySchedule } from "@/lib/automation/schedule-dispatch";
+import { buildGithubPushPlan, createPrConfirmationCard, describePlan } from "@/lib/ai/pr-confirmation";
 import type { ToolCallItem, SubAgentResultTab } from "./types";
 
 export interface StudioInteractiveUi {
-  type: "repo_selector" | "stage_runner" | "schedule_picker";
+  type: "repo_selector" | "stage_runner" | "schedule_picker" | "pr_confirmation";
   toolId: string;
   data: any;
-  status: "pending" | "submitted";
+  status: "pending" | "processing" | "submitted";
   selected?: any;
+  result?: unknown;
+  createdAt?: string;
 }
 
 export interface StudioToolContext {
   userId: string;
+  /** Browser getTimezoneOffset() sent with the Studio request; never stored. */
+  utcOffsetMinutes?: number | null;
   onToolDelta?: (delta: {
     toolCall: ToolCallItem;
     subAgentTab?: SubAgentResultTab;
@@ -505,11 +510,21 @@ export function getStudioTools(ctx: StudioToolContext) {
               scanFrequency: frequency,
               scanHour: hour,
               scanMinute: minute,
+              scanSecond: 0,
               scanAmPm: amPm,
               scanDayOfWeek: dayOfWeek || repo.scanDayOfWeek,
               scanEnabled: true,
             },
           });
+
+          // Same path as the schedule page: compute the UTC instant and queue one delayed event.
+          const sync = await syncRepositorySchedule({
+            repositoryId: repo.id,
+            userId: ctx.userId,
+            mode: "save",
+            utcOffsetMinutes: ctx.utcOffsetMinutes ?? null,
+          });
+          const timeLabel = `${hour}:${String(minute).padStart(2, "0")} ${amPm}`;
 
           ctx.onToolDelta?.({
             toolCall: {
@@ -517,14 +532,19 @@ export function getStudioTools(ctx: StudioToolContext) {
               toolName: "Schedule Configurator",
               status: "completed",
               icon: "file-code",
-              summary: `Schedule saved: ${frequency.toUpperCase()} at ${hour}:${String(minute).padStart(2, "0")} ${amPm}.`,
+              summary: sync.nextScanAt
+                ? `Schedule saved: ${frequency.toUpperCase()} at ${timeLabel}. Next run ${sync.nextScanAt.toISOString()}.`
+                : `Schedule saved: ${frequency.toUpperCase()}. Uses the default nightly sweep (00:00 UTC).`,
             },
           });
 
           return {
             status: "success",
             repository: repo.fullName,
-            schedule: `${frequency} at ${hour}:${String(minute).padStart(2, "0")} ${amPm}`,
+            schedule: `${frequency} at ${timeLabel} (user's local time)`,
+            nextRunUtc: sync.nextScanAt ? sync.nextScanAt.toISOString() : null,
+            queued: sync.queued,
+            note: sync.message,
           };
         } catch (err: any) {
           const errMsg = err?.message || "Failed to update schedule";
@@ -918,7 +938,7 @@ export function getStudioTools(ctx: StudioToolContext) {
 
     push_to_github_pr: tool({
       description:
-        "Commits updated file contents or staged modernization patches to a new branch on GitHub and opens a real Pull Request. CRITICAL: ONLY call this tool when the user EXPLICITLY asks to push changes to GitHub or create a Pull Request. Never invoke automatically.",
+        "Prepares a Pull Request from updated file contents or staged modernization patches and shows an in-chat approval card. Nothing is written to GitHub until the user clicks Approve & Open PR; the server then checks the base files have not changed, runs the sandbox gate, and opens the PR. ONLY call this when the user explicitly asks to push changes or open a Pull Request.",
       inputSchema: z.object({
         repositoryName: z.string().describe("Target repository name or fullName (e.g. 'owner/repo')"),
         prTitle: z.string().optional().describe("Concise Pull Request title"),
@@ -932,26 +952,27 @@ export function getStudioTools(ctx: StudioToolContext) {
               content: z.string().describe("Complete updated file contents to commit"),
             })
           )
+          .max(12)
           .optional()
-          .describe("Updated files to commit atomically before creating the PR; omit only when pushing existing staged DB patches"),
+          .describe("Updated files to commit atomically (max 12); omit only when pushing existing staged DB patches"),
       }),
       execute: async ({ repositoryName, prTitle, commitMessage, prBody, branchName, files }) => {
-        const toolId = `tool-gh-push-${Date.now()}`;
+        const toolId = `tool-gh-push-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const previewFiles = files?.map((f) => f.path).filter(Boolean);
 
         ctx.onToolDelta?.({
           toolCall: {
             id: toolId,
-            toolName: "GitHub Push & PR",
+            toolName: "Pull Request Approval",
             status: "calling",
             icon: "git-pull-request",
             files: previewFiles && previewFiles.length > 0 ? previewFiles : undefined,
-            summary: `Preparing branch and Pull Request for ${repositoryName}...`,
+            summary: `Preparing a Pull Request for ${repositoryName} for your approval...`,
           },
         });
 
         try {
-          const result = await pushGitHubMigrationPr({
+          const planResult = await buildGithubPushPlan({
             userId: ctx.userId,
             repositoryName,
             prTitle,
@@ -961,62 +982,55 @@ export function getStudioTools(ctx: StudioToolContext) {
             files,
           });
 
-          if (!result.ok) {
+          if (!planResult.ok) {
             ctx.onToolDelta?.({
               toolCall: {
                 id: toolId,
-                toolName: "GitHub Push & PR",
+                toolName: "Pull Request Approval",
                 status: "error",
                 icon: "git-pull-request",
-                summary: result.error,
+                summary: planResult.message,
               },
             });
-
-            return {
-              status: "error",
-              message: result.error,
-              canRetry: true,
-            };
+            return { status: "error", message: planResult.message, canRetry: true };
           }
 
+          const card = createPrConfirmationCard(toolId, planResult.plan);
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
-              toolName: "GitHub Push & PR",
+              toolName: "Pull Request Approval",
               status: "completed",
               icon: "git-pull-request",
-              files: result.committedFiles,
-              summary: `Opened PR #${result.prNumber} on branch ${result.branchName} (${result.committedFiles.length} file${result.committedFiles.length === 1 ? "" : "s"}).`,
+              files: planResult.plan.files.map((f) => f.path),
+              summary: `Awaiting your approval: ${planResult.plan.files.length} file(s) in ${planResult.plan.repositoryFullName}.`,
             },
+            interactiveUi: card,
           });
 
           return {
-            status: "success",
-            repository: result.repositoryFullName,
-            branchName: result.branchName,
-            prNumber: result.prNumber,
-            prUrl: result.prUrl,
-            prTitle: result.prTitle,
-            committedFiles: result.committedFiles,
+            status: "awaiting_user_approval",
+            plan: describePlan(planResult.plan),
+            message:
+              "An approval card is now shown in the chat. Nothing has been written to GitHub. In one or two sentences, tell the user what the PR contains and ask them to click Approve & Open PR or Cancel on the card. Then stop: do not call this tool again for the same change and do not say a PR was opened.",
           };
         } catch {
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
-              toolName: "GitHub Push & PR",
+              toolName: "Pull Request Approval",
               status: "error",
               icon: "git-pull-request",
-              summary: "Failed to push changes to GitHub.",
+              summary: "Failed to prepare the Pull Request.",
             },
           });
 
           return {
             status: "error",
-            message: "An error occurred while pushing changes to GitHub. Please ask the user to try again later.",
+            message: "An error occurred while preparing the Pull Request. Please ask the user to try again later.",
             canRetry: true,
           };
         }
       },
-    }),
-  };
+    }),  };
 }

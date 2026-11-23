@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { parseInteractiveUi, redactInteractiveUiForClient } from "@/lib/ai/pr-confirmation-types";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,8 @@ export async function GET(
         thinking: m.thinking,
         toolCalls: parsedToolCalls,
         subAgentTabs: parsedSubAgentTabs,
+        // Same card shape as Agent Studio; file contents stay server-side.
+        interactiveUi: redactInteractiveUiForClient(parseInteractiveUi(m.interactiveUi)),
         createdAt: m.createdAt.toISOString(),
       };
     });

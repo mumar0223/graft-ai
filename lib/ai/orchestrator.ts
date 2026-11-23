@@ -1,4 +1,5 @@
 import type { SubAgentResultTab, ToolCallItem } from "./types";
+import type { PrConfirmationCard } from "./pr-confirmation-types";
 import { createSharedArchaeologyTools } from "./tools/shared-repo-tools";
 
 export interface OrchestratorContext {
@@ -8,6 +9,7 @@ export interface OrchestratorContext {
   onToolDelta?: (delta: {
     toolCall: ToolCallItem;
     subAgentTab?: SubAgentResultTab;
+    interactiveUi?: PrConfirmationCard;
   }) => void;
 }
 

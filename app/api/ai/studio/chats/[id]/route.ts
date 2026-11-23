@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { redactInteractiveUiForClient } from "@/lib/ai/pr-confirmation-types";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,8 @@ export async function GET(
         thinking: parsedThinking,
         toolCalls: parsedToolCalls,
         subAgentTabs: parsedSubAgentTabs,
-        interactiveUi: parsedInteractiveUi,
+        // PR approval cards keep file contents server-side only.
+        interactiveUi: redactInteractiveUiForClient(parsedInteractiveUi),
         createdAt: m.createdAt.toISOString(),
       };
     });

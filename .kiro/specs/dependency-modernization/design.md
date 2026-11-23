@@ -214,7 +214,7 @@ sequenceDiagram
 
 All failure branches return status-specific, redacted messages. Token expiry, missing write scope, organization OAuth restrictions, and resource-access failures can set `reconnectRequired`. The engine never searches outside repositories owned by the verified user and never falls back to an unrelated repository.
 
-Before security remediation writes, `applySecurityFixesWithPreCheck()` checks open security PRs and re-verifies live GitHub state. It returns an already-fixed/duplicate result without creating a branch when a matching PR exists or the target is already patched. The AI-facing `apply_security_fix_pr` tool additionally requires `userConfirmed: true`. The direct vulnerability apply route currently calls the lower-level `applySecurityFixesToPr`; its ownership and explicit-confirmation contract must be hardened before treating that endpoint as a confirmation-enforced public write boundary.
+Before security remediation writes, `applySecurityFixesWithPreCheck()` checks open security PRs and re-verifies live GitHub state. It returns an already-fixed/duplicate result without creating a branch when a matching PR exists or the target is already patched. The AI-facing `apply_security_fix_pr` tool never writes directly: it shows a PR approval card, and the pre-check runs after the user's verified Approve click. The direct vulnerability apply route currently calls the lower-level `applySecurityFixesToPr`; its ownership and explicit-confirmation contract must be hardened before treating that endpoint as a confirmation-enforced public write boundary.
 
 ## OSV, News, and Ecosystem Query Pipeline
 

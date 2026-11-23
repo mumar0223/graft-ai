@@ -158,10 +158,15 @@ export function AutomationsScheduleView({
 
   const [isSaving, setIsSaving] = React.useState(false);
   const [saveToast, setSaveToast] = React.useState<string | null>(null);
+  // UTC instant of the saved timed run; null means the default 00:00 UTC nightly cron.
+  const [savedNextScanAt, setSavedNextScanAt] = React.useState<string | null>(
+    selectedRepo?.nextScanAt ?? null
+  );
 
   // Sync state when selected repo changes
   React.useEffect(() => {
     if (!selectedRepo) return;
+    setSavedNextScanAt(selectedRepo.nextScanAt ?? null);
     setScanEnabled(selectedRepo.scanEnabled);
     if (selectedRepo.scanFrequency?.startsWith("custom_")) {
       setFrequencyMode("custom");
@@ -208,12 +213,22 @@ export function AutomationsScheduleView({
           scanDayOfWeek: dayOfWeek,
           scanDayOfMonth: parseInt(dayOfMonth, 10) || 1,
           autoPauseAfterRun,
+          // Lets the server convert the local time above into one UTC instant.
+          utcOffsetMinutes: new Date().getTimezoneOffset(),
         }),
       });
 
-      if (!res.ok) throw new Error("Failed to save schedule");
-      setSaveToast("Policy & exact execution timing successfully saved to database!");
-      setTimeout(() => setSaveToast(null), 4000);
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        schedule?: { nextScanAt: string | null; queued: boolean; message: string | null };
+      };
+      if (!res.ok) {
+        setSaveToast(payload.error || "Failed to save schedule. Please try again.");
+        return;
+      }
+      setSavedNextScanAt(payload.schedule?.nextScanAt ?? null);
+      setSaveToast(payload.schedule?.message || "Schedule saved. The next run is queued at the time shown below.");
+      setTimeout(() => setSaveToast(null), 5000);
     } catch {
       setSaveToast("Failed to save schedule. Please try again.");
     } finally {
@@ -582,6 +597,16 @@ export function AutomationsScheduleView({
               <div className="p-3.5 rounded-xl border border-border/60 bg-secondary/40 flex items-center justify-between text-xs font-mono">
                 <span className="text-muted-foreground">Next Calculated Run:</span>
                 <span className="text-emerald-400 font-bold">{nextRunFormatted}</span>
+              </div>
+
+              {/* Saved schedule state from the server (UTC instant shown in local time) */}
+              <div className="p-3.5 rounded-xl border border-border/60 bg-secondary/20 flex items-center justify-between gap-3 text-xs font-mono">
+                <span className="text-muted-foreground">Saved Schedule:</span>
+                <span className="text-foreground font-semibold text-right" suppressHydrationWarning>
+                  {savedNextScanAt
+                    ? `${scanEnabled ? "Next run" : "Paused, next run"} ${new Date(savedNextScanAt).toLocaleString()}`
+                    : "Default nightly sweep at 00:00 UTC (no custom time saved)"}
+                </span>
               </div>
             </div>
           </div>

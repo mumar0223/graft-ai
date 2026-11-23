@@ -23,6 +23,13 @@ import { SwarmTabs } from "./swarm-tabs";
 import { MarkdownRenderer } from "./markdown-renderer";
 import { ChatHistorySheet } from "./chat-history-sheet";
 import { CopyMessageButton, SpeakMessageButton } from "./message-actions";
+import { PrConfirmationCard } from "./pr-confirmation-card";
+import {
+  isPrConfirmationCard,
+  type PrConfirmationCard as PrConfirmationCardData,
+  type PrConfirmationDecision,
+  type PrConfirmationToolResponse,
+} from "@/lib/ai/pr-confirmation-types";
 import { normalizeInspectedFiles } from "@/lib/ai/tab-streamer";
 
 interface AiChatSidebarProps {
@@ -36,6 +43,8 @@ interface AiChatSidebarProps {
 
 interface SidebarMessageItem extends ChatMessageItem {
   clientKey?: string;
+  /** In-chat card persisted on the assistant message (PR approval). */
+  interactiveUi?: PrConfirmationCardData | Record<string, unknown> | null;
   isStreaming?: boolean;
   isError?: boolean;
   error?: string;
@@ -467,7 +476,12 @@ export function AiChatSidebar({
     }
   }, [activeChatId]);
 
-  const streamAssistantTurn = async (text: string, streamTargetId?: string, clientKey?: string) => {
+  const streamAssistantTurn = async (
+    text: string,
+    streamTargetId?: string,
+    clientKey?: string,
+    continuation?: { toolResponse: PrConfirmationToolResponse; assistantMessageId: string }
+  ) => {
     const streamTargetChatId = streamTargetId || activeViewKey;
     let currentAssignedChatId = streamTargetChatId;
     const abortController = new AbortController();
@@ -501,6 +515,7 @@ export function AiChatSidebar({
     let currentThoughts = "";
     let currentTools: ToolCallItem[] = [];
     let currentTabs: SubAgentResultTab[] = [];
+    let currentInteractiveUi: SidebarMessageItem["interactiveUi"] = null;
     let receivedDone = false;
 
     const updateLiveSession = () => {
@@ -526,6 +541,8 @@ export function AiChatSidebar({
             thinking: JSON.stringify({ thoughts: currentThoughts }),
             toolCalls: currentTools,
             subAgentTabs: currentTabs,
+            // Keep the existing card visible until the server sends its updated state.
+            interactiveUi: currentInteractiveUi ?? m.interactiveUi ?? null,
           };
         }
         return m;
@@ -544,7 +561,9 @@ export function AiChatSidebar({
         signal: abortController.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: text,
+          ...(continuation
+            ? { toolResponse: continuation.toolResponse, assistantMessageId: continuation.assistantMessageId }
+            : { prompt: text }),
           conversationId:
             currentAssignedChatId.startsWith("draft-") || currentAssignedChatId === "__in_flight_new__"
               ? undefined
@@ -614,12 +633,18 @@ export function AiChatSidebar({
               }
               currentAssignedChatId = realId;
             }
+            // PR approval continuations keep the text written before the card.
+            if (typeof data.baseContent === "string" && data.baseContent.trim()) {
+              currentText = `${data.baseContent.trimEnd()}\n\n`;
+              updateLiveSession();
+            }
           } else if (eventType === "thought_delta") {
             currentThoughts += data.delta || "";
             updateLiveSession();
           } else if (eventType === "tool_update") {
             currentTools = data.toolCalls || [];
             currentTabs = data.subAgentTabs || [];
+            if (data.interactiveUi) currentInteractiveUi = data.interactiveUi;
             updateLiveSession();
 
             const files = extractInspectedFilesFromToolCalls(currentTools);
@@ -636,11 +661,13 @@ export function AiChatSidebar({
             onFileReviewRef.current?.([]);
 
             const assistantMessage: SidebarMessageItem = {
-              id: clientKey || nextSidebarMsgId("asst"),
+              // The durable DB id lets a later approval click target this exact message.
+              id: data.assistantMessageId || clientKey || nextSidebarMsgId("asst"),
               clientKey,
               role: "assistant",
               content: currentText,
               isStreaming: false,
+              interactiveUi: data.interactiveUi || currentInteractiveUi || null,
               thinking: JSON.stringify({
                 durationSeconds: data.durationSeconds,
                 thoughts: data.thoughts || currentThoughts,
@@ -674,6 +701,7 @@ export function AiChatSidebar({
           isStreaming: false,
           toolCalls: currentTools,
           subAgentTabs: currentTabs,
+          interactiveUi: currentInteractiveUi,
           createdAt: new Date().toISOString(),
         };
         const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
@@ -691,9 +719,11 @@ export function AiChatSidebar({
       if (err?.name === "AbortError") {
         return;
       }
+      // A failed approval click must not replace the card bubble; show the error below it instead.
+      const errKey = continuation ? nextSidebarMsgId("err") : clientKey;
       const errMsg: SidebarMessageItem = {
-        id: clientKey || nextSidebarMsgId("err"),
-        clientKey,
+        id: errKey || nextSidebarMsgId("err"),
+        clientKey: errKey,
         role: "assistant",
         content: "",
         isStreaming: false,
@@ -702,9 +732,9 @@ export function AiChatSidebar({
         createdAt: new Date().toISOString(),
       };
       const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
-      const hasMatch = prevMsgs.some((m) => clientKey && (m.clientKey === clientKey || m.id === clientKey));
+      const hasMatch = prevMsgs.some((m) => errKey && (m.clientKey === errKey || m.id === errKey));
       const updatedMsgs = hasMatch
-        ? prevMsgs.map((m) => (clientKey && (m.clientKey === clientKey || m.id === clientKey) ? errMsg : m))
+        ? prevMsgs.map((m) => (errKey && (m.clientKey === errKey || m.id === errKey) ? errMsg : m))
         : [...prevMsgs, errMsg];
       conversationMessagesMap.current.set(currentAssignedChatId, updatedMsgs);
       if (activeViewKeyRef.current === currentAssignedChatId) {
@@ -768,6 +798,25 @@ export function AiChatSidebar({
     }
 
     await streamAssistantTurn(text, targetChatId, clientKey);
+  };
+
+  // PR approval click: continue the same assistant bubble (no new user message).
+  const handleCardDecision = async (msg: SidebarMessageItem, decision: PrConfirmationDecision) => {
+    if (isCurrentChatStreaming || !isPrConfirmationCard(msg.interactiveUi)) return;
+    const cardId = msg.interactiveUi.toolId;
+    const targetKey = msg.clientKey || msg.id;
+    const chatId = activeViewKey;
+    const locked = messages.map((m) =>
+      (m.clientKey || m.id) === targetKey && isPrConfirmationCard(m.interactiveUi)
+        ? { ...m, interactiveUi: { ...m.interactiveUi, status: "processing" as const, selected: { decision } } }
+        : m
+    );
+    conversationMessagesMap.current.set(chatId, locked);
+    setMessages(locked);
+    await streamAssistantTurn("", chatId, targetKey, {
+      toolResponse: { type: "pr_confirmation", cardId, decision },
+      assistantMessageId: msg.id,
+    });
   };
 
   const handleRetry = async (errorMsgId: string) => {
@@ -1043,6 +1092,16 @@ export function AiChatSidebar({
                       completedDurationSeconds={parseThinkingDuration(m.thinking)}
                       startedAt={m.isStreaming ? currentActiveStartedAt : undefined}
                     />
+
+                    {isPrConfirmationCard(m.interactiveUi) && (
+                      <PrConfirmationCard
+                        key={m.interactiveUi.toolId}
+                        compact
+                        card={m.interactiveUi}
+                        disabled={Boolean(m.isStreaming) || isCurrentChatStreaming}
+                        onDecision={(decision) => handleCardDecision(m, decision)}
+                      />
+                    )}
 
                     {hasSwarmOrText && (
                       <SwarmTabs

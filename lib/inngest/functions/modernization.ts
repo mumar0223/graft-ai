@@ -13,6 +13,12 @@ import {
   runStaticAstCheck,
   type E2BVerificationResult,
 } from "@/lib/sandbox/e2b-verifier";
+import {
+  computeNextScanAt,
+  deriveUtcOffsetMinutes,
+  isRecurringFrequency,
+  normalizeUtcOffsetMinutes,
+} from "@/lib/automation/schedule";
 
 /**
  * 1. Durable 5-Step Modernization Pipeline Workflow
@@ -934,18 +940,28 @@ export const nightlyModernizationCron = inngest.createFunction(
     triggers: [{ cron: "0 0 * * *" }],
   },
   async ({ step }) => {
+    // Default repos only: a saved custom schedule sets nextScanAt, and those
+    // repos run from their own timed event instead, so nothing is scanned twice.
     const repositories = await step.run("fetch-monitored-repositories", async () => {
       return await prisma.repository.findMany({
-        where: { scanEnabled: true },
+        where: { scanEnabled: true, nextScanAt: null },
         select: { id: true, name: true, fullName: true, userId: true },
       });
     });
 
-    if (!repositories || repositories.length === 0) {
-      return {
-        message: "No active repositories found for nightly modernization fan-out.",
-      };
-    }
+    // Safety net: re-queue custom schedules whose timed event never fired
+    // (for example after a local dev-server restart). Runs only inside this
+    // existing daily cron, so it adds no polling.
+    const missedSchedules = await step.run("find-missed-scheduled-sweeps", async () => {
+      const rows = await prisma.repository.findMany({
+        where: {
+          scanEnabled: true,
+          nextScanAt: { lt: new Date(Date.now() - 10 * 60 * 1000) },
+        },
+        select: { id: true, nextScanAt: true },
+      });
+      return rows.map((r) => ({ id: r.id, scheduledFor: r.nextScanAt ? r.nextScanAt.getTime() : 0 }));
+    });
 
     // One idempotency key per repository per UTC day: Inngest drops duplicate
     // event IDs, so a cron retry cannot dispatch the same nightly scan twice.
@@ -953,19 +969,39 @@ export const nightlyModernizationCron = inngest.createFunction(
     const sweepDate = await step.run("resolve-sweep-date", () =>
       new Date().toISOString().slice(0, 10),
     );
-    const fanOutEvents = repositories.map((repo: { id: string; name: string; fullName: string }) => ({
-      id: `nightly-${repo.id}-${sweepDate}`,
-      name: "repo/modernize.requested" as const,
-      data: {
-        repositoryId: repo.id,
-      },
-    }));
 
-    await step.sendEvent("fan-out-repository-scans", fanOutEvents);
+    if (repositories.length > 0) {
+      const fanOutEvents = repositories.map((repo: { id: string; name: string; fullName: string }) => ({
+        id: `nightly-${repo.id}-${sweepDate}`,
+        name: "repo/modernize.requested" as const,
+        data: {
+          repositoryId: repo.id,
+        },
+      }));
+      await step.sendEvent("fan-out-repository-scans", fanOutEvents);
+    }
 
+    const requeue = missedSchedules.filter((m) => m.scheduledFor > 0);
+    if (requeue.length > 0) {
+      await step.sendEvent(
+        "requeue-missed-scheduled-sweeps",
+        requeue.map((m) => ({
+          id: `sched-requeue-${m.id}-${m.scheduledFor}-${sweepDate}`,
+          name: "repository/scheduled.sweep" as const,
+          data: { repositoryId: m.id, scheduledFor: m.scheduledFor },
+        })),
+      );
+    }
+
+    if (repositories.length === 0 && requeue.length === 0) {
+      return {
+        message: "No active repositories found for nightly modernization fan-out.",
+      };
+    }
     return {
       status: "FAN_OUT_COMPLETED",
       scannedCount: repositories.length,
+      requeuedScheduledCount: requeue.length,
     };
   }
 );
@@ -1018,10 +1054,149 @@ export const verifyPullRequest = inngest.createFunction(
   }
 );
 
+/**
+ * 6. Per-Repository Scheduled Sweep
+ * Started by a delayed `repository/scheduled.sweep` event that Inngest holds
+ * until the repository's chosen UTC time. Each run queues the next occurrence
+ * before dispatching the pipeline, so a pipeline failure never ends the chain.
+ */
+export const scheduledRepositorySweep = inngest.createFunction(
+  {
+    id: "scheduled-repository-sweep",
+    name: "Scheduled Repository Sweep",
+    retries: 2,
+    concurrency: { key: "event.data.repositoryId", limit: 1 },
+    triggers: [{ event: "repository/scheduled.sweep" }],
+  },
+  async ({ event, step }) => {
+    const { repositoryId, scheduledFor, utcOffsetMinutes } = event.data;
+
+    // 1. The event is only valid if it still matches the saved schedule. An edit,
+    //    pause, or deletion after the event was sent makes it stale.
+    const check = await step.run("validate-schedule", async () => {
+      const repo = await prisma.repository.findUnique({
+        where: { id: repositoryId },
+        select: {
+          id: true,
+          name: true,
+          userId: true,
+          scanEnabled: true,
+          nextScanAt: true,
+          scanFrequency: true,
+          scanHour: true,
+          scanMinute: true,
+          scanSecond: true,
+          scanAmPm: true,
+          scanDayOfWeek: true,
+          scanDayOfMonth: true,
+          autoPauseAfterRun: true,
+        },
+      });
+      if (!repo) return { run: false as const, reason: "repository_deleted" };
+      if (!repo.scanEnabled) return { run: false as const, reason: "paused" };
+      if (!repo.nextScanAt || repo.nextScanAt.getTime() !== scheduledFor) {
+        return { run: false as const, reason: "superseded" };
+      }
+      return { run: true as const, repo };
+    });
+
+    if (!check.run) {
+      return { status: "SKIPPED", reason: check.reason };
+    }
+    const repo = check.repo;
+
+    // 2. Queue the next occurrence first. One-time dates and auto-pause end the chain.
+    const next = await step.run("schedule-next-occurrence", async () => {
+      const fields = {
+        scanFrequency: repo.scanFrequency,
+        scanHour: repo.scanHour,
+        scanMinute: repo.scanMinute,
+        scanSecond: repo.scanSecond,
+        scanAmPm: repo.scanAmPm,
+        scanDayOfWeek: repo.scanDayOfWeek,
+        scanDayOfMonth: repo.scanDayOfMonth,
+      };
+      const previous = new Date(scheduledFor);
+      const offset =
+        normalizeUtcOffsetMinutes(utcOffsetMinutes) ?? deriveUtcOffsetMinutes(previous, fields);
+      const nextAt =
+        repo.autoPauseAfterRun || !isRecurringFrequency(repo.scanFrequency)
+          ? null
+          : computeNextScanAt(fields, { utcOffsetMinutes: offset, previous });
+
+      if (!nextAt) {
+        // Keep nextScanAt as the "custom schedule" marker, but pause so neither the
+        // cron nor the missed-run safety net picks this repository up again.
+        await prisma.repository.updateMany({
+          where: { id: repo.id, nextScanAt: previous },
+          data: { scanEnabled: false },
+        });
+        return null;
+      }
+      // Conditional update: if the user saved a new schedule meanwhile, theirs wins.
+      const moved = await prisma.repository.updateMany({
+        where: { id: repo.id, nextScanAt: previous },
+        data: { nextScanAt: nextAt },
+      });
+      return moved.count === 1 ? { at: nextAt.getTime(), offset } : null;
+    });
+
+    if (next) {
+      await step.sendEvent("queue-next-occurrence", {
+        id: `sched-${repo.id}-${next.at}`,
+        name: "repository/scheduled.sweep",
+        data: { repositoryId: repo.id, scheduledFor: next.at, utcOffsetMinutes: next.offset },
+        ts: next.at,
+      });
+    }
+
+    // 3. Create a visible ScanJob and dispatch the existing 5-stage pipeline.
+    const scanJobId = await step.run("create-scheduled-scan-job", async () => {
+      const job = await prisma.scanJob.create({
+        data: {
+          userId: repo.userId,
+          repositoryId: repo.id,
+          status: "RUNNING",
+          stage: 1,
+          currentStageName: "Dependency Sentinel",
+          triggeredBy: "CRON",
+          summary: `Scheduled 5-Stage Modernization Sweep for ${repo.name}`,
+          stageLogs: {
+            step1: {
+              logs: ["[Scheduler] Scheduled sweep fired at its saved time. Dispatching pipeline..."],
+              toolCalls: ["read_package_json"],
+              status: "running",
+            },
+          },
+          toolCalls: ["read_package_json"],
+        },
+      });
+      await prisma.repository.update({
+        where: { id: repo.id },
+        data: { lastScanAt: new Date() },
+      });
+      return job.id;
+    });
+
+    await step.sendEvent("dispatch-modernization-pipeline", {
+      id: `sched-run-${repo.id}-${scheduledFor}`,
+      name: "repo/modernize.requested",
+      data: { repositoryId: repo.id, scanJobId },
+    });
+
+    return {
+      status: "DISPATCHED",
+      scanJobId,
+      nextScanAt: next ? new Date(next.at).toISOString() : null,
+    };
+  }
+);
+
 export const modernizationFunctions = [
   modernizeRepository,
   ingestRepository,
   scanAstDeprecations,
   nightlyModernizationCron,
   verifyPullRequest,
+  scheduledRepositorySweep,
 ];

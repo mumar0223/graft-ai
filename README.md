@@ -71,7 +71,8 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 * **AI Archaeologist Sidebar:** Ask deep architectural questions about any file, historical commit reasonings, or potential refactoring risks.
 
 ### 🌙 3. Nightly Automations (Autonomous Inngest Engine)
-* **Zero-Touch Scheduled Sweeps:** An Inngest cron (`0 0 * * *`, midnight UTC) fans out a sweep to every monitored repository.
+* **Zero-Touch Scheduled Sweeps:** By default, an Inngest cron (`0 0 * * *`, midnight UTC) sweeps every monitored repository.
+* **Per-Repository Schedules:** Pick daily, weekly, monthly, every-N-days, or a one-time date at your own local time. Graft converts it to one UTC instant and sends a single delayed Inngest event that fires at that time, with no polling. Scheduled repositories leave the midnight sweep, so nothing is scanned twice.
 * **Morning Briefings:** Wakes developers up with a pre-staged PR containing deprecation fixes, security patches, and changelog summaries.
 * **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database. GitHub push and Dependabot webhooks trigger a fresh audit; remediation PRs open automatically only when you enable `autoOpenPRs` in Settings.
 
@@ -80,7 +81,7 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
   * Next.js 16 async lifecycles (`await cookies()`, `await headers()`, dynamic route params).
   * React 19 `ref` as prop modernization and removal of `forwardRef` boilerplate.
   * Deprecated package replacements and lifecycle method migration.
-* **Guarded Human Approval Gate:** Every proposed change produces an interactive syntax-highlighted side-by-side diff. No code is committed to GitHub without explicit developer sign-off.
+* **Guarded Human Approval Gate:** Every proposed change produces an interactive syntax-highlighted side-by-side diff. When the AI prepares a PR in Agent Studio or the Codebase Map sidebar, it shows an in-chat approval card instead of pushing. Only your **Approve & Open PR** click opens it, even days later: Graft first re-checks the live repository (already patched? files changed since?), runs the sandbox gate, and then continues the same chat bubble with the result.
 
 ---
 
@@ -203,12 +204,14 @@ Required keys in `.env.local` (or `.env`):
 * `GITHUB_WEBHOOK_SECRET`: HMAC secret for GitHub webhook signatures. Required in production.
 * `UPLOADTHING_TOKEN`: Profile image uploads
 * `EXA_API_KEY` / `SERPAPI_API_KEY` (optional): Web research and security news grounding
-* `INNGEST_DEV`: Set to `"1"` for local background execution
+* `INNGEST_DEV`: Set to `"1"` for local background execution. In production, remove it and set `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` from the Inngest dashboard.
 
 ### 3. Sync Database Schema
 ```bash
 npx prisma db push
 ```
+
+If this reports `P1001` with a Neon URL even though the database is up, remove `&channel_binding=require` from `DATABASE_URL` for this command. The Prisma schema engine may not accept that parameter, while the app's `pg` driver does.
 
 ### 4. Start Development Server
 ```bash

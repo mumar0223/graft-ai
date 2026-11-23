@@ -96,7 +96,7 @@ inclusion: always
 
 - Test `FloatingToast` as a fixed overlay: SUCCESS, ERROR, and INFO palettes, action-aware timeout, dismiss behavior, sanitized internal/external links, and zero document layout shift when a toast appears or disappears.
 - Test GitHub 401/403 scope diagnostics, `reconnectRequired`, revoked-token cleanup, organization OAuth restrictions, direct push permission detection, fork creation/reuse, fork-ref initialization polling, cross-repository PR head construction, and redacted failure responses.
-- Test security remediation pre-checks against a live manifest fixture and open-PR fixture. Verify already-fixed dependencies and duplicate security PRs return without branch, commit, or PR writes. Verify `apply_security_fix_pr` rejects missing/false `userConfirmed` and accepts only explicit confirmation.
+- Test security remediation pre-checks against a live manifest fixture and open-PR fixture. Verify already-fixed dependencies and duplicate security PRs return without branch, commit, or PR writes. Verify `apply_security_fix_pr` and `push_to_github_pr` create only a pending approval card and never write to GitHub without a verified Approve click.
 - Test Security News Marquee caps at ten cards, separates NEWS from RELEASE_ADVISORY data, pauses on hover, rejects unsafe links, uses safe external-link attributes, and falls back cleanly after image errors.
 - Test the three-tier image cascade with OG/Twitter metadata, 2.4-second timeout, 48KB HTML cap, low-resolution thumbnails, Google CDN `=s600` upgrades, ambient framing, and editorial fallback. Include malformed, non-HTTP(S), loopback, and missing-image fixtures.
 - Test AI Markdown news blocks with malformed JSON, unsupported card types, safe URL filtering, no more than five NEWS cards, no more than five RELEASE_ADVISORY cards, and independent rendering when one group is empty.
@@ -119,3 +119,11 @@ inclusion: always
 - Test Mermaid offscreen sandbox dimensions, `theme: "base"`, FIFO render queue, fallback pass, no 0px viewBox, and fixed source/error states.
 - Test ASCII and Unicode table normalization in fenced and raw content, GFM delimiter generation, banner heading extraction, border stripping, safe user-bubble wrapping, and no horizontal overflow.
 - Test Graft favicon/site manifest/OG assets and GitHub disconnect cleanup for OAuth credentials, repository state, and webhook removal.
+
+## Scheduled Sweeps and PR Approval Card Validation
+
+- Test `computeNextScanAt` with fixed `now` values for daily, weekly, monthly (day-31 clamping and year rollover), every-N-days catch-up, one-time future/past dates, webhook mode, and positive and negative UTC offsets. Test `deriveUtcOffsetMinutes` and input validation.
+- Test that the nightly cron dispatches only repositories with `nextScanAt` null and re-queues only enabled custom schedules more than ten minutes overdue.
+- Test `scheduledRepositorySweep` skip paths (`repository_deleted`, `paused`, `superseded`), next-occurrence queuing before pipeline dispatch, and chain end for one-time dates and auto-pause. Verify a delayed event stays `Scheduled` until its `ts` on the Inngest Dev Server.
+- Test PR approval cards in both stream routes: card creation without any GitHub write, exact message/card ID matching, 404 for foreign or missing cards, 409 for answered cards, atomic claim under concurrent clicks, decline, `no_longer_needed`, `outdated` base-SHA detection, failed sandbox diagnostics, and receipt persistence when the client aborts.
+- Verify `redactInteractiveUiForClient()` removes file contents from SSE events and chat-loading responses, and that reloads show only the receipt for answered cards.

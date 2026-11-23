@@ -6,6 +6,18 @@ import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getStudioTools, type StudioInteractiveUi } from "@/lib/ai/studio-tools";
 import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
 import { getPromptSecurityContextSnapshot } from "@/lib/security/vulnerability-advisor";
+import { normalizeUtcOffsetMinutes } from "@/lib/automation/schedule";
+import {
+  buildPrContinuationPrompt,
+  executePrConfirmation,
+  parsePrConfirmationCard,
+} from "@/lib/ai/pr-confirmation";
+import {
+  isPrConfirmationToolResponse,
+  parseInteractiveUi,
+  redactInteractiveUiForClient,
+  type PrConfirmationCard,
+} from "@/lib/ai/pr-confirmation-types";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 
 export const dynamic = "force-dynamic";
@@ -24,19 +36,28 @@ export async function POST(req: NextRequest) {
       toolResponse,
       assistantMessageId,
     } = body;
+    const utcOffsetMinutes = normalizeUtcOffsetMinutes(body?.utcOffsetMinutes);
 
-    const isToolContinuation = Boolean(toolResponse && toolResponse.selection);
+    // Two continuation kinds reuse the same assistant bubble: the repo selector and the PR approval card.
+    const isPrConfirmation = isPrConfirmationToolResponse(toolResponse);
+    const isRepoSelection = !isPrConfirmation && Boolean(toolResponse && toolResponse.selection);
+    const isToolContinuation = isPrConfirmation || isRepoSelection;
 
     if (!isToolContinuation && (!prompt || typeof prompt !== "string" || !prompt.trim())) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
+    if (isPrConfirmation && (typeof existingConversationId !== "string" || typeof assistantMessageId !== "string")) {
+      return NextResponse.json({ error: "Approval requires the conversation and message IDs." }, { status: 400 });
+    }
 
-    // Determine the actual model prompt
-    const modelPrompt = isToolContinuation
+    // Determine the actual model prompt (PR approvals get a server-written prompt after execution)
+    const modelPrompt = isRepoSelection
       ? `[Tool Response] Target repository selected: "${toolResponse.selection.repoName}" (branch: "${
           toolResponse.selection.branch || "main"
         }"). Proceed directly with the autonomous inspection and modernization.`
-      : prompt.trim();
+      : isPrConfirmation
+        ? ""
+        : prompt.trim();
 
     // 1. Find & verify ownership, or create studio conversation
     let convId = existingConversationId as string | undefined;
@@ -81,7 +102,7 @@ export async function POST(req: NextRequest) {
       take: 15,
       select: { role: true, content: true },
     });
-    const rawMessages = buildRawConversationMessages(recentRows, modelPrompt);
+    let rawMessages = isPrConfirmation ? [] : buildRawConversationMessages(recentRows, modelPrompt);
 
     // 3. Track tool calls, sub-agent tabs, and interactive UI states
     const toolCallsMap = new Map<string, ToolCallItem>();
@@ -92,9 +113,41 @@ export async function POST(req: NextRequest) {
     // Pre-populate if continuing an existing assistant message
     let baseDuration = 0;
     let baseThoughts = "";
+    let baseContent = "";
     let existingAssistantMessage: Awaited<ReturnType<typeof prisma.agentStudioMessage.findFirst>> = null;
+    // The answered card (submitted repo selector or processing/answered PR card) for this bubble.
+    let continuationUi: StudioInteractiveUi | null = null;
+    let prCard: PrConfirmationCard | null = null;
 
-    if (isToolContinuation) {
+    if (isPrConfirmation) {
+      // Exact match only: the card must live on this message in this owned conversation.
+      existingAssistantMessage = await prisma.agentStudioMessage.findFirst({
+        where: { id: assistantMessageId, conversationId: convId, role: "assistant" },
+      });
+      const card = parsePrConfirmationCard(existingAssistantMessage?.interactiveUi);
+      if (!existingAssistantMessage || !card || card.toolId !== toolResponse.cardId) {
+        return NextResponse.json({ error: "Approval card not found." }, { status: 404 });
+      }
+      if (card.status !== "pending") {
+        return NextResponse.json({ error: "This approval card was already answered." }, { status: 409 });
+      }
+      const processingCard: PrConfirmationCard = {
+        ...card,
+        status: "processing",
+        selected: { decision: toolResponse.decision },
+      };
+      // Atomic claim: only one request can move the card out of "pending".
+      const claimed = await prisma.agentStudioMessage.updateMany({
+        where: { id: existingAssistantMessage.id, interactiveUi: existingAssistantMessage.interactiveUi },
+        data: { interactiveUi: JSON.stringify(processingCard) },
+      });
+      if (claimed.count !== 1) {
+        return NextResponse.json({ error: "This approval card was already answered." }, { status: 409 });
+      }
+      prCard = processingCard;
+      continuationUi = processingCard;
+      baseContent = (existingAssistantMessage.content || "").trimEnd();
+    } else if (isRepoSelection) {
       if (assistantMessageId) {
         existingAssistantMessage = await prisma.agentStudioMessage.findFirst({
           where: { id: assistantMessageId, conversationId: convId },
@@ -107,45 +160,53 @@ export async function POST(req: NextRequest) {
           orderBy: { createdAt: "desc" },
         });
       }
+      const preserved = parseInteractiveUi(existingAssistantMessage?.interactiveUi);
+      continuationUi = {
+        type: (preserved?.type as StudioInteractiveUi["type"]) || "repo_selector",
+        toolId: typeof preserved?.toolId === "string" ? preserved.toolId : "tool-repo-select",
+        status: "submitted",
+        selected: toolResponse.selection,
+        data: preserved?.data || undefined,
+      };
+    }
 
-      if (existingAssistantMessage) {
-        if (existingAssistantMessage.thinking) {
-          try {
-            const th =
-              typeof existingAssistantMessage.thinking === "string"
-                ? JSON.parse(existingAssistantMessage.thinking)
-                : existingAssistantMessage.thinking;
-            baseDuration = Number(th.durationSeconds) || 0;
-            baseThoughts = String(th.thoughts || "");
-          } catch {}
-        }
-        // When continuing from an interactive tool confirmation, do NOT carry forward the interactive selector tool
-        if (existingAssistantMessage.toolCalls) {
-          try {
-            const tcList =
-              typeof existingAssistantMessage.toolCalls === "string"
-                ? JSON.parse(existingAssistantMessage.toolCalls)
-                : existingAssistantMessage.toolCalls;
-            if (Array.isArray(tcList)) {
-              for (const tc of tcList) {
-                if (tc.name !== "ask_repository_selection") {
-                  toolCallsMap.set(tc.id, tc);
-                }
-              }
+    if (isToolContinuation && existingAssistantMessage) {
+      if (existingAssistantMessage.thinking) {
+        try {
+          const th =
+            typeof existingAssistantMessage.thinking === "string"
+              ? JSON.parse(existingAssistantMessage.thinking)
+              : existingAssistantMessage.thinking;
+          baseDuration = Number(th.durationSeconds) || 0;
+          baseThoughts = String(th.thoughts || "");
+        } catch {}
+      }
+      // Clear the answered card's pending tool row so the old "awaiting" state never comes back.
+      if (existingAssistantMessage.toolCalls) {
+        try {
+          const tcList =
+            typeof existingAssistantMessage.toolCalls === "string"
+              ? JSON.parse(existingAssistantMessage.toolCalls)
+              : existingAssistantMessage.toolCalls;
+          if (Array.isArray(tcList)) {
+            for (const tc of tcList as ToolCallItem[]) {
+              if (isRepoSelection && tc.toolName === "Repository Selector") continue;
+              if (prCard && tc.id === prCard.toolId) continue;
+              toolCallsMap.set(tc.id, tc);
             }
-          } catch {}
-        }
-        if (existingAssistantMessage.subAgentData) {
-          try {
-            const tabsList =
-              typeof existingAssistantMessage.subAgentData === "string"
-                ? JSON.parse(existingAssistantMessage.subAgentData)
-                : existingAssistantMessage.subAgentData;
-            if (Array.isArray(tabsList)) {
-              subAgentTabs.push(...tabsList);
-            }
-          } catch {}
-        }
+          }
+        } catch {}
+      }
+      if (existingAssistantMessage.subAgentData) {
+        try {
+          const tabsList =
+            typeof existingAssistantMessage.subAgentData === "string"
+              ? JSON.parse(existingAssistantMessage.subAgentData)
+              : existingAssistantMessage.subAgentData;
+          if (Array.isArray(tabsList)) {
+            subAgentTabs.push(...tabsList);
+          }
+        } catch {}
       }
     }
 
@@ -183,20 +244,96 @@ export async function POST(req: NextRequest) {
           }
         };
 
+        const currentUi = () => redactInteractiveUiForClient(activeInteractiveUi ?? continuationUi);
+
         // Notify client of conversationId and message continuation target
         sendEvent("conversation_init", {
           conversationId: convId,
-          assistantMessageId: isToolContinuation ? assistantMessageId : undefined,
+          assistantMessageId: isToolContinuation
+            ? existingAssistantMessage?.id ?? assistantMessageId
+            : undefined,
           baseDuration,
           baseThoughts,
+          baseContent: prCard ? baseContent : undefined,
         });
+        if (continuationUi) {
+          // Show the answered card immediately so the old buttons never reappear.
+          sendEvent("tool_update", {
+            toolCalls: Array.from(toolCallsMap.values()),
+            subAgentTabs,
+            interactiveUi: currentUi(),
+          });
+        }
 
         const startTime = Date.now();
 
         try {
+          // 3b. PR approval: the server executes the decision before the model resumes.
+          if (prCard && existingAssistantMessage) {
+            const decision = toolResponse.decision as "approve" | "reject";
+            const execToolId = `tool-pr-decision-${Date.now()}`;
+            const execLabel = prCard.data.kind === "security_fix" ? "Security Fix PR" : "GitHub Push & PR";
+            if (decision === "approve") {
+              toolCallsMap.set(execToolId, {
+                id: execToolId,
+                toolName: execLabel,
+                status: "calling",
+                icon: "git-pull-request",
+                summary: "Approved. Re-checking live GitHub state and running the sandbox gate...",
+              });
+              sendEvent("tool_update", {
+                toolCalls: Array.from(toolCallsMap.values()),
+                subAgentTabs,
+                interactiveUi: currentUi(),
+              });
+            }
+
+            const result = await executePrConfirmation({
+              userId: session.user!.id,
+              card: prCard,
+              decision,
+            });
+            const answeredCard: PrConfirmationCard = { ...prCard, status: "submitted", result };
+            continuationUi = answeredCard;
+            if (decision === "approve") {
+              toolCallsMap.set(execToolId, {
+                id: execToolId,
+                toolName: execLabel,
+                status: result.outcome === "failed" ? "error" : "completed",
+                icon: "git-pull-request",
+                files: result.committedFiles,
+                summary: result.message,
+              });
+            }
+
+            // Persist the receipt right away so it survives a closed tab or aborted stream.
+            await prisma.agentStudioMessage
+              .update({
+                where: { id: existingAssistantMessage.id },
+                data: {
+                  interactiveUi: JSON.stringify(answeredCard),
+                  toolCalls: JSON.stringify(Array.from(toolCallsMap.values())),
+                },
+              })
+              .catch(() => {});
+
+            sendEvent("tool_update", {
+              toolCalls: Array.from(toolCallsMap.values()),
+              subAgentTabs,
+              interactiveUi: currentUi(),
+            });
+
+            rawMessages = buildRawConversationMessages(
+              recentRows,
+              buildPrContinuationPrompt(prCard, result)
+            );
+            if (req.signal.aborted) return;
+          }
+
           const model = getVertexModel();
           const tools = getStudioTools({
             userId: session.user!.id,
+            utcOffsetMinutes,
             onToolDelta: ({ toolCall, subAgentTab, interactiveUi }) => {
               toolCallsMap.set(toolCall.id, toolCall);
               if (subAgentTab) {
@@ -214,7 +351,7 @@ export async function POST(req: NextRequest) {
               sendEvent("tool_update", {
                 toolCalls: Array.from(toolCallsMap.values()),
                 subAgentTabs,
-                interactiveUi: activeInteractiveUi,
+                interactiveUi: currentUi(),
               });
             },
           });
@@ -222,7 +359,6 @@ export async function POST(req: NextRequest) {
           const securitySnapshotBlock = await getPromptSecurityContextSnapshot({
             userId: session.user!.id,
           });
-
           const systemPrompt = `You are the Lead Modernization Architect of the Graft Agent Studio.
 You orchestrate real codebase inspection, specialized sub-agents, and pipeline execution to inspect codebases, calculate breaking blast radii, synthesize PR recipes, and modernize legacy software.
 
@@ -247,13 +383,13 @@ AVAILABLE OPERATIONAL TOOLS:
 15. get_staged_diffs: Retrieves pending deprecation findings and staged patches.
 16. run_custom_subagent: Deep-dive custom codebase archaeologist grounded in real repository files.
 17. check_package_vulnerabilities: Checks repository packages against OSV.dev & live security news BEFORE inspecting or modifying code, returning exact versions to avoid, UPGRADE/DOWNGRADE targets, code compatibility verdict, and separated \`newsArticles\` (with thumbnails, max 5) + \`advisoryCards\` (max 5).
-18. apply_security_fix_pr: Pushes a security remediation Pull Request after re-verifying live GitHub manifest & open PRs (prevents duplicate PRs if already patched). ONLY call when the user confirms pushing the security fix (\`userConfirmed: true\`).
-19. push_to_github_pr: Commits real code changes / staged patches to a new branch and opens a Pull Request on GitHub.
+18. apply_security_fix_pr: Prepares a security remediation Pull Request and shows an in-chat approval card. Nothing is written to GitHub until the user clicks Approve & Open PR; the server then re-checks live GitHub state and open PRs before pushing.
+19. push_to_github_pr: Prepares real code changes / staged patches as a Pull Request and shows an in-chat approval card. The PR is opened only after the user clicks Approve & Open PR.
 20. verify_code_in_sandbox: Executes candidate files in an isolated E2B cloud micro-VM to test for compiler or syntax errors before proposing diffs or opening a PR.
 
 CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
-- E2B SANDBOX VERIFICATION & REPAIR: Proactively call \`verify_code_in_sandbox\` to test candidate code in E2B before proposing diffs or opening a PR. When \`apply_security_fix_pr\` or \`push_to_github_pr\` returns compiler diagnostics, read the error trace, repair the files, re-verify with \`verify_code_in_sandbox\`, and re-push the working code.
-- PRE-CODE VULNERABILITY GATE & GUARDED FIX PUSH: Always respect the LIVE REPOSITORY VULNERABILITY SUMMARY above and run \`check_package_vulnerabilities\` FIRST before inspecting or modifying source code. NEVER invoke \`apply_security_fix_pr\` or \`push_to_github_pr\` without explicit user ask/confirmation (when CVEs are unpatched, inform the user and offer to apply & open the PR upon confirmation; \`apply_security_fix_pr\` re-checks live GitHub state before pushing).
+- E2B SANDBOX VERIFICATION & REPAIR: Proactively call \`verify_code_in_sandbox\` to test candidate code in E2B before proposing diffs or opening a PR. When an approved PR fails with sandbox diagnostics, read the error trace, repair the files, re-verify with \`verify_code_in_sandbox\`, and call \`push_to_github_pr\` to prepare a new approval card.
+- PRE-CODE VULNERABILITY GATE & GUARDED FIX PUSH: Always respect the LIVE REPOSITORY VULNERABILITY SUMMARY above and run \`check_package_vulnerabilities\` FIRST before inspecting or modifying source code. Only call \`apply_security_fix_pr\` or \`push_to_github_pr\` when the user asks to fix or push. Both tools only show an approval card; the user's click decides, never you. After calling one, briefly describe the change, ask the user to approve or cancel on the card, and stop.
 - SECURITY NEWS (MAX 5 WITH IMAGES) & ADVISORIES (MAX 5): Whenever \`check_package_vulnerabilities\` finds CVEs OR the user asks about security news, advisories, or package versions to avoid (use \`web_search\` or \`universal_codebase_web_search({ query, mode: "news" })\` for live releases/news), output BOTH:
   1. A GFM summary table (\`| Library | Avoid Versions | Safe Target | Action | Code Impact |\`), AND
   2. A clickable \`\`\`news-cards JSON block using ONLY exact verified \`https://\` URLs & image URLs returned by tools (at most 5 \`"cardType": "NEWS"\` items with \`imageUrl\`/\`thumbnailUrl\` + 5 \`"cardType": "RELEASE_ADVISORY"\` items: \`{ "items": [{ "cardType": "NEWS"|"RELEASE_ADVISORY", "packageName": "...", "title": "...", "severity": "CRITICAL|HIGH|MODERATE|NEWS", "avoidVersions": "...", "action": "UPGRADE|DOWNGRADE", "recommendedVersion": "...", "summary": "...", "source": "...", "publishedAt": "...", "imageUrl": "https://...", "thumbnailUrl": "https://...", "url": "https://..." }] }\`). Never fabricate links or images.
@@ -263,7 +399,6 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
 - DEDICATED STREAMING TABS & CONCISE BRIEFING: Each sub-agent streams its findings directly into its own Swarm Tab (<SwarmTabs>). After all sub-agents complete, deliver a crisp 2-4 sentence Executive Briefing below the tabs without duplicating diffs or full tables.
 - FORMATTING: Use GitHub-Flavored Markdown tables (\`| Col | Col |\`), NEVER ASCII \`+---+\` box tables inside code blocks. Tag every code block cleanly (\`\`\`ts, \`\`\`tsx, \`\`\`diff, \`\`\`json). In \`\`\`mermaid diagrams, quote node labels with spaces or punctuation (\`A["label"]\`). When visualizing real metrics or counts retrieved by tools, you may emit an interactive \`\`\`chart JSON block (\`{ "chartType": "bar" | "line" | "area" | "pie", "title": "...", "data": [...] }\`).
 - CASUAL CHAT & DIRECT QUESTIONS: If the user sends a greeting or general question that doesn't require repo tools, answer conversationally without invoking tools.`;
-
           const { fullAssistantText, fullThoughtsText: sessionThoughts } =
             await runAutonomousStreamSession({
               model,
@@ -293,28 +428,15 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
             .filter(Boolean)
             .join("\n");
 
+          // PR approvals keep the text written before the card and append the follow-up.
+          const finalContent = prCard
+            ? [baseContent, fullAssistantText.trim()].filter(Boolean).join("\n\n")
+            : fullAssistantText;
+
           let finalAssistantMessageId = assistantMessageId;
 
-          // Preserve tool state: mark interactiveUi as submitted so reloading permanently displays the Markdown Detail Card
-          let preservedInteractiveUi: Record<string, unknown> | null = null;
-          if (existingAssistantMessage?.interactiveUi) {
-            try {
-              preservedInteractiveUi = (
-                typeof existingAssistantMessage.interactiveUi === "string"
-                  ? JSON.parse(existingAssistantMessage.interactiveUi)
-                  : existingAssistantMessage.interactiveUi
-              ) as Record<string, unknown>;
-            } catch {}
-          }
-
-          const resolvedInteractiveUi = toolResponse?.selection
-            ? {
-                type: (preservedInteractiveUi?.type as string) || "repo_selector",
-                status: "submitted",
-                selected: toolResponse.selection,
-                data: preservedInteractiveUi?.data || undefined,
-              }
-            : activeInteractiveUi || preservedInteractiveUi || null;
+          // A card created during this run wins; otherwise keep the answered card (receipt).
+          const resolvedInteractiveUi: StudioInteractiveUi | null = activeInteractiveUi ?? continuationUi;
 
           // Unconditionally persist to PostgreSQL with safe catch (handles mid-stream deletion gracefully)
           try {
@@ -324,7 +446,7 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
               await prisma.agentStudioMessage.update({
                 where: { id: existingAssistantMessage.id },
                 data: {
-                  content: fullAssistantText,
+                  content: finalContent,
                   thinking: JSON.stringify({
                     durationSeconds: totalDuration,
                     thoughts: combinedThoughts,
@@ -340,7 +462,7 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
                 data: {
                   conversationId: convId,
                   role: "assistant",
-                  content: fullAssistantText,
+                  content: finalContent,
                   thinking: JSON.stringify({
                     durationSeconds: totalDuration,
                     thoughts: combinedThoughts,
@@ -352,8 +474,8 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
               });
               finalAssistantMessageId = createdMsg.id;
             }
-          } catch (persistErr) {
-            console.warn("[Studio Stream] Failed to persist message (conversation may have been deleted):", persistErr);
+          } catch {
+            console.warn("[Studio Stream] Failed to persist message (conversation may have been deleted).");
           }
 
           sendEvent("done", {
@@ -363,13 +485,13 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
             thoughts: combinedThoughts,
             toolCalls: Array.from(toolCallsMap.values()),
             subAgentTabs,
-            interactiveUi: resolvedInteractiveUi || null,
+            interactiveUi: redactInteractiveUiForClient(resolvedInteractiveUi),
           });
 
           safeClose();
-        } catch (err) {
+        } catch {
           if (!req.signal.aborted && !isClosed) {
-            console.error("[Agent Studio Stream] Error:", err);
+            console.error("[Agent Studio Stream] Generation failed.");
             sendEvent("error", { error: "An error occurred while generating a response. Please try again later." });
           }
           safeClose();
@@ -386,8 +508,8 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
         Connection: "keep-alive",
       },
     });
-  } catch (err) {
-    console.error("[Agent Studio Stream] Request setup error:", err);
+  } catch {
+    console.error("[Agent Studio Stream] Request setup failed.");
     return NextResponse.json(
       { error: "Failed to start Agent Studio stream" },
       { status: 500 }

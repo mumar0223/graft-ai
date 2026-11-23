@@ -7,10 +7,8 @@ import { runDependencyTracerSubAgent } from "../subagents/dependency-tracer";
 import { runMigrationSynthesizerSubAgent } from "../subagents/migration-synthesizer";
 import { runCustomArchaeologistSubAgent } from "../subagents/custom-subagent";
 import { universalSearch } from "./universal-search";
-import {
-  analyzeRepositorySecuritySnapshot,
-  applySecurityFixesWithPreCheck,
-} from "@/lib/security/vulnerability-advisor";
+import { analyzeRepositorySecuritySnapshot } from "@/lib/security/vulnerability-advisor";
+import { buildSecurityFixPlan, createPrConfirmationCard, describePlan } from "@/lib/ai/pr-confirmation";
 import { runIsolatedSandboxCheck } from "@/lib/sandbox/e2b-verifier";
 import {
   buildSubAgentGroundedContext,
@@ -862,110 +860,86 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
 
     apply_security_fix_pr: tool({
       description:
-        "Creates a GitHub Pull Request applying safe UPGRADE/DOWNGRADE dependency versions and compatible code edits. ONLY call after the user explicitly confirms pushing/fixing the vulnerabilities. Re-checks live GitHub state before pushing so already-fixed or open-PR vulnerabilities are never duplicated.",
+        "Prepares a security remediation Pull Request (safe UPGRADE/DOWNGRADE versions plus compatible code edits) and shows an in-chat approval card. Nothing is written to GitHub until the user clicks Approve & Open PR on the card; the server then re-checks live GitHub state, runs the sandbox gate, and opens the PR. Call this only when the user asks to fix or push the vulnerabilities.",
       inputSchema: z.object({
         repoName: z.string().optional().describe("Optional repository name or fullName"),
         packageName: z
           .string()
           .optional()
           .describe("Optional single package name to fix; omit to fix all actionable packages"),
-        userConfirmed: z
-          .boolean()
-          .describe("Must be true only when the user explicitly asked or confirmed to push this security fix PR."),
       }),
-      execute: async ({ repoName, packageName, userConfirmed }) => {
-        if (!userConfirmed) {
-          return {
-            status: "confirmation_required",
-            message:
-              "Ask the user to confirm before creating and pushing a security remediation Pull Request to GitHub.",
-          };
-        }
-
-        const toolId = `tool-secpr-${Date.now()}`;
+      execute: async ({ repoName, packageName }) => {
+        const toolId = `tool-secpr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         ctx.onToolDelta?.({
           toolCall: {
             id: toolId,
-            toolName: "Security Remediation PR",
+            toolName: "Security Fix Approval",
             status: "calling",
             icon: "git",
-            summary: "Verifying live GitHub manifest & open PRs before applying security fix...",
+            summary: "Preparing the security fix plan for your approval...",
           },
         });
 
         try {
           const resolved = await resolveTargetRepo(repoName);
-          const result = await applySecurityFixesWithPreCheck({
+          const planResult = await buildSecurityFixPlan({
             userId: ctx.userId,
             repositoryId: resolved?.repositoryId,
-            repoName: repoName || resolved?.name || ctx.defaultRepoName,
+            repoName: repoName || resolved?.fullName || ctx.defaultRepoName,
             packageName,
           });
 
-          if (!result.ok) {
+          if (!planResult.ok) {
             ctx.onToolDelta?.({
               toolCall: {
                 id: toolId,
-                toolName: "Security Remediation PR",
-                status: result.alreadyFixed ? "completed" : "error",
+                toolName: "Security Fix Approval",
+                status: planResult.alreadyFixed ? "completed" : "error",
                 icon: "git",
-                summary: result.alreadyFixed
-                  ? "Already patched or security PR already open — skipped push."
-                  : result.error,
+                summary: planResult.message,
               },
             });
-
             return {
-              status: result.alreadyFixed ? "already_fixed" : "error",
-              alreadyFixed: Boolean(result.alreadyFixed),
-              existingPrUrl: result.existingPrUrl,
-              reconnectRequired: result.reconnectRequired,
-              verificationFailed: Boolean(result.verificationFailed),
-              diagnostics: result.diagnostics,
-              message: result.error,
-              instruction: result.verificationFailed
-                ? "E2B Sandbox verification detected compiler/syntax errors. Inspect the compiler diagnostics, update the affected files using your code tools, test with verify_code_in_sandbox, and re-push the verified fix."
-                : undefined,
+              status: planResult.alreadyFixed ? "nothing_to_fix" : "error",
+              message: planResult.message,
             };
           }
 
+          const card = createPrConfirmationCard(toolId, planResult.plan);
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
-              toolName: "Security Remediation PR",
+              toolName: "Security Fix Approval",
               status: "completed",
               icon: "git",
-              files: result.committedFiles,
-              summary: `Opened Security PR #${result.prNumber} updating ${result.committedFiles.length} file(s).`,
+              summary: `Awaiting your approval: ${planResult.plan.targets.length} package(s) in ${planResult.plan.repositoryFullName}.`,
             },
+            interactiveUi: card,
           });
 
           return {
-            status: "success",
-            branchName: result.branchName,
-            prNumber: result.prNumber,
-            prUrl: result.prUrl,
-            prTitle: result.prTitle,
-            committedFiles: result.committedFiles,
+            status: "awaiting_user_approval",
+            plan: describePlan(planResult.plan),
+            message:
+              "An approval card is now shown in the chat. Nothing has been written to GitHub. In one or two sentences, tell the user what the PR will change and ask them to click Approve & Open PR or Cancel on the card. Then stop: do not call this tool again for the same change and do not say a PR was opened.",
           };
         } catch {
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
-              toolName: "Security Remediation PR",
+              toolName: "Security Fix Approval",
               status: "error",
               icon: "git",
-              summary: "Failed to verify or open security remediation PR.",
+              summary: "Failed to prepare the security fix plan.",
             },
           });
           return {
             status: "error",
-            message: "Unable to push security remediation Pull Request right now.",
+            message: "Unable to prepare the security fix plan right now.",
           };
         }
       },
     }),
-
     verify_code_in_sandbox: tool({
       description:
         "Executes candidate files or patches in an isolated E2B cloud micro-VM to check for syntax errors, compile errors, or broken imports before proposing diffs or opening a PR. The micro-VM is immediately destroyed upon execution to save cloud costs.",

@@ -6,6 +6,8 @@ import { ArrowDown, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
 import { StudioHistorySidebar, type StudioSessionSummary } from "./studio-history-sidebar";
 import { StudioInput } from "./studio-input";
 import { InChatRepoSelector, type RepoItem } from "./in-chat-repo-selector";
+import { PrConfirmationCard } from "@/components/ai/pr-confirmation-card";
+import { isPrConfirmationCard } from "@/lib/ai/pr-confirmation-types";
 import { ThinkingAccordion } from "@/components/ai/thinking-accordion";
 import { SwarmTabs } from "@/components/ai/swarm-tabs";
 import { MarkdownRenderer } from "@/components/ai/markdown-renderer";
@@ -527,7 +529,8 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       const res = await fetch("/api/ai/studio/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyPayload),
+        // The browser offset lets schedule tools convert local times to UTC; it is never stored.
+        body: JSON.stringify({ ...bodyPayload, utcOffsetMinutes: new Date().getTimezoneOffset() }),
         signal: abortController.signal,
       });
 
@@ -651,6 +654,11 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                 }
                 currentAssignedChatId = realId;
                 fetchConversations();
+              }
+              // PR approval continuations keep the text written before the card.
+              if (typeof data.baseContent === "string" && data.baseContent.trim()) {
+                currentText = `${data.baseContent.trimEnd()}\n\n`;
+                updateLiveSession();
               }
             } else if (eventName === "thought_delta") {
               currentThoughts += data.delta;
@@ -1064,7 +1072,11 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                           <div className="w-full space-y-3">
                             {/* Thinking Accordion with real elapsed duration (Tool Actions Only) */}
                             <ThinkingAccordion
-                              isStreaming={msg.isStreaming || isThisMsgContinuing || msg.interactiveUi?.status === "pending"}
+                              isStreaming={
+                                msg.isStreaming ||
+                                isThisMsgContinuing ||
+                                (msg.interactiveUi?.type === "repo_selector" && msg.interactiveUi?.status === "pending")
+                              }
                               toolCalls={effectiveToolCalls}
                               completedDurationSeconds={baseDuration}
                               startedAt={msg.isStreaming || isThisMsgContinuing ? currentActiveStartedAt : undefined}
@@ -1113,6 +1125,31 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                                     },
                                     msg.id
                                   );
+                                }}
+                              />
+                            )}
+
+                            {/* In-Chat Pull Request Approval Card (same continuation flow as the repo selector) */}
+                            {isPrConfirmationCard(msg.interactiveUi) && (
+                              <PrConfirmationCard
+                                key={msg.interactiveUi.toolId}
+                                card={msg.interactiveUi}
+                                disabled={msg.isStreaming || isThisMsgContinuing}
+                                onDecision={(decision) => {
+                                  const cardId = (msg.interactiveUi as { toolId: string }).toolId;
+                                  // 1. Lock the card in place so the buttons cannot be pressed twice
+                                  setMessages((prev) =>
+                                    prev.map((m) =>
+                                      (m.id === msg.id || (msg.clientKey && m.clientKey === msg.clientKey)) && m.interactiveUi
+                                        ? {
+                                            ...m,
+                                            interactiveUi: { ...m.interactiveUi, status: "processing", selected: { decision } },
+                                          }
+                                        : m
+                                    )
+                                  );
+                                  // 2. Continue the same assistant bubble; the server executes the decision
+                                  handleToolContinuation({ type: "pr_confirmation", cardId, decision }, msg.id);
                                 }}
                               />
                             )}

@@ -86,7 +86,7 @@ inclusion: always
 
 - Grounded file tools must resolve repositories from `where: { userId }` and never fall back to another repository when a supplied repository ID is invalid. Enforce the same source-path whitelist before reading or writing.
 - `conversation-history` may pass the last 15 raw turns without summarization, but conversation and assistant-message IDs must remain same-user and same-conversation scoped.
-- `push_to_github_pr` is an explicit-only write gate. It must never run as a post-audit or post-scan side effect. Sanitize GitHub 401/403/404/422 failures and never return raw provider bodies or tokens.
+- `push_to_github_pr` is an explicit-only write gate. It only prepares a pending PR approval card and must never run as a post-audit or post-scan side effect. Sanitize GitHub 401/403/404/422 failures and never return raw provider bodies or tokens.
 - `dispatchScanJobToWorker` must delete orphaned ScanJobs when Inngest dispatch fails and return a brief retry-safe message. Exa, SerpApi, Studio SSE, and generic API failures must use sanitized user-facing messages.
 - Shared file tools and AI results must not expose credentials, provider keys, raw stack traces, or untrusted arbitrary paths.
 - `buildRawConversationMessages` passes only the latest raw 15 persisted conversation turns into model context; never expose older context, credentials, or raw provider failures beyond the user boundary.
@@ -120,7 +120,7 @@ inclusion: always
 
 - Dependency and security news queries must include the detected ecosystem hint: npm Node.js, Python PyPI, Rust crate, or Golang module. Use explicit package aliases for ambiguous names such as `next`, `react`, `next-auth`, `ai`, `prisma`, `axios`, `express`, and `zod`.
 - Before an AI agent inspects or changes repository code, it must use the live `check_package_vulnerabilities` gate and respect the injected Security Watch summary. A stored summary is context, not a substitute when the live check is required.
-- A security fix PR requires explicit confirmation. The `apply_security_fix_pr` tool accepts `userConfirmed: true` only after the user asks or confirms the GitHub write, and its pre-check must block already-patched targets and existing open security PRs. The ordinary `push_to_github_pr` tool follows the same explicit-only boundary.
+- A security fix PR requires the user's click, not a model-supplied flag. `apply_security_fix_pr` and `push_to_github_pr` only create a pending PR approval card; the model has no input that authorizes a write. The server opens the PR after a verified Approve click, and the security pre-check still blocks already-patched targets and existing open security PRs.
 - The direct `/api/vulnerabilities/[repoId]/apply` route currently delegates to `applySecurityFixesToPr`; callers and future hardening must preserve the authenticated user/repository boundary and add an explicit confirmation contract before exposing this route as a user-triggered write action. Do not document the route as confirmation-enforced until its request schema calls the pre-check wrapper.
 
 ## Sanitized Vulnerability Persistence
@@ -145,3 +145,16 @@ inclusion: always
 - The webhook route must validate `x-hub-signature-256` with constant-time HMAC SHA-256 and return HTTP 503 in production when `GITHUB_WEBHOOK_SECRET` is absent. `Repository.fullName` is globally unique, so a signed delivery resolves to exactly one owner. It must return HTTP 202 quickly and use Next.js `after()` for the live audit and remediation work.
 - Webhook background work may mark the user-owned vulnerability report RUNNING, run the OSV/registry audit, and pass eligible remediation files through the E2B gate and shared PR engine. Automatic remediation PRs run only when the repository owner's `settings.autoOpenPRs` is exactly `true` (default `false`). Otherwise the audit is persisted for review and no GitHub write occurs.
 - Scope webhook repository lookup by the connected user's authorized GitHub identity or repository ownership. Do not use a globally matched `full_name` as sufficient authorization for a write. Sanitize registration, audit, GitHub, and notification errors before returning or persisting them.
+
+## PR Approval Card Authorization
+
+- No AI tool input can authorize a GitHub write. A write happens only after a click on a pending `pr_confirmation` card that the server finds on the exact assistant message, in a conversation owned by the verified user, with a matching card ID.
+- Card claims use a compare-and-set update from `pending` to `processing`, so concurrent or replayed clicks cannot execute twice. Answered cards return HTTP 409.
+- Card plans are server-built and server-stored. The client sends only the card ID and decision, never the plan, files, or repository.
+- File paths in push plans are normalized and traversal is rejected. Plans are capped at 12 files and 400 KB. File contents never reach the browser.
+- Receipt links render only for `https://github.com/` URLs with `target="_blank" rel="noopener noreferrer"`. Receipt and diagnostic text comes from already-sanitized engine results and is capped.
+
+## Scheduled Sweep Integrity
+
+- A `repository/scheduled.sweep` event runs only if `Repository.nextScanAt` still equals its `scheduledFor`, so edited, paused, or deleted schedules cannot be triggered by old events. Schedule input is validated (hour 1–12, minute and second 0–59, known frequency, future one-time date) before it is saved.
+- The UTC offset is accepted only as an integer between -840 and 720 and is never stored.

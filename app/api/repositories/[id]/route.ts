@@ -2,6 +2,13 @@ import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { removeRepositoryWebhook } from "@/lib/github/webhook-registrar";
+import {
+  computeNextScanAt,
+  normalizeUtcOffsetMinutes,
+  parseScanFrequency,
+  validateScheduleFields,
+} from "@/lib/automation/schedule";
+import { syncRepositorySchedule } from "@/lib/automation/schedule-dispatch";
 
 export async function PATCH(
   req: Request,
@@ -27,6 +34,7 @@ export async function PATCH(
       scanDayOfWeek,
       scanDayOfMonth,
       autoPauseAfterRun,
+      utcOffsetMinutes: rawUtcOffset,
     } = body;
 
     // Strict user-centric verification: only update if repository belongs to session user
@@ -39,6 +47,43 @@ export async function PATCH(
         { error: "Repository not found or access denied." },
         { status: 404 }
       );
+    }
+
+    // A request that carries any timing field is a schedule save; otherwise it is a toggle.
+    const isScheduleSave = [
+      scanFrequency,
+      scanHour,
+      scanMinute,
+      scanSecond,
+      scanAmPm,
+      scanDayOfWeek,
+      scanDayOfMonth,
+    ].some((v) => v !== undefined);
+    const utcOffsetMinutes = normalizeUtcOffsetMinutes(rawUtcOffset);
+
+    if (isScheduleSave) {
+      const merged = {
+        scanFrequency: typeof scanFrequency === "string" ? scanFrequency : existing.scanFrequency,
+        scanHour: typeof scanHour === "number" ? scanHour : existing.scanHour,
+        scanMinute: typeof scanMinute === "number" ? scanMinute : existing.scanMinute,
+        scanSecond: typeof scanSecond === "number" ? scanSecond : existing.scanSecond,
+        scanAmPm: typeof scanAmPm === "string" ? scanAmPm : existing.scanAmPm,
+        scanDayOfWeek: typeof scanDayOfWeek === "string" ? scanDayOfWeek : existing.scanDayOfWeek,
+        scanDayOfMonth: typeof scanDayOfMonth === "number" ? scanDayOfMonth : existing.scanDayOfMonth,
+      };
+      const invalid = validateScheduleFields(merged);
+      if (invalid) {
+        return NextResponse.json({ error: invalid }, { status: 400 });
+      }
+      if (
+        parseScanFrequency(merged.scanFrequency)?.kind === "one_time" &&
+        !computeNextScanAt(merged, { utcOffsetMinutes: utcOffsetMinutes ?? 0 })
+      ) {
+        return NextResponse.json(
+          { error: "That date and time has already passed. Pick a future time." },
+          { status: 400 }
+        );
+      }
     }
 
     const updated = await prisma.repository.update({
@@ -56,11 +101,26 @@ export async function PATCH(
       },
     });
 
-    return NextResponse.json({ success: true, repository: updated });
-  } catch (err: any) {
-    console.error("Error updating repository:", err);
+    const schedule = await syncRepositorySchedule({
+      repositoryId: updated.id,
+      userId: session.user.id,
+      mode: isScheduleSave ? "save" : "toggle",
+      utcOffsetMinutes,
+    });
+
+    return NextResponse.json({
+      success: true,
+      repository: { ...updated, nextScanAt: schedule.nextScanAt },
+      schedule: {
+        nextScanAt: schedule.nextScanAt ? schedule.nextScanAt.toISOString() : null,
+        queued: schedule.queued,
+        message: schedule.message ?? null,
+      },
+    });
+  } catch {
+    console.error("Error updating repository settings.");
     return NextResponse.json(
-      { error: err.message || "Failed to update repository settings." },
+      { error: "Failed to update repository settings." },
       { status: 500 }
     );
   }

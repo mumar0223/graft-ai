@@ -66,7 +66,7 @@
   - [x] 13.4 Add fixed `FloatingToast` feedback with severity palettes, action-aware timeouts, safe links, and zero-layout-shift positioning.
   - [x] 13.5 Add GitHub scope diagnostics, `reconnectRequired` responses, direct-write permission checks, user-fork creation, fork readiness polling, and cross-repository PR fallback.
   - [x] 13.6 Add live manifest/open-PR pre-checks that skip already-patched targets and duplicate security remediation PRs.
-  - [x] 13.7 Require explicit `userConfirmed: true` for the AI security-fix PR tool and keep ordinary scan/audit flows read-only.
+  - [x] 13.7 Gate the AI security-fix PR tool behind an in-chat approval card (no model-supplied confirmation flag) and keep ordinary scan/audit flows read-only.
 
 - [x] 14. Add Security Watch news marquee and AI Markdown cards.
   - [x] 14.1 Keep live `NEWS` articles separate from `RELEASE_ADVISORY` package cards.
@@ -100,3 +100,15 @@
   - [x] 17.6 Align Swarm Tabs and Thinking Accordion scrollbars to Hyper Crimson `#FF2A5F` tokens.
   - [x] 17.7 Purge retired `/dashboard/map` and `/dashboard/migrations` paths from toasts, notifications, redirects, and handoffs.
   - [x] 17.8 Harden AI SSE controller close guards and request-abort cleanup for parallel streams.
+
+- [x] 18. Add per-repository scheduled sweeps alongside the nightly cron.
+  - [x] 18.1 Add pure UTC schedule math in `lib/automation/schedule.ts` for daily, weekly, monthly, every-N-days, one-time, and webhook modes using the browser UTC offset.
+  - [x] 18.2 Add `syncRepositorySchedule()` and `queueScheduledSweep()` to save `nextScanAt` and send one delayed `repository/scheduled.sweep` event with an idempotency ID.
+  - [x] 18.3 Validate schedule input and reject past one-time dates in `PATCH /api/repositories/[id]`; route the `set_repository_schedule` tool through the same sync path.
+  - [x] 18.4 Register `scheduledRepositorySweep` with stale-event validation, next-occurrence queuing before dispatch, chain end for one-time and auto-pause, and a visible ScanJob.
+  - [x] 18.5 Limit the nightly cron to repositories without a custom schedule and re-queue missed custom schedules from the same daily run.
+  - [x] 18.6 Show the saved next run (or the 00:00 UTC default) on the automation schedule view.
+- [x] 19. Gate the security-fix PR tool behind an in-chat approval card in both AI surfaces.
+  - [x] 19.1 Build security-fix plans from the persisted audit (or a fresh no-news audit) and emit a `pr_confirmation` card without writing to GitHub.
+  - [x] 19.2 Add `ChatMessage.interactiveUi` and port the Studio continuation flow to `/api/ai/stream` with exact card matching, atomic claims, and same-bubble continuation.
+  - [x] 19.3 Render the shared approval card in the Sidebar Archaeologist and keep failed clicks from replacing the card bubble.

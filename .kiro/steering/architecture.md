@@ -46,7 +46,7 @@ inclusion: always
 - User relations must use cascade deletion where specified so deleting that user's sessions and workspace data does not leave cross-tenant records.
 - `DeprecationFinding` records must retain `originalCode` and `proposedCode` for reviewable modernization decisions.
 - Keep Inngest functions, privileged GitHub operations, database clients, and secret access server-side.
-- Keep the registered workflows in `lib/inngest/functions/modernization.ts`: `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, and `verifyPullRequest`. The nightly cron remains `0 0 * * *`.
+- Keep the registered workflows in `lib/inngest/functions/modernization.ts`: `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, `verifyPullRequest`, and `scheduledRepositorySweep`. The nightly cron remains `0 0 * * *`.
 
 ## TypeScript
 
@@ -115,7 +115,7 @@ inclusion: always
 - Persist each stage's name, status, logs, tool calls, and stage-specific duration on the user-owned `ScanJob`. Never reuse a total pipeline duration for individual stages.
 - Stage 2 must scan real source structure, persist user-owned deprecation findings, update the architecture graph, and save health state. Stage 3 must ground Vertex AI generation in the detected ecosystem and manifest. Stage 4 must parse synthesized patches with the TypeScript compiler API. Stage 5 must verify the default branch head through the authenticated GitHub API and produce branch/PR metadata.
 - Preserve the existing workflow boundaries for `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, and `verifyPullRequest` alongside `modernizeRepository`.
-- `nightlyModernizationCron` sends each fan-out event with the idempotency ID `nightly-<repositoryId>-<YYYY-MM-DD>`, using a date memoized in `step.run`, so cron retries cannot double-dispatch. It currently dispatches every `scanEnabled` repository at 00:00 UTC. Per-repository `scanHour`, `scanMinute`, and `scanFrequency` are persisted by the schedule view but are not yet used to filter dispatch; UI copy must not promise a specific per-repository run time until that filter exists.
+- `nightlyModernizationCron` sends each fan-out event with the idempotency ID `nightly-<repositoryId>-<YYYY-MM-DD>`, using a date memoized in `step.run`, so cron retries cannot double-dispatch. It dispatches only default repositories (`scanEnabled` and `nextScanAt` null) at 00:00 UTC. Repositories with a saved custom schedule run from their own timed event instead, so no repository is scanned twice.
 - `verifyPullRequest` reports the persisted Stage 4 receipt (`PASSED`, `FAILED`, or `UNVERIFIED`, plus `e2b` or `static_ast` mode) from the ScanJob. It must never return hardcoded pass values for typecheck, lint, or tests.
 
 ## Real-Time Modernization UI
@@ -214,12 +214,12 @@ inclusion: always
 - External article imagery follows a three-tier cascade. First use scraped `og:image` or `twitter:image` cover metadata from a bounded HTML fetch. Next preserve a provider thumbnail and upgrade Google CDN image parameters to `=s600` where supported, with ambient glass framing rather than stretching a low-resolution image. Finally render an Obsidian/Hyper Crimson editorial badge with no remote image dependency.
 - `lib/security/vulnerability-advisor.ts` disambiguates news searches with ecosystem hints (`npm Node.js`, `Python PyPI`, `Rust crate`, and `Golang module`) and package aliases for common ambiguous names such as Next.js, React, Prisma, Axios, Express, and Zod.
 - `lib/github/push-pr.ts` checks token scopes and repository permissions before writing. Direct push targets the upstream repository; read-only or external repositories use a user fork and a cross-repository PR head after fork initialization. GitHub 401/403 responses expose only redacted permission guidance and may set `reconnectRequired`.
-- Security remediation must use the live pre-check path before writing. `applySecurityFixesWithPreCheck()` checks the current GitHub state and open security PRs so already-patched dependencies and duplicate security PRs do not receive another push. `apply_security_fix_pr` requires `userConfirmed: true`; ordinary scans, audits, and recommendations never create a GitHub write.
+- Security remediation must use the live pre-check path before writing. `applySecurityFixesWithPreCheck()` checks the current GitHub state and open security PRs so already-patched dependencies and duplicate security PRs do not receive another push. `apply_security_fix_pr` only creates a pending PR approval card; the write happens after a server-verified click on that card. Ordinary scans, audits, and recommendations never create a GitHub write.
 
 ## AI Security Gate and Sidebar Overlay
 
 - Both `/api/ai/stream` and `/api/ai/studio/stream` inject the live Security Watch summary into the system prompt and require `check_package_vulnerabilities` before repository code inspection or modification. AI output must distinguish vulnerable versions to avoid, safe targets, action, code impact, and advisory/news cards.
-- The shared archaeology tool surface contains eleven tools: repository listing, code search, repository reads, four grounded sub-agent dispatches, universal web search, vulnerability checking, confirmation-gated security-fix PR creation, and sandbox verification. Agent Studio adds nine workspace/pipeline tools for twenty total. Sidebar Archaeologist must not receive Studio-only pipeline, schedule, workspace-search, or `push_to_github_pr` tools. It currently inherits the confirmation-gated `apply_security_fix_pr` through the shared set; splitting that boundary is an open hardening item.
+- The shared archaeology tool surface contains eleven tools: repository listing, code search, repository reads, four grounded sub-agent dispatches, universal web search, vulnerability checking, approval-card security-fix PR preparation, and sandbox verification. Agent Studio adds nine workspace/pipeline tools for twenty total. Sidebar Archaeologist must not receive Studio-only pipeline, schedule, workspace-search, or `push_to_github_pr` tools. It intentionally keeps `apply_security_fix_pr`, which in both surfaces only creates an approval card; general code pushes stay in Agent Studio.
 - The Sidebar AI input is an absolute overlay anchored at `bottom-3 left-3 right-3 z-20`, so opening or streaming the chat does not resize the codebase canvas or create document layout shift. Its local viewport owns scrolling while the input remains above graph/file content.
 - Keep the existing explicit push boundary for both `push_to_github_pr` and `apply_security_fix_pr`. A security summary or generated patch is evidence for review, not authorization to write to GitHub.
 
@@ -356,3 +356,21 @@ inclusion: always
 
 - The application uses Graft AI flame assets for `app/icon.png`, `app/apple-icon.png`, `app/favicon.ico`, `public/favicon.ico`, `public/site.webmanifest`, and `public/og-image.png`; default Next.js/Vercel favicon assets are retired.
 - `POST /api/github/disconnect` clears the authenticated user's GitHub credentials and invokes the webhook cleanup lifecycle so connected repositories do not retain orphaned Graft hooks or OAuth tokens. Account disconnect and reconnect flows remain server-side and user-scoped.
+
+## Per-Repository Scheduled Sweeps (Inngest Delayed Events)
+
+- Custom schedules are an addition to the nightly cron, not a replacement. `Repository.nextScanAt` is the marker: null means the repository uses the default `0 0 * * *` cron; a value means it has a saved custom schedule and the cron skips it. A paused custom schedule keeps its marker.
+- All timing is one UTC instant. The schedule page and the Agent Studio request send the browser's `getTimezoneOffset()`; the server converts the chosen local time to UTC in `lib/automation/schedule.ts`. No timezone column is stored. Daily, weekly, and every-N-days runs advance by fixed UTC durations; monthly runs use the user's local calendar with the same offset. Repositories in daylight-saving regions shift by one hour across clock changes.
+- `syncRepositorySchedule()` in `lib/automation/schedule-dispatch.ts` is the only writer of `nextScanAt` from user input. `PATCH /api/repositories/[id]` and the `set_repository_schedule` tool both call it. It sends one `repository/scheduled.sweep` event with `ts` set to the run time and the idempotency ID `sched-<repositoryId>-<ms>`. Inngest holds the event; nothing polls.
+- `scheduledRepositorySweep` validates that the repository exists, is enabled, and that `nextScanAt` still equals the event's `scheduledFor`; otherwise it exits as `SKIPPED`. It then queues the next occurrence before dispatching the pipeline, so a failed pipeline never ends the chain. One-time dates and `autoPauseAfterRun` end the chain and set `scanEnabled` false. Each run creates a visible `ScanJob` with `triggeredBy: "CRON"`.
+- `nightlyModernizationCron` also re-queues custom schedules whose `nextScanAt` is more than ten minutes in the past (a missed timed event). This runs inside the existing daily cron and adds no polling.
+- Webhook-mode repositories have no timed run (`nextScanAt` null) and stay on the default cron.
+
+## In-Chat Pull Request Approval Cards
+
+- `apply_security_fix_pr` (Agent Studio and Sidebar Archaeologist) and `push_to_github_pr` (Agent Studio only) never write to GitHub. They build a plan in `lib/ai/pr-confirmation.ts` and emit a `pr_confirmation` card through the existing `interactiveUi` channel, the same channel as the repository selector.
+- Cards persist on the assistant message: `AgentStudioMessage.interactiveUi` in Studio and `ChatMessage.interactiveUi` in the sidebar. A pending card has no expiry and survives reloads.
+- A click sends `toolResponse: { type: "pr_confirmation", cardId, decision }` with the exact `assistantMessageId`. The stream route requires an exact message and card ID match in the owned conversation (no latest-message fallback), atomically claims the card from `pending` to `processing`, runs `executePrConfirmation()`, saves the receipt immediately, and only then lets the model continue in the same bubble with a server-written `[Tool Response]`.
+- Because approval can come days later, the server re-checks live state: security fixes run `applySecurityFixesWithPreCheck()`; general pushes compare each file's base blob SHA with the SHA recorded at card creation and return `outdated` when the default branch changed them. The E2B gate and shared PR engine run after that.
+- Answering a card removes its pending tool row from the carried tool calls and replaces the buttons with a receipt (`opened`, `declined`, `no_longer_needed`, `outdated`, or `failed`). A second click or replayed request receives HTTP 409.
+- Card plans for `push_to_github_pr` hold file contents (max 12 files, 400 KB). `redactInteractiveUiForClient()` strips contents from every SSE event and chat-loading response.
