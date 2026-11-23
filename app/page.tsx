@@ -5,9 +5,11 @@ import { AlternatingShowcaseSection } from "@/components/landing/showcase/altern
 import { HeroActionButtons } from "@/components/landing/hero-action-buttons";
 import { LandingFooter } from "@/components/navigation/landing-footer";
 import { getVerifiedSession } from "@/lib/auth/session";
+import { toClientSession } from "@/lib/auth/client-user";
 
 export default async function LandingPage() {
-  const session = await getVerifiedSession();
+  // Client components get only the sanitized snapshot, never the session row.
+  const session = toClientSession(await getVerifiedSession());
 
   return (
     <div className="relative min-h-screen bg-[#09060C] text-[#F8FAFC] selection:bg-[#FF2A5F]/30 selection:text-white overflow-x-hidden font-sans">

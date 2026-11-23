@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { describeErrorSafely } from "@/lib/http/safe-error";
 
 /**
  * Universal GitHub Webhook Auto-Registrar & Lifecycle Manager
@@ -145,20 +146,16 @@ export async function autoRegisterRepositoryWebhook(opts: {
       };
     }
 
-    const errDetails = await createRes.text();
+    // GitHub response bodies are provider data; report only the status code.
     return {
       success: false,
-      message: `GitHub responded with HTTP ${createRes.status}: ${errDetails.slice(0, 200)}`,
+      message: `GitHub responded with HTTP ${createRes.status} while registering the webhook.`,
     };
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    console.warn(
-      `[WebhookRegistrar] Non-fatal auto-registration notice for ${repoFullName}:`,
-      errorMsg
-    );
+    console.warn(`[WebhookRegistrar] Non-fatal auto-registration notice for ${repoFullName}: ${describeErrorSafely(err)}`);
     return {
       success: false,
-      message: `Failed to auto-register webhook: ${errorMsg}`,
+      message: "Failed to auto-register the GitHub webhook. Graft will retry on the next sync.",
     };
   }
 }
@@ -227,12 +224,8 @@ export async function removeRepositoryWebhook(opts: {
       message: `Failed to delete webhook (HTTP ${deleteRes.status})`,
     };
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    console.warn(
-      `[WebhookRegistrar] Non-fatal removal notice for ${repoFullName}:`,
-      errorMsg
-    );
-    return { success: false, message: errorMsg };
+    console.warn(`[WebhookRegistrar] Non-fatal removal notice for ${repoFullName}: ${describeErrorSafely(err)}`);
+    return { success: false, message: "Failed to remove the GitHub webhook." };
   }
 }
 

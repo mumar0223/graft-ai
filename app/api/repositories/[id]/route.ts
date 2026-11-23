@@ -9,6 +9,7 @@ import {
   validateScheduleFields,
 } from "@/lib/automation/schedule";
 import { syncRepositorySchedule } from "@/lib/automation/schedule-dispatch";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function PATCH(
   req: Request,
@@ -163,7 +164,7 @@ export async function DELETE(
         });
       }
     } catch (whErr) {
-      console.warn("[Repositories] Non-fatal webhook removal notice on delete:", whErr);
+      logSafeError("[Repositories] Non-fatal webhook removal notice on delete", whErr, "warn");
     }
 
     await prisma.repository.delete({
@@ -171,10 +172,10 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    console.error("Error deleting repository:", err);
+  } catch (err: unknown) {
+    logSafeError("Error deleting repository", err);
     return NextResponse.json(
-      { error: err.message || "Failed to disconnect repository." },
+      { error: "Failed to disconnect repository." },
       { status: 500 }
     );
   }

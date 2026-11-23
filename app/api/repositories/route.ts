@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { autoRegisterRepositoryWebhook, AutoRegisterWebhookResult } from "@/lib/github/webhook-registrar";
 import { normalizeUtcOffsetMinutes } from "@/lib/automation/schedule";
 import { syncRepositorySchedule } from "@/lib/automation/schedule-dispatch";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET() {
   const session = await getVerifiedSession();
@@ -101,7 +102,7 @@ export async function POST(req: Request) {
         });
       }
     } catch (whErr) {
-      console.warn("[Repositories] Non-fatal webhook auto-registration notice:", whErr);
+      logSafeError("[Repositories] Non-fatal webhook auto-registration notice", whErr, "warn");
     }
 
     return NextResponse.json({
@@ -110,12 +111,15 @@ export async function POST(req: Request) {
       webhook: webhookRegistration,
     }, { status: 201 });
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Failed to import repository.";
-    console.error("Error creating repository:", err);
-    return NextResponse.json(
-      { error: errorMsg },
-      { status: 500 }
-    );
+    logSafeError("Error creating repository", err);
+    const code =
+      err && typeof err === "object" && "code" in err ? (err as { code?: unknown }).code : undefined;
+    // P2002: unique constraint (Repository.fullName) - the repo is already connected.
+    const errorMsg =
+      code === "P2002"
+        ? "This repository is already connected to a Graft account."
+        : "Failed to import repository. Please try again.";
+    return NextResponse.json({ error: errorMsg }, { status: code === "P2002" ? 409 : 500 });
   }
 }
 

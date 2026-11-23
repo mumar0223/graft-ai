@@ -2,12 +2,14 @@
 
 import * as React from "react";
 
+/** Mirrors ClientSafeUser from lib/auth/client-user.ts (the sanitized /api/auth/session shape). */
 export interface SessionUser {
   id?: string;
   name?: string | null;
   email?: string | null;
   avatarUrl?: string | null;
   githubUsername?: string | null;
+  isGithubConnected?: boolean;
 }
 
 export interface SessionData {

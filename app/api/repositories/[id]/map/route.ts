@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { runCodebaseDoctor } from "@/lib/ai/codebase-doctor";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET(
   req: NextRequest,
@@ -99,10 +100,10 @@ export async function GET(
       healthScore: doctorResult.healthScore,
       cached: false,
     });
-  } catch (err: any) {
-    console.error("Failed to load repository map:", err);
+  } catch (err: unknown) {
+    logSafeError("Failed to load repository map", err);
     return NextResponse.json(
-      { error: err.message || "Failed to load architecture map" },
+      { error: "Failed to load architecture map" },
       { status: 500 }
     );
   }

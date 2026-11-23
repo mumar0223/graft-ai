@@ -21,6 +21,7 @@ import {
 } from "@/lib/automation/schedule";
 import { beginPipelineStage, finishPipelineStage } from "@/lib/automation/pipeline-stage-writer";
 import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
+import { describeErrorSafely, logSafeError } from "@/lib/http/safe-error";
 
 /**
  * 1. Durable 5-Step Modernization Pipeline Workflow
@@ -37,12 +38,18 @@ export const modernizeRepository = inngest.createFunction(
         repositoryId?: string;
         scanJobId?: string;
       };
+      // Store only a fixed message and the error class: raw messages and stacks can
+      // contain database hostnames, provider bodies, and server file paths.
+      const safeReason = describeErrorSafely(error);
+      logSafeError("Modernization pipeline failed", error);
       if (scanJobId) {
         await prisma.scanJob.update({
           where: { id: scanJobId },
           data: {
             status: "FAILED",
-            summary: `Modernization sweep failed: ${error.message}`,
+            completedAt: new Date(),
+            summary: "Modernization sweep failed after all retries. Open the pipeline diagnostics and re-run the sweep.",
+            error: safeReason,
           },
         }).catch(() => {});
       }
@@ -56,10 +63,10 @@ export const modernizeRepository = inngest.createFunction(
             data: {
               userId: repo.userId,
               title: `Modernization Sweep Failed: ${repo.name}`,
-              message: error.message || "An unexpected error occurred during execution.",
+              message: "The modernization sweep stopped after all retries. No changes were pushed to GitHub.",
               type: "ERROR",
-              details: error.stack || String(error),
-              actionUrl: `/dashboard/automations`,
+              details: `Failure type: ${safeReason}`,
+              actionUrl: `/dashboard/automations/pipeline?repo=${repositoryId}${scanJobId ? `&job=${scanJobId}` : ""}`,
               actionLabel: "View Pipeline Diagnostics",
             },
           }).catch(() => {});

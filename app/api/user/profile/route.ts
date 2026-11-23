@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET() {
   const session = await getVerifiedSession();
@@ -83,10 +84,10 @@ export async function PATCH(req: Request) {
     });
 
     return NextResponse.json({ success: true, user: updatedUser });
-  } catch (error: any) {
-    console.error("Profile update error:", error);
+  } catch (error: unknown) {
+    logSafeError("Profile update error", error);
     return NextResponse.json(
-      { error: error.message || "Failed to update profile" },
+      { error: "Failed to update profile" },
       { status: 500 }
     );
   }

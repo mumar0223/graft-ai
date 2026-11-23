@@ -10,34 +10,42 @@ export default async function ProfilePage() {
     redirect("/login");
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      avatarUrl: true,
-      githubUsername: true,
-      githubAccessToken: true,
-      bio: true,
-      createdAt: true,
-    },
-  });
+  const userId = session.user.id;
+
+  // All four reads in parallel. The token is read only to derive a boolean and is
+  // never passed to the client component.
+  const [user, repoCount, findingsCount, scansCount] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        avatarUrl: true,
+        githubUsername: true,
+        githubAccessToken: true,
+        bio: true,
+        createdAt: true,
+      },
+    }),
+    prisma.repository.count({ where: { userId } }),
+    prisma.deprecationFinding.count({ where: { userId } }),
+    prisma.scanJob.count({ where: { userId } }),
+  ]);
 
   if (!user) {
     redirect("/login");
   }
 
-  const [repoCount, findingsCount, scansCount] = await Promise.all([
-    prisma.repository.count({ where: { userId: user.id } }),
-    prisma.deprecationFinding.count({ where: { userId: user.id } }),
-    prisma.scanJob.count({ where: { userId: user.id } }),
-  ]);
-
   return (
     <ProfileMainView
       user={{
-        ...user,
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        avatarUrl: user.avatarUrl,
+        githubUsername: user.githubUsername,
+        bio: user.bio,
         hasGithubToken: Boolean(user.githubAccessToken),
         createdAtFormatted: new Intl.DateTimeFormat("en-US", {
           month: "short",
@@ -52,4 +60,3 @@ export default async function ProfilePage() {
     />
   );
 }
-

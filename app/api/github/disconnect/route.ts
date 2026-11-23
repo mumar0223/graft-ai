@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedSession, invalidateCachedSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { removeAllUserWebhooks } from "@/lib/github/webhook-registrar";
 import { cookies } from "next/headers";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function POST(req: Request) {
   const session = await getVerifiedSession();
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
 
     if (userRecord?.githubAccessToken) {
       await removeAllUserWebhooks(session.user.id, userRecord.githubAccessToken).catch((e) =>
-        console.warn("[Disconnect] Failed to remove some webhooks from GitHub:", e)
+        logSafeError("[Disconnect] Failed to remove some webhooks from GitHub", e, "warn")
       );
     }
 
@@ -75,10 +76,10 @@ export async function POST(req: Request) {
       success: true,
       message: "GitHub account disconnected and selected resources cleaned successfully.",
     });
-  } catch (err: any) {
-    console.error("Failed to disconnect GitHub:", err);
+  } catch (err: unknown) {
+    logSafeError("Failed to disconnect GitHub", err);
     return NextResponse.json(
-      { error: err.message || "Failed to disconnect GitHub." },
+      { error: "Failed to disconnect GitHub." },
       { status: 500 }
     );
   }

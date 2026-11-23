@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { logSafeError } from "@/lib/http/safe-error";
 
 const DEFAULT_SETTINGS = {
   isolatedContainer: true,
@@ -73,10 +74,10 @@ export async function PATCH(req: Request) {
     });
 
     return NextResponse.json({ success: true, settings: updatedSettings });
-  } catch (error: any) {
-    console.error("Settings update error:", error);
+  } catch (error: unknown) {
+    logSafeError("Settings update error", error);
     return NextResponse.json(
-      { error: error.message || "Failed to persist settings" },
+      { error: "Failed to persist settings" },
       { status: 500 }
     );
   }

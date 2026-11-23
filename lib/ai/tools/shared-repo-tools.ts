@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { logSafeError } from "@/lib/http/safe-error";
 import { createTabStreamer, normalizeInspectedFiles, type TabDeltaEmitter } from "../tab-streamer";
 import type { SubAgentResultTab, ToolCallItem } from "../types";
 import { runAstDeprecationSubAgent } from "../subagents/ast-deprecation";
@@ -990,7 +991,8 @@ export function createSharedArchaeologyTools(ctx: SharedRepoToolContext) {
             logs: res.logs,
           };
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
+          logSafeError("Sandbox verification tool", err);
+          const msg = "Sandbox verification could not run. Try again in a moment.";
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,

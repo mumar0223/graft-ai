@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { searchWorkspaceEntities } from "@/lib/search/workspace-search";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET(req: Request) {
   const session = await getVerifiedSession();
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
       navigation: result.navigation,
     });
   } catch (err) {
-    console.error("Search API error:", err);
+    logSafeError("Search API error", err);
     return NextResponse.json(
       { error: "Failed to perform database search" },
       { status: 500 }

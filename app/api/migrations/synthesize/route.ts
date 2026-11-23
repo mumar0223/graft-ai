@@ -3,6 +3,7 @@ import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { generateText } from "ai";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function POST(req: Request) {
   const session = await getVerifiedSession();
@@ -59,10 +60,10 @@ Generate the modernized code replacement snippet. Output ONLY the replacement co
       success: true,
       finding: updated,
     });
-  } catch (err: any) {
-    console.error("Synthesize error:", err);
+  } catch (err: unknown) {
+    logSafeError("Synthesize error", err);
     return NextResponse.json(
-      { error: err.message || "Failed to synthesize patch with AI." },
+      { error: "Failed to synthesize patch with AI." },
       { status: 500 }
     );
   }

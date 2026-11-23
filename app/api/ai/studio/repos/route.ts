@@ -29,9 +29,9 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({ repositories: repos });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to fetch repositories" },
+      { error: "Failed to fetch repositories" },
       { status: 500 }
     );
   }

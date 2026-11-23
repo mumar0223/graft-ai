@@ -143,4 +143,7 @@ inclusion: always
 - Test that skeletons appear only while loading, that "No Modernization Runs Found" appears only after a confirmed empty response, and that skeleton and loaded layouts have matching container sizes.
 - Test `loadOverviewNewsCards()` returns at most 10 unique NEWS cards for the user only, never advisory cards or another user's cards, and that the overview query never selects `packages`.
 - Add a regression that renders each dashboard page's RSC payload and asserts it never contains `githubAccessToken`, `passwordHash`, or the token value; verify `isGithubConnected` drives the navbar and Connect Repos states.
+- Assert `/api/auth/session` and the landing page payload contain no `session` row, `sessionToken`, `githubAccessToken`, `settings`, or `githubId`, for signed-in and signed-out visitors.
+- Simulate a Prisma P1001 error in each API route and assert the response body and logs contain no hostname or raw message; assert pipeline failure notifications contain no stack trace.
+- Test that `getDashboardCockpitData()` node/edge counts match the saved graph lengths and that its queries never select `architectureGraph`, `fileTree`, `originalCode`, `proposedCode`, `packages`, or `advisoryNews`.
 - Test that the Connect Repos, Codebase Map grid, and Migration Studio queries never select `architectureGraph`, `fileTree`, finding rows, or `stageLogs`, that `?repo=<id>` still hydrates its saved graph, and that finding counts match `groupBy` totals.

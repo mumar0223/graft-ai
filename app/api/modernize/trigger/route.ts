@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function POST(req: Request) {
   const session = await getVerifiedSession();
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
         },
       });
     } catch (inngestErr) {
-      console.warn("[Modernize Trigger] Worker dispatch failed:", inngestErr);
+      logSafeError("[Modernize Trigger] Worker dispatch failed", inngestErr, "warn");
       await prisma.scanJob.delete({ where: { id: scanJob.id } }).catch(() => {});
       return NextResponse.json(
         {

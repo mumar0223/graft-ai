@@ -164,6 +164,9 @@ inclusion: always
 
 - Server Components must pass only `toClientSafeUser()` output (or another explicit allow-list object) to client components. Passing `session.user`, a full Prisma row, or any object containing `githubAccessToken`, `passwordHash`, or `settings` internals leaks those fields into the browser payload even when the component never reads them. GitHub connection state reaches the client only as the `isGithubConnected` boolean.
 - Queries feeding client components select explicit fields. Do not use bare `findMany()` or `include` of JSON-heavy columns when the page does not render them.
+- `/api/auth/session` and every server-to-client session snapshot use `toClientSession()`: `isAuthenticated` plus safe user fields. The `Session` row and its `sessionToken` never leave the server, so the HTTP-only cookie stays unreadable to page scripts.
+- Never return `err.message`, `String(err)`, or stacks from API routes, and never store them in notifications, ScanJobs, vulnerability reports, or AI tool output. Prisma messages can contain database hostnames (P1001) and schema names. Use fixed messages and `logSafeError()` / `describeErrorSafely()`. Catch clauses use `unknown`, and any classification reads are typed and stay internal.
+- OAuth callback failures log only GitHub's `error` code, never the response body.
 
 ## Pipeline Stream and PR Record Ownership
 

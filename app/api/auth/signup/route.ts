@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, createSession } from "@/lib/auth/session";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function POST(req: Request) {
   try {
@@ -65,10 +66,11 @@ export async function POST(req: Request) {
       user,
       session: { id: session.id, expiresAt: session.expiresAt },
     });
-  } catch (error: any) {
-    console.error("Signup error:", error);
-    const msg = String(error?.message || "");
-    const code = error?.code;
+  } catch (error: unknown) {
+    logSafeError("Signup error", error);
+    const errInfo = (error && typeof error === "object" ? error : {}) as { message?: unknown; code?: unknown };
+    const msg = typeof errInfo.message === "string" ? errInfo.message : "";
+    const code = typeof errInfo.code === "string" ? errInfo.code : undefined;
 
     if (
       code === "P1000" ||
@@ -100,7 +102,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { error: error?.message || "Internal server error during registration." },
+      { error: "Internal server error during registration." },
       { status: 500 }
     );
   }

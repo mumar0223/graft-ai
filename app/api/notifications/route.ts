@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET(req: Request) {
   const session = await getVerifiedSession();
@@ -27,8 +28,8 @@ export async function GET(req: Request) {
       notifications,
       unreadCount,
     });
-  } catch (error: any) {
-    console.error("Notifications error:", error);
+  } catch (error: unknown) {
+    logSafeError("Notifications error", error);
     return NextResponse.json(
       { error: "Failed to load notifications" },
       { status: 500 }
@@ -63,8 +64,8 @@ export async function PATCH(req: Request) {
     }
 
     return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
-  } catch (error: any) {
-    console.error("Failed to update notification:", error);
+  } catch (error: unknown) {
+    logSafeError("Failed to update notification", error);
     return NextResponse.json(
       { error: "Failed to update notification" },
       { status: 500 }
@@ -120,8 +121,8 @@ export async function DELETE(req: Request) {
     }
 
     return NextResponse.json({ error: "Missing id or clearAll" }, { status: 400 });
-  } catch (error: any) {
-    console.error("Failed to delete notification:", error);
+  } catch (error: unknown) {
+    logSafeError("Failed to delete notification", error);
     return NextResponse.json(
       { error: "Failed to delete notification" },
       { status: 500 }
@@ -156,8 +157,8 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({ success: true, notification });
-  } catch (error: any) {
-    console.error("Failed to create notification:", error);
+  } catch (error: unknown) {
+    logSafeError("Failed to create notification", error);
     return NextResponse.json({ error: "Failed to create notification" }, { status: 500 });
   }
 }

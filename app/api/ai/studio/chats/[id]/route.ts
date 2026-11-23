@@ -70,9 +70,9 @@ export async function GET(
         messages: formattedMessages,
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to load Agent Studio session" },
+      { error: "Failed to load Agent Studio session" },
       { status: 500 }
     );
   }
@@ -115,9 +115,9 @@ export async function PATCH(
     });
 
     return NextResponse.json({ conversation: updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to update session" },
+      { error: "Failed to update session" },
       { status: 500 }
     );
   }
@@ -153,9 +153,9 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to delete session" },
+      { error: "Failed to delete session" },
       { status: 500 }
     );
   }

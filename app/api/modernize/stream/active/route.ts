@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { isStaleRun, STALE_RUN_ERROR } from "@/lib/automation/pipeline-stages";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export const dynamic = "force-dynamic";
 
@@ -131,7 +132,7 @@ export async function GET(req: NextRequest) {
           }
           return snapshot.activeCount;
         } catch (err) {
-          console.warn("[Active Modernization Stream] Snapshot error:", err);
+          logSafeError("[Active Modernization Stream] Snapshot error", err, "warn");
           return 0;
         }
       };

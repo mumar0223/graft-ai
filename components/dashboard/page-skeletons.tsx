@@ -303,3 +303,316 @@ export function MigrationReviewSkeleton() {
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* /dashboard (DashboardCockpit)                                       */
+/* ------------------------------------------------------------------ */
+
+function PanelCardSkeleton({ span, rows }: { span: string; rows: number }) {
+  return (
+    <div className={`${span} rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-6 space-y-4`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <SkeletonBar className="h-4 w-48" />
+          <SkeletonBar className="h-3 w-64 max-w-full" />
+        </div>
+        <SkeletonBar className="h-6 w-16 rounded-md" />
+      </div>
+      <div className="space-y-2.5">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="space-y-1">
+            <div className="flex items-center justify-between">
+              <SkeletonBar className="h-3 w-40" />
+              <SkeletonBar className="h-3 w-24" />
+            </div>
+            <SkeletonBar className="h-1.5 w-full rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function DashboardSkeleton() {
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent">
+      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 pb-8">
+        <div className="w-full max-w-6xl mx-auto space-y-7" aria-hidden>
+          {/* Executive overview banner */}
+          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-2xl p-6 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2.5">
+                <SkeletonBar className="h-3 w-56" />
+                <SkeletonBar className="h-8 w-80 max-w-full" />
+                <SkeletonBar className="h-3.5 w-[34rem] max-w-full" />
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <div className="h-[34px] w-[132px] rounded-xl border border-crimson/40 bg-crimson/20 animate-pulse" />
+                  <div className="h-[34px] w-[160px] rounded-xl border border-border/80 bg-secondary/60" />
+                  <div className="h-[34px] w-[136px] rounded-xl border border-border/70 bg-secondary/40" />
+                </div>
+              </div>
+              <div className="flex items-center gap-4 bg-secondary/40 border border-border/70 rounded-xl p-4 shrink-0">
+                <div className="space-y-1.5 text-right">
+                  <SkeletonBar className="h-2.5 w-20 ml-auto" />
+                  <SkeletonBar className="h-8 w-16 ml-auto" />
+                  <SkeletonBar className="h-2.5 w-14 ml-auto" />
+                </div>
+                <div className="h-12 w-12 rounded-xl border border-emerald-500/30 bg-emerald-500/10 animate-pulse" />
+              </div>
+            </div>
+          </div>
+
+          {/* Live pipeline carousel */}
+          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <SkeletonBar className="h-4 w-60" />
+              <SkeletonBar className="h-4 w-24 rounded-full" />
+            </div>
+            <div className="rounded-xl border p-4 sm:p-5 space-y-4 border-border/70 bg-[#0E0913]/85">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl border border-border/70 bg-secondary/50 animate-pulse" />
+                  <div className="space-y-1.5">
+                    <SkeletonBar className="h-4 w-64" />
+                    <SkeletonBar className="h-3 w-48" />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <SkeletonBar className="h-6 w-20 rounded-lg" />
+                  <SkeletonBar className="h-6 w-24 rounded-lg" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="rounded-lg border px-2.5 py-2 border-border/50 bg-secondary/30 space-y-1.5">
+                    <SkeletonBar className="h-2.5 w-12" />
+                    <SkeletonBar className="h-3 w-24" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Four telemetry cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5">
+                <div className="flex items-center justify-between mb-2.5">
+                  <SkeletonBar className="h-3 w-32" />
+                  <SkeletonBar className="h-4 w-4 rounded-sm" />
+                </div>
+                <SkeletonBar className="h-7 w-20" />
+                <SkeletonBar className="mt-2.5 h-3 w-40" />
+              </div>
+            ))}
+          </div>
+
+          {/* Compact link tiles */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-xl border border-border/60 bg-card/55 px-4 py-3 flex items-center justify-between">
+                <SkeletonBar className="h-3 w-24" />
+                <SkeletonBar className="h-3 w-6" />
+              </div>
+            ))}
+          </div>
+
+          {/* Operations panels */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <PanelCardSkeleton span="lg:col-span-7" rows={5} />
+            <PanelCardSkeleton span="lg:col-span-5" rows={4} />
+            <PanelCardSkeleton span="lg:col-span-7" rows={3} />
+            <PanelCardSkeleton span="lg:col-span-5" rows={3} />
+          </div>
+
+          {/* Security watch card and charts (below the fold) */}
+          <div className="rounded-2xl border border-[#28192D] bg-card/80 backdrop-blur-xl p-5 shadow-lg space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="h-10 w-10 rounded-xl border border-border/70 bg-secondary/50 animate-pulse" />
+                <div className="space-y-1.5">
+                  <SkeletonBar className="h-4 w-72 max-w-full" />
+                  <SkeletonBar className="h-3 w-96 max-w-full" />
+                </div>
+              </div>
+              <div className="h-[30px] w-[168px] rounded-xl border border-[#FF2A5F]/45 bg-[#FF2A5F]/15 animate-pulse" />
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="rounded-xl border border-border/60 bg-secondary/35 p-3 space-y-2">
+                  <SkeletonBar className="h-2.5 w-28" />
+                  <SkeletonBar className="h-5 w-24" />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-6 space-y-4">
+              <SkeletonBar className="h-4 w-72" />
+              <div className="h-60 w-full rounded-lg bg-white/[0.03] animate-pulse" />
+            </div>
+            <div className="lg:col-span-5 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-6 space-y-4">
+              <SkeletonBar className="h-4 w-64" />
+              <div className="h-40 w-full rounded-lg bg-white/[0.03] animate-pulse" />
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* /dashboard/profile (ProfileMainView)                                */
+/* ------------------------------------------------------------------ */
+
+function FormFieldSkeleton() {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <SkeletonBar className="h-3 w-28" />
+        <SkeletonBar className="h-2.5 w-14" />
+      </div>
+      <div className="w-full h-[38px] rounded-xl border border-border/40 bg-secondary/20" />
+    </div>
+  );
+}
+
+export function ProfileSkeleton() {
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent">
+      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8">
+        <div className="w-full max-w-7xl mx-auto space-y-8" aria-hidden>
+          <div className="space-y-2">
+            <SkeletonBar className="h-2.5 w-52" />
+            <SkeletonBar className="h-9 w-72" />
+            <SkeletonBar className="h-3.5 w-[30rem] max-w-full" />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-4 space-y-6">
+              {/* Avatar card */}
+              <div className="p-6 rounded-2xl bg-card border border-border/60 shadow-xl relative overflow-hidden flex flex-col items-center text-center">
+                <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-crimson/80 to-transparent" />
+                <div className="w-36 h-36 rounded-2xl border-2 border-crimson/50 bg-secondary/40 animate-pulse" />
+                <SkeletonBar className="mt-4 h-5 w-40" />
+                <SkeletonBar className="mt-1.5 h-3 w-48" />
+                <SkeletonBar className="mt-3 h-6 w-40 rounded-full" />
+                <div className="w-full mt-6 space-y-2">
+                  <div className="w-full h-[38px] rounded-xl border border-border/80 bg-secondary/50" />
+                  <div className="w-full h-[38px] rounded-xl border border-border/80 bg-secondary/30" />
+                </div>
+              </div>
+
+              {/* Account summary card */}
+              <div className="p-6 rounded-2xl bg-card border border-border/60 shadow-lg">
+                <SkeletonBar className="h-3 w-36 mb-4" />
+                <div className="space-y-3">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex items-center justify-between py-2 border-b border-border/40">
+                      <SkeletonBar className="h-3 w-28" />
+                      <SkeletonBar className="h-3 w-8" />
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between pt-2">
+                    <SkeletonBar className="h-3 w-14" />
+                    <SkeletonBar className="h-3 w-20" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-8 space-y-6">
+              {/* Personal information card */}
+              <div className="p-6 rounded-2xl bg-card border border-border/60 shadow-xl">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="space-y-1.5">
+                    <SkeletonBar className="h-4 w-48" />
+                    <SkeletonBar className="h-3 w-72 max-w-full" />
+                  </div>
+                  <SkeletonBar className="h-6 w-20 rounded-full" />
+                </div>
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {[0, 1, 2, 3].map((i) => (
+                      <FormFieldSkeleton key={i} />
+                    ))}
+                  </div>
+                  <div className="pt-2 flex items-center justify-end border-t border-border/40">
+                    <div className="mt-2 h-[38px] w-[130px] rounded-xl border border-border/80 bg-secondary" />
+                  </div>
+                </div>
+              </div>
+
+              {/* GitHub integration card */}
+              <div className="p-6 rounded-2xl bg-card border border-border/60 shadow-lg">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-xl bg-secondary border border-border/60 animate-pulse" />
+                    <div className="space-y-1.5">
+                      <SkeletonBar className="h-3.5 w-36" />
+                      <SkeletonBar className="h-3 w-52" />
+                    </div>
+                  </div>
+                  <SkeletonBar className="h-6 w-24 rounded-full" />
+                </div>
+                <SkeletonBar className="h-3 w-full" />
+                <SkeletonBar className="mt-1.5 h-3 w-3/4" />
+                <div className="mt-4 pt-4 border-t border-border/40 flex items-center justify-end">
+                  <SkeletonBar className="h-3 w-48" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* /dashboard/settings (SettingsMainView)                              */
+/* ------------------------------------------------------------------ */
+
+export function SettingsSkeleton() {
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent">
+      <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8">
+        <div className="w-full max-w-6xl mx-auto space-y-8" aria-hidden>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/40">
+            <div className="space-y-2 pb-1">
+              <SkeletonBar className="h-2.5 w-44" />
+              <SkeletonBar className="h-9 w-[26rem] max-w-full" />
+              <SkeletonBar className="h-3.5 w-[32rem] max-w-full" />
+            </div>
+            <div className="h-[34px] w-[146px] rounded-xl border border-border/80 bg-secondary/50" />
+          </div>
+
+          <div className="space-y-4">
+            <SkeletonBar className="h-4 w-72" />
+            <SkeletonBar className="h-3 w-[30rem] max-w-full" />
+            <div className="space-y-3.5 pt-1">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="p-5 rounded-2xl bg-card border border-border/60 shadow-md flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                    <div className="h-8 w-8 rounded-xl bg-secondary border border-border/60 mt-0.5 shrink-0 animate-pulse" />
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <SkeletonBar className="h-3.5 w-80 max-w-full" />
+                      <SkeletonBar className="h-3 w-[28rem] max-w-full" />
+                      <div className="mt-2 p-2.5 rounded-lg border border-border/40 bg-secondary/40 space-y-1.5">
+                        <SkeletonBar className="h-2.5 w-full" />
+                        <SkeletonBar className="h-2.5 w-4/5" />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="h-6 w-11 rounded-full bg-neutral-800 shrink-0 animate-pulse" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

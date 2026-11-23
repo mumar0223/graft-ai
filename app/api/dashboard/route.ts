@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { getDashboardCockpitData } from "@/lib/dashboard/cockpit-data";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function GET() {
     const data = await getDashboardCockpitData(session.user.id);
     return NextResponse.json(data);
   } catch (err) {
-    console.error("[Dashboard API] Failed to load telemetry:", err);
+    logSafeError("[Dashboard API] Failed to load telemetry", err);
     return NextResponse.json(
       { error: "Failed to load dashboard telemetry." },
       { status: 500 }

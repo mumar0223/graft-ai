@@ -41,8 +41,8 @@ export async function GET(req: NextRequest) {
     }));
 
     return NextResponse.json({ conversations: formatted });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to fetch conversations" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: "Failed to fetch conversations" }, { status: 500 });
   }
 }
 
@@ -64,8 +64,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ conversation: conv });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to create conversation" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: "Failed to create conversation" }, { status: 500 });
   }
 }
 

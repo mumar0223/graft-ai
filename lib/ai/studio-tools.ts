@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { logSafeError } from "@/lib/http/safe-error";
 import { inngest } from "@/lib/inngest/client";
 import { runCodebaseDoctor } from "./codebase-doctor";
 import { createSharedArchaeologyTools } from "./tools/shared-repo-tools";
@@ -166,8 +167,9 @@ export function getStudioTools(ctx: StudioToolContext) {
             repositoriesAvailable: filtered.map((r) => r.fullName),
             message: "Interactive repository selector displayed in chat. Awaiting developer confirmation.",
           };
-        } catch (err: any) {
-          const errMsg = err?.message || "Failed to fetch connected repositories";
+        } catch (err: unknown) {
+          logSafeError("Agent Studio tool", err);
+          const errMsg = "Failed to fetch connected repositories";
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
@@ -546,8 +548,9 @@ export function getStudioTools(ctx: StudioToolContext) {
             queued: sync.queued,
             note: sync.message,
           };
-        } catch (err: any) {
-          const errMsg = err?.message || "Failed to update schedule";
+        } catch (err: unknown) {
+          logSafeError("Agent Studio tool", err);
+          const errMsg = "Failed to update schedule";
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,
@@ -646,8 +649,9 @@ export function getStudioTools(ctx: StudioToolContext) {
               proposedCode: f.proposedCode,
             })),
           };
-        } catch (err: any) {
-          const errMsg = err?.message || "Failed to retrieve staged diffs";
+        } catch (err: unknown) {
+          logSafeError("Agent Studio tool", err);
+          const errMsg = "Failed to retrieve staged diffs";
           ctx.onToolDelta?.({
             toolCall: {
               id: toolId,

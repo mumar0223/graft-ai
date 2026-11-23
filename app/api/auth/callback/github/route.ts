@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedSession, createSession, invalidateCachedSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { syncUserRepositoryWebhooks } from "@/lib/github/webhook-registrar";
 import { cookies } from "next/headers";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -49,9 +50,11 @@ export async function GET(req: Request) {
     let accessToken: string | null = tokenData.access_token;
 
     if (!accessToken) {
-      console.error("Failed to obtain GitHub access token:", tokenData);
+      // Log only GitHub's error code, never the response body.
+      const ghError = typeof tokenData?.error === "string" ? tokenData.error.slice(0, 64) : "unknown";
+      console.error(`[OAuth] Failed to obtain GitHub access token: ${ghError}`);
       return NextResponse.redirect(
-        new URL(`/dashboard/connect?error=${encodeURIComponent(tokenData.error_description || "Could not retrieve GitHub access token.")}`, origin)
+        new URL(`/dashboard/connect?error=${encodeURIComponent("Could not retrieve a GitHub access token. Please try connecting again.")}`, origin)
       );
     }
 
@@ -148,7 +151,7 @@ export async function GET(req: Request) {
       // Autonomously auto-register webhooks for all connected repositories of this user
       if (accessToken) {
         syncUserRepositoryWebhooks(session.user.id, accessToken).catch((e) =>
-          console.warn("[OAuth] Background webhook sync notice:", e)
+          logSafeError("[OAuth] Background webhook sync notice", e, "warn")
         );
       }
 
@@ -227,7 +230,7 @@ export async function GET(req: Request) {
     // Autonomously auto-register/reconcile webhooks for all connected repositories
     if (accessToken) {
       syncUserRepositoryWebhooks(user.id, accessToken).catch((e) =>
-        console.warn("[OAuth] Background webhook sync notice:", e)
+        logSafeError("[OAuth] Background webhook sync notice", e, "warn")
       );
     }
 

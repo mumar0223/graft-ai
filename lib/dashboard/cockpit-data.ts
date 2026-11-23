@@ -69,8 +69,6 @@ export interface DashboardFindingItem {
   symbolName: string;
   deprecatedInVersion: string | null;
   replacementSymbol: string | null;
-  originalCode: string | null;
-  proposedCode: string | null;
   status: string;
   createdAt: string;
 }
@@ -231,16 +229,6 @@ const STACK_COLORS = ["#FF2A5F", "#10B981", "#38BDF8", "#F59E0B", "#A855F7", "#F
 
 const PR_URL_PATTERN = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#].*)?$/;
 
-function extractGraphCounts(architectureGraph: unknown): { nodes: number; edges: number } {
-  if (!architectureGraph || typeof architectureGraph !== "object") {
-    return { nodes: 0, edges: 0 };
-  }
-  const graph = architectureGraph as Record<string, unknown>;
-  const nodes = Array.isArray(graph.nodes) ? graph.nodes.length : 0;
-  const edges = Array.isArray(graph.edges) ? graph.edges.length : 0;
-  return { nodes, edges };
-}
-
 function classifyFindingEcosystem(filePath: string, repoLang: string): string {
   const lower = (filePath || "").toLowerCase();
   if (lower.endsWith("package.json") || lower.endsWith("package-lock.json")) return "Package Manifests";
@@ -329,16 +317,18 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
   // 15 days so every browser timezone can fill 14 local days.
   const activitySince = new Date(serverTimestamp - 15 * 24 * 60 * 60 * 1000);
 
-  const rawRepos = await prisma.repository.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
-  });
-  await backfillPullRequestsFromNotifications(
-    userId,
-    rawRepos.map((r) => ({ id: r.id, fullName: r.fullName }))
-  );
+  // One-time PR import per user per process; later loads skip this round trip.
+  if (!backfilledUsers.has(userId)) {
+    const repoNames = await prisma.repository.findMany({
+      where: { userId },
+      select: { id: true, fullName: true },
+    });
+    await backfillPullRequestsFromNotifications(userId, repoNames);
+  }
 
   const [
+    rawRepos,
+    graphCounts,
     rawFindings,
     rawJobs,
     statusCounts,
@@ -351,11 +341,54 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     sidebarConversations,
     rawVulnReports,
   ] = await Promise.all([
+    // Scalars only: the saved 3D graph and file tree are never shown here.
+    prisma.repository.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        fullName: true,
+        defaultBranch: true,
+        language: true,
+        scanEnabled: true,
+        scanFrequency: true,
+        scanHour: true,
+        scanMinute: true,
+        scanAmPm: true,
+        healthScore: true,
+        outdatedDepsCount: true,
+        deprecatedApisCount: true,
+        lastScanAt: true,
+        nextScanAt: true,
+      },
+    }),
+    // Graph node/edge counts computed inside Postgres instead of loading the JSON.
+    prisma.$queryRaw<Array<{ id: string; nodes: number; edges: number }>>`
+      SELECT id,
+        COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof("architectureGraph"->'nodes') = 'array'
+          THEN "architectureGraph"->'nodes' END), 0)::int AS nodes,
+        COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof("architectureGraph"->'edges') = 'array'
+          THEN "architectureGraph"->'edges' END), 0)::int AS edges
+      FROM repository
+      WHERE "userId" = ${userId}
+    `,
+    // Only the fields the findings table, counts, and timeline use (no code bodies).
     prisma.deprecationFinding.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      include: {
-        repository: { select: { id: true, name: true, fullName: true, language: true } },
+      select: {
+        id: true,
+        repositoryId: true,
+        filePath: true,
+        lineNumber: true,
+        symbolName: true,
+        deprecatedInVersion: true,
+        replacementSymbol: true,
+        status: true,
+        createdAt: true,
+        resolvedAt: true,
+        repository: { select: { name: true, fullName: true, language: true } },
       },
     }),
     prisma.scanJob.findMany({
@@ -388,9 +421,23 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     prisma.notification.count({ where: { userId, read: false } }),
     prisma.agentStudioConversation.count({ where: { userId } }),
     prisma.conversation.count({ where: { userId } }),
+    // Counts only: package lists and advisory cards stay on the Security Watch pages.
     prisma.vulnerabilityReport.findMany({
       where: { userId },
-      include: { repository: { select: { id: true, name: true, fullName: true } } },
+      select: {
+        repositoryId: true,
+        status: true,
+        vulnerableCount: true,
+        criticalCount: true,
+        highCount: true,
+        upgradeCount: true,
+        downgradeCount: true,
+        codeChangeCount: true,
+        leaveAsIsCount: true,
+        riskScore: true,
+        scannedAt: true,
+        repository: { select: { name: true, fullName: true } },
+      },
       orderBy: { riskScore: "desc" },
     }),
   ]);
@@ -413,6 +460,11 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
         data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date(serverTimestamp) },
       })
       .catch(() => {});
+  }
+
+  const graphCountByRepo = new Map<string, { nodes: number; edges: number }>();
+  for (const row of graphCounts) {
+    graphCountByRepo.set(row.id, { nodes: Number(row.nodes) || 0, edges: Number(row.edges) || 0 });
   }
 
   // Count each repository/file/package once. Older sweeps could save duplicates;
@@ -466,7 +518,8 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
   let nextRun: DashboardNextRun | null = null;
 
   const repositories: DashboardRepoSummary[] = rawRepos.map((repo) => {
-    const graphCounts = extractGraphCounts(repo.architectureGraph);
+    const counts_ = graphCountByRepo.get(repo.id) ?? { nodes: 0, edges: 0 };
+    const graphCounts = { nodes: counts_.nodes, edges: counts_.edges };
     totalGraphNodes += graphCounts.nodes;
     totalGraphEdges += graphCounts.edges;
     totalOutdatedDeps += repo.outdatedDepsCount ?? 0;
@@ -690,8 +743,6 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     symbolName: f.symbolName,
     deprecatedInVersion: f.deprecatedInVersion,
     replacementSymbol: f.replacementSymbol,
-    originalCode: f.originalCode,
-    proposedCode: f.proposedCode,
     status: f.status,
     createdAt: f.createdAt.toISOString(),
   }));

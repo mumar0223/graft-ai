@@ -36,9 +36,9 @@ export async function GET(req: NextRequest) {
     }));
 
     return NextResponse.json({ conversations: formatted });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to fetch Agent Studio sessions" },
+      { error: "Failed to fetch Agent Studio sessions" },
       { status: 500 }
     );
   }
@@ -62,9 +62,9 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ conversation: conv });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to create Agent Studio session" },
+      { error: "Failed to create Agent Studio session" },
       { status: 500 }
     );
   }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { logSafeError } from "@/lib/http/safe-error";
 
 export async function GET() {
   const session = await getVerifiedSession();
@@ -67,10 +68,10 @@ export async function GET() {
       username: dbUser.githubUsername,
       repositories: formatted,
     });
-  } catch (err: any) {
-    console.error("Error fetching GitHub repos:", err);
+  } catch (err: unknown) {
+    logSafeError("Error fetching GitHub repos", err);
     return NextResponse.json(
-      { error: err.message || "Failed to fetch repositories from GitHub" },
+      { error: "Failed to fetch repositories from GitHub" },
       { status: 500 }
     );
   }

@@ -403,7 +403,14 @@ inclusion: always
 
 ## Client-Safe User Props
 
-- Never pass `session.user` or a raw Prisma `User` to a client component: Next.js serializes every prop field into the page payload, which would expose `githubAccessToken` and other server-only fields. Build props with `toClientSafeUser()` from `lib/auth/client-user.ts` (`id`, `name`, `email`, `avatarUrl`, `githubUsername`, `isGithubConnected`). The dashboard layout, dashboard home, settings, and connect pages use it.
+- Never pass `session.user`, the `getVerifiedSession()` result, or a raw Prisma `User` to a client component or API response: Next.js serializes every prop field into the page payload, and the session result includes the `Session` row (with `sessionToken`) plus `githubAccessToken`. Build props with `toClientSafeUser()` and `toClientSession()` from `lib/auth/client-user.ts`. `/api/auth/session` returns only `toClientSession()`; the landing page, dashboard layout, dashboard home, settings, connect, and profile pages pass only allow-listed fields.
+- API routes return fixed user-facing error strings and log through `logSafeError()` from `lib/http/safe-error.ts` (error class and code only). Stored errors (pipeline failure notifications and ScanJob summaries, `VulnerabilityReport.error`, webhook registration results, AI tool errors) use fixed messages plus at most `describeErrorSafely()`.
+
+## Dashboard, Profile, and Settings Loading
+
+- `getDashboardCockpitData()` selects repository scalars only and computes graph node/edge counts in Postgres (`jsonb_array_length`); it never loads `architectureGraph`, `fileTree`, finding `originalCode`/`proposedCode`, or vulnerability `packages`/`advisoryNews`. The one-time PR import runs only on a process's first load per user.
+- `/dashboard/profile` runs its user lookup and three counts in parallel.
+- `loading.tsx` skeletons cover `/dashboard` (through the `(overview)` route group so dashboard sub-routes keep their own loading states), `/dashboard/profile`, and `/dashboard/settings`.
 - A run is stale only when it is RUNNING/QUEUED and has had no stage start or finish for ten minutes (`STALE_RUN_MS`). Stale runs become FAILED, never COMPLETED.
 - Stage 5 in the `staged` state shows a STAGED badge and a `See Code Diff` link to `/dashboard/migration-studio/review?repo=<id>&job=<id>` on both the automations card and the full pipeline page. These views never write to GitHub; the push happens on the review page. An opened PR shows `View PR #N`.
 - Stage 2 keeps one open finding per repository, file, and package: a repeat sweep refreshes the open finding instead of inserting a duplicate.

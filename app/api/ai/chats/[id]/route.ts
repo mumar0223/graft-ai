@@ -65,8 +65,8 @@ export async function GET(
         messages: formattedMessages,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to load conversation" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: "Failed to load conversation" }, { status: 500 });
   }
 }
 
@@ -100,8 +100,8 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to delete conversation" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: "Failed to delete conversation" }, { status: 500 });
   }
 }
 
@@ -141,9 +141,9 @@ export async function PATCH(
     });
 
     return NextResponse.json({ conversation: updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Failed to update conversation" },
+      { error: "Failed to update conversation" },
       { status: 500 }
     );
   }
