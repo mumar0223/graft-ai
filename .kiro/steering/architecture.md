@@ -392,6 +392,18 @@ inclusion: always
 - The `/dashboard/vulnerabilities` overview selects only report counts and status, never the `packages` list. Its news feed comes from `loadOverviewNewsCards()`, a parameterized user-scoped query that picks up to 10 unique `NEWS` cards inside Postgres (`jsonb_array_elements`), so release-advisory cards and duplicate articles are not transferred.
 - Full `packages` and advisory cards load only on `/dashboard/vulnerabilities/[repoId]`, for that one owned repository.
 - Stale RUNNING scan recovery writes to the database only when a loaded report is actually stuck (RUNNING for more than four minutes); normal visits do not issue the update.
+
+## Page Data Loading (Load Only What Is Shown)
+
+- `/dashboard/connect` selects only repository `id`, `name`, `fullName`, `defaultBranch`, `language`, and `scanEnabled`, in parallel with the user lookup.
+- The `/dashboard/codebase-map` grid selects only list fields and counts findings with `groupBy`. The saved `architectureGraph` and `fileTree` load only for the repository in `?repo=<id>`; other repositories are fetched on demand from `/api/repositories/[id]/map`.
+- `/dashboard/migration-studio` counts findings with `groupBy` and loads only the latest run's `id` and `summary`. Finding rows load only on the review page.
+- `/dashboard/migration-studio/review` loads the repository's findings (needed for the diff) and up to ten runs without `stageLogs`, all scoped by the verified `userId`.
+- Route `loading.tsx` skeletons also cover `/dashboard/connect` and `/dashboard/migration-studio` (each through an `(overview)` route group so child routes keep their own loading state), `/dashboard/codebase-map` (grid skeleton, or the canvas skeleton when `?repo` is present), and `/dashboard/migration-studio/review`. No page-data caching is used for these routes.
+
+## Client-Safe User Props
+
+- Never pass `session.user` or a raw Prisma `User` to a client component: Next.js serializes every prop field into the page payload, which would expose `githubAccessToken` and other server-only fields. Build props with `toClientSafeUser()` from `lib/auth/client-user.ts` (`id`, `name`, `email`, `avatarUrl`, `githubUsername`, `isGithubConnected`). The dashboard layout, dashboard home, settings, and connect pages use it.
 - A run is stale only when it is RUNNING/QUEUED and has had no stage start or finish for ten minutes (`STALE_RUN_MS`). Stale runs become FAILED, never COMPLETED.
 - Stage 5 in the `staged` state shows a STAGED badge and a `See Code Diff` link to `/dashboard/migration-studio/review?repo=<id>&job=<id>` on both the automations card and the full pipeline page. These views never write to GitHub; the push happens on the review page. An opened PR shows `View PR #N`.
 - Stage 2 keeps one open finding per repository, file, and package: a repeat sweep refreshes the open finding instead of inserting a duplicate.

@@ -25,6 +25,7 @@ export default async function MigrationReviewPage({
     const first = await prisma.repository.findFirst({
       where: { userId: session.user.id },
       orderBy: { updatedAt: "desc" },
+      select: { id: true },
     });
     if (!first) {
       redirect("/dashboard/connect");
@@ -50,7 +51,7 @@ export default async function MigrationReviewPage({
 
   // Fetch real staged deprecation findings from Neon PostgreSQL
   const findingsRaw = await prisma.deprecationFinding.findMany({
-    where: { repositoryId: repo.id },
+    where: { repositoryId: repo.id, userId: session.user.id },
     orderBy: { lineNumber: "asc" },
   });
 
@@ -69,7 +70,7 @@ export default async function MigrationReviewPage({
 
   // Fetch historical scan jobs for this repository
   const jobsRaw = await prisma.scanJob.findMany({
-    where: { repositoryId: repo.id },
+    where: { repositoryId: repo.id, userId: session.user.id },
     orderBy: { startedAt: "desc" },
     take: 10,
     select: {
@@ -78,7 +79,6 @@ export default async function MigrationReviewPage({
       stage: true,
       startedAt: true,
       summary: true,
-      stageLogs: true,
     },
   });
 
@@ -88,7 +88,6 @@ export default async function MigrationReviewPage({
     stage: j.stage,
     startedAt: j.startedAt.toISOString(),
     summary: j.summary,
-    stageLogs: j.stageLogs,
   }));
 
   return (

@@ -40,7 +40,6 @@ export interface ReviewScanJob {
   stage: number;
   startedAt: string;
   summary?: string | null;
-  stageLogs?: any;
 }
 
 interface TreeNode {

@@ -24,27 +24,15 @@ export interface RepositoryMigrationSummary {
   defaultBranch: string;
   language?: string | null;
   healthScore?: number | null;
-  lastScanAt?: string | null;
   totalFindings: number;
   patchedCount: number;
   pendingCount: number;
   prOpenedCount: number;
+  /** Only the summary is shown (it may contain the PR link). */
   latestScanJob?: {
     id: string;
-    status: string;
-    stage: number;
-    startedAt: string;
-    completedAt?: string | null;
     summary?: string | null;
-    stageLogs?: any;
   } | null;
-  historicalScanJobs?: Array<{
-    id: string;
-    status: string;
-    stage: number;
-    startedAt: string;
-    summary?: string | null;
-  }>;
 }
 
 interface MigrationMainViewProps {

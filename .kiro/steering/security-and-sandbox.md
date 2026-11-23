@@ -160,6 +160,11 @@ inclusion: always
 - The UTC offset is accepted only as an integer between -840 and 720 and is never stored.
 - "On Push" sweeps start only from a signed webhook delivery for an enabled repository, only for a push to its default branch with a valid 40-character commit SHA. A fixed ScanJob ID and event ID per commit make GitHub redeliveries no-ops.
 
+## Client Component Props
+
+- Server Components must pass only `toClientSafeUser()` output (or another explicit allow-list object) to client components. Passing `session.user`, a full Prisma row, or any object containing `githubAccessToken`, `passwordHash`, or `settings` internals leaks those fields into the browser payload even when the component never reads them. GitHub connection state reaches the client only as the `isGithubConnected` boolean.
+- Queries feeding client components select explicit fields. Do not use bare `findMany()` or `include` of JSON-heavy columns when the page does not render them.
+
 ## Pipeline Stream and PR Record Ownership
 
 - `/api/modernize/stream` looks up a targeted run with `{ id: scanJobId, userId }` (plus `repositoryId` when supplied). A scan-job ID alone never returns another user's run. `/dashboard/automations/pipeline?job=<id>` passes a run to the client only after the same ownership check.

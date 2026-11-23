@@ -3,6 +3,7 @@ import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { DashboardNavbar } from "@/components/dashboard/dashboard-navbar";
+import { toClientSafeUser } from "@/lib/auth/client-user";
 
 export default async function DashboardLayout({
   children,
@@ -14,6 +15,9 @@ export default async function DashboardLayout({
   if (!session.isAuthenticated || !session.user) {
     redirect("/login");
   }
+
+  // Never pass session.user to client components: it carries server-only fields.
+  const clientUser = toClientSafeUser(session.user);
 
   let reposCount = 0;
   try {
@@ -31,13 +35,13 @@ export default async function DashboardLayout({
 
       <div className="relative z-10 flex flex-1 h-screen overflow-hidden">
         {/* Fixed 250px Left Sidebar with Frosted Glassmorphism */}
-        <DashboardSidebar user={session.user} />
+        <DashboardSidebar user={clientUser} />
 
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden">
           {/* Top Navbar with Frosted Glassmorphism */}
           <DashboardNavbar
-            user={session.user}
+            user={clientUser}
             connectedReposCount={reposCount}
           />
 

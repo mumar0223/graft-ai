@@ -26,12 +26,6 @@ interface RepositoryItem {
   defaultBranch: string;
   language?: string | null;
   scanEnabled: boolean;
-  scanFrequency: string;
-  scanHour: number;
-  healthScore: number;
-  outdatedDepsCount: number;
-  deprecatedApisCount: number;
-  lastScanAt?: string | null;
 }
 
 interface ConnectReposViewProps {
@@ -41,7 +35,7 @@ interface ConnectReposViewProps {
     email: string;
     avatarUrl?: string | null;
     githubUsername?: string | null;
-    githubAccessToken?: string | null;
+    isGithubConnected: boolean;
   };
   initialRepositories: RepositoryItem[];
 }
@@ -89,7 +83,7 @@ export function ConnectReposView({
   }, []);
 
   const isGitHubConnected = Boolean(
-    user.githubAccessToken || user.githubUsername,
+    user.isGithubConnected,
   );
 
   const handleConfirmDisconnect = async (options: DisconnectCleanupOptions) => {

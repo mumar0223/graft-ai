@@ -12,7 +12,7 @@ interface DashboardNavbarProps {
     email: string;
     avatarUrl?: string | null;
     githubUsername?: string | null;
-    githubAccessToken?: string | null;
+    isGithubConnected: boolean;
   };
   connectedReposCount?: number;
 }
@@ -35,7 +35,7 @@ export function DashboardNavbar({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const isGitHubConnected = Boolean(user.githubUsername || user.githubAccessToken);
+  const isGitHubConnected = user.isGithubConnected;
 
   return (
     <>

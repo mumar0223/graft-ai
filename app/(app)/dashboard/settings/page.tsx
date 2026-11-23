@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { SettingsMainView } from "@/components/dashboard/settings-main-view";
+import { toClientSafeUser } from "@/lib/auth/client-user";
 
 const DEFAULT_SETTINGS = {
   isolatedContainer: true,
@@ -29,5 +30,5 @@ export default async function SettingsPage() {
       userSettings.strictInvariants ?? userSettings.strictTypeScript ?? DEFAULT_SETTINGS.strictInvariants,
   };
 
-  return <SettingsMainView user={session.user} initialSettings={initialSettings} />;
+  return <SettingsMainView user={toClientSafeUser(session.user)} initialSettings={initialSettings} />;
 }
