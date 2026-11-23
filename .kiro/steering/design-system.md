@@ -16,7 +16,7 @@ inclusion: always
 
 - `components/dashboard/dashboard-sidebar.tsx` owns the persistent left navigation and uses `w-[250px]`, `min-w-[250px]`, `max-w-[250px]`, `#0B070E` surface, and `#261829` right border.
 - The brand header uses the glowing crimson icon, `GRAFT AI`, and `Modernization Ops` label.
-- The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Agent Studio` (`/dashboard/agent-studio`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/codebase-map`), `Nightly Automations` (`/dashboard/automations`), and `Migration Studio` (`/dashboard/migration-studio`).
+- The `WORKSPACE` group contains `Dashboard` (`/dashboard`), `Agent Studio` (`/dashboard/agent-studio`), `Connect Repos` (`/dashboard/connect`), `Codebase Map` (`/dashboard/codebase-map`), `Nightly Automations` (`/dashboard/automations`), `Migration Studio` (`/dashboard/migration-studio`), and `Security Watch` (`/dashboard/vulnerabilities`).
 - The `MANAGE` group contains `Profile` (`/dashboard/profile`) and `Settings` (`/dashboard/settings`).
 - The bottom section contains a user card with avatar or initials, display name, email, and one-click sign out. Do not restore the removed Worker Engine status pill.
 - Active navigation uses the current pathname and the existing crimson highlight treatment. Keep all sub-route links inside the protected route group even when their page implementations are added later.
@@ -25,12 +25,12 @@ inclusion: always
 
 - `components/dashboard/dashboard-navbar.tsx` is exactly `h-16` / 64px, uses `#09060C` at 85% opacity, `backdrop-blur-xl`, and the `#261829` bottom border.
 - The left side contains the command search field with placeholder `Search repositories, flagged symbols, PRs... ⌘K`.
-- The right side contains the emerald `3 Repos Connected` telemetry badge and crimson `+ Run AST Sweep` action. Do not add an avatar circle or chip to this navbar.
+- The right side contains the `NotificationPopover` bell and a GitHub connection state derived from the sanitized session snapshot. Disconnected users see a branded `Connect GitHub` link to `/dashboard/connect`; connected users see the emerald `{connectedReposCount} Repos Connected` pill linking to `/dashboard/connect` and a crimson `+ Connect Repo` action linking to `/dashboard/connect/import`. AST sweeps are triggered from repository rows in the cockpit, not from the navbar. Do not add an avatar circle or chip to this navbar.
 - Keep the header operational and compact. Do not add AI model controls or infrastructure-status badges.
 
 ## Analytics Cockpit Content
 
-- The global health header shows the user greeting, connected monorepo summary, and the `96% Grade A` health scorecard.
+- The global health header shows the user greeting, connected monorepo summary, and a health scorecard computed from real scan data by `getHealthGrade()`: Grade A at 90+, Grade B at 75+, Grade C at 60+, and `Pending First Scan` when no repository has a persisted score. Never hardcode a sample score.
 - Render four telemetry cards: Connected Repositories, Active Deprecations, Nightly Sweeps, and Verified PRs.
 - Render visual analytics: a 7-Day flagged-versus-resolved bar chart and a deprecation distribution breakdown.
 - Render a Connected Repositories table with repository, branch, health score, flags, interactive nightly cron state, last sweep, and actions.

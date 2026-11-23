@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <strong>Autonomous agent swarms, AST deprecation codemods, 3D architecture blast radius topology, and scheduled Inngest nightly sweeps — bringing legacy codebases back to life with zero regressions.</strong>
+  <strong>Autonomous agent swarms, AST deprecation codemods, 3D architecture blast radius topology, and scheduled Inngest nightly sweeps — bringing legacy codebases back to life with isolated sandbox and AST safety gates before every push.</strong>
 </p>
 
 </div>
@@ -60,7 +60,7 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 ```
 
 ### 🤖 1. Agent Studio (Interactive Swarm Intelligence)
-* **Natural-Language Modernization:** Chat directly with an autonomous modernization swarm powered by Google Vertex AI (Gemini 2.5).
+* **Natural-Language Modernization:** Chat directly with an autonomous modernization swarm powered by Google Vertex AI (Gemini 3.7 Flash).
 * **In-Chat Repository Selector:** Seamlessly switch context between connected GitHub repositories directly within the stream.
 * **Multi-Tab Executive Briefings:** Jump between live generated **Architecture Graphs**, **AST Deprecations**, **Codemod Diffs**, and **Security Advisories** without leaving the chat.
 
@@ -88,10 +88,10 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 
 ```mermaid
 flowchart TD
-    A[1. Repository Ingestion] -->|GitHub OAuth / Tree Scan| B[2. Deep AST Audit]
-    B -->|Detect Deprecated APIs & CVEs| C[3. Blast Radius Tracing]
-    C -->|Three.js Dependency Topology| D[4. Autonomous Codemod Synthesis]
-    D -->|Deterministic AST Rewrite & Sandbox Check| E[5. Guarded GitHub PR]
+    A[1. Dependency Sentinel] -->|Lockfile & Manifest Audit| B[2. Deep AST Archaeologist]
+    B -->|Detect Deprecated APIs & Call Chains| C[3. AI Codemod Synthesizer]
+    C -->|Gemini 3.7 Flash AST Patch Synthesis| D[4. Isolated Sandbox Verification]
+    D -->|E2B Micro-VM Execution & Self-Healing| E[5. Autonomous PR Generation]
     
     style A fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
     style B fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
@@ -100,11 +100,11 @@ flowchart TD
     style E fill:#130D16,stroke:#10B981,stroke-width:2px,color:#fff
 ```
 
-1. **Repository Ingestion & Discovery:** Authenticates via GitHub OAuth, maps project architecture, and parses lockfiles.
-2. **Deep AST Deprecation Audit:** Traverses syntax trees to isolate breaking API usages, deprecated lifecycle methods, and vulnerable packages.
-3. **Dependency Blast Radius Tracing:** Computes topological call graphs, identifies circular loops, and projects impact across dependents.
-4. **Autonomous Codemod Synthesis:** Applies deterministic AST code transforms and validates syntax in an isolated sandbox.
-5. **Guarded GitHub PR Synthesis:** Developer reviews the verified diff in the cockpit and approves the one-click pull request.
+1. **Dependency Sentinel:** Audits Node.js, Python, Rust, and Go manifests against the live OSV vulnerability database and package registries.
+2. **Deep AST Archaeologist:** Scans codebase syntax trees for breaking API usages, deprecated lifecycle methods, and maps circular dependencies.
+3. **AI Codemod Synthesizer:** Grounds Google Vertex AI (Gemini 3.7 Flash) with repository context to synthesize deterministic AST refactoring patches.
+4. **Isolated Sandbox Verification:** Boots an isolated E2B micro-VM to execute build and typecheck gates (`npx tsc --noEmit`) with multi-attempt self-healing loops and an AST fallback.
+5. **Autonomous PR Generation:** Stages verified patches in PostgreSQL for developer review, or automatically opens a pull request on GitHub when `autoOpenPRs` is enabled.
 
 ---
 
@@ -143,12 +143,12 @@ By following structured requirement checklists, Kiro Agent delivered complex AST
 To ensure rapid iteration without regressions, custom event-driven hooks were configured to run automatically inside Kiro IDE:
 * **Global TypeScript Guard (`verification.json`):** Triggers `npx tsc --noEmit` on every `.ts` and `.tsx` file save, immediately catching type errors before they compound.
 * **Prisma Schema Generator (`migration-integration.json`):** Automatically regenerates the Prisma client via `npx prisma generate` whenever `prisma/schema.prisma` is saved.
-* **AST Analyzer Verification (`analyzer-integration.json`):** Verifies that Inngest background functions adhere to AST visitor definitions on save.
+* **AST Function Guard (`analyzer-integration.json`):** Typechecks Inngest background functions on save via `npx tsc --noEmit`.
 
 ### 4. Zero-Drift Engineering via Steering Docs (`.kiro/steering/`)
 Five active steering documents guided Kiro Agent’s decision-making across every file creation and edit:
 * **`architecture.md`:** Standardized Next.js 16 App Router server components, Inngest background lifecycles, and dual-layer session authentication caching.
-* **`design-system.md`:** Enforced the dark cyberpunk visual theme—Obsidian `#09060C` base with glowing Hyper Crimson `#F43F5E` accents, glassmorphic cards, and clean typography.
+* **`design-system.md`:** Enforced the Hyper Crimson on Deep Obsidian visual system—Obsidian `#09060C` base with glowing Hyper Crimson `#F43F5E` accents, glassmorphic cards, and clean sans-serif typography.
 * **`modernization-rules.md`:** Embedded Next.js 16 async lifecycles (`await cookies()`, `await headers()`) and React 19 prop conventions into Kiro's code generator.
 * **`security-and-sandbox.md`:** Defined isolated execution boundaries and token-safe GitHub API operations.
 * **`testing-strategy.md`:** Outlined regression prevention rules and sandbox verification before pull requests.
@@ -161,10 +161,10 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 | :--- | :--- |
 | **Framework & Runtime** | [Next.js 16](https://nextjs.org/) (App Router, Turbopack), [React 19](https://react.dev/), [Node.js 20+](https://nodejs.org/) |
 | **Styling & Design** | [Tailwind CSS v4](https://tailwindcss.com/), Hyper Crimson & Deep Obsidian theme, Lucide React, Framer Motion |
-| **AI Intelligence** | [Google Vertex AI](https://cloud.google.com/vertex-ai) (Gemini 2.5) via [AI SDK](https://sdk.vercel.ai/) |
+| **AI Intelligence** | [Google Vertex AI](https://cloud.google.com/vertex-ai) (Gemini 3.7 Flash) via [AI SDK](https://sdk.vercel.ai/) |
 | **Background Workflows** | [Inngest 4.26](https://inngest.com/) (Scheduled sweeps, event queues, resilience pipelines) |
 | **Database & ORM** | [PostgreSQL](https://www.postgresql.org/) with [Prisma 7](https://www.prisma.io/) (`@prisma/adapter-pg`) |
-| **Authentication** | [Better-Auth](https://better-auth.com/) with GitHub OAuth and Dual-Layer Session Caching |
+| **Authentication** | Custom Dual-Layer Session Engine (5-minute memory cache + Neon PostgreSQL verification) with GitHub OAuth |
 | **Visualizations** | [Three.js](https://threejs.org/) (3D Force Graphs), [Mermaid v12](https://mermaid.js.org/), [Shiki](https://shiki.style/) Syntax Highlighting |
 | **Code Execution Sandbox**| [E2B Code Interpreter](https://e2b.dev/) for pre-push build and type verification |
 
@@ -186,28 +186,21 @@ npm install
 ```
 
 ### 2. Configure Environment Variables
-Create a `.env.local` (or `.env`) file in the project root:
+Copy the template and set your credentials:
 
-```env
-# Database
-DATABASE_URL="postgresql://user:password@localhost:5432/graft_db"
-
-# Authentication
-BETTER_AUTH_SECRET="your-32-character-random-secret"
-BETTER_AUTH_URL="http://localhost:3000"
-
-# GitHub OAuth Integration
-GITHUB_CLIENT_ID="your-github-oauth-client-id"
-GITHUB_CLIENT_SECRET="your-github-oauth-client-secret"
-
-# Google Vertex AI / Gemini
-GOOGLE_VERTEX_PROJECT="your-google-cloud-project-id"
-GOOGLE_VERTEX_LOCATION="us-central1"
-
-# Inngest Background Engine
-INNGEST_EVENT_KEY="local"
-INNGEST_SIGNING_KEY="local"
+```bash
+cp .env.example .env.local
 ```
+
+Required keys in `.env.local` (or `.env`):
+* `DATABASE_URL`: Neon or PostgreSQL connection string (`?sslmode=require`)
+* `NEON_AUTH_COOKIE_SECRET`: 32-character random hex secret for session token signing
+* `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth application credentials
+* `GOOGLE_VERTEX_PROJECT` / `GOOGLE_VERTEX_LOCATION`: Google Cloud project configuration
+* `GOOGLE_CLIENT_EMAIL` / `GOOGLE_PRIVATE_KEY`: Google Cloud service account credentials
+* `GOOGLE_VERTEX_MODEL`: `gemini-3.7-flash`
+* `E2B_API_KEY`: E2B API key for isolated sandbox execution verification
+* `INNGEST_DEV`: Set to `"1"` for local background execution
 
 ### 3. Sync Database Schema
 ```bash

@@ -20,7 +20,7 @@ export function getVertexModel(modelOverride?: string) {
     modelOverride ||
     process.env.GOOGLE_VERTEX_MODEL ||
     process.env.VERTEX_MODEL ||
-    "gemini-2.5-flash";
+    "gemini-3.7-flash";
 
   const authClient =
     clientEmail && privateKey

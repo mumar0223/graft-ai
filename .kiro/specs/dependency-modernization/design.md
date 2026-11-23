@@ -131,7 +131,7 @@ The Prisma adapter runtime uses a bounded `pg.Pool` with Neon SSL detection, ten
 
 Modernization findings are presented through a telemetry cockpit rather than an AI assistant. The dashboard displays active deprecation totals, the seven-day flagged-versus-resolved chart, stack distribution, and a line-level audit table with deprecated syntax, modern targets, severity, and PR status. The two-panel shell removes the right rail and reserves the full remaining viewport for analytics after the 250px navigation sidebar.
 
-The dashboard navbar exposes command search, connected repository count, and Run AST Sweep. It intentionally excludes model badges, agent suggestion pills, `NEON CONNECTED`, and `INNGEST RUNNING` badges.
+The dashboard navbar exposes command search, notifications, the connected repository count, and `+ Connect Repo`; AST sweeps are triggered from cockpit repository rows. It intentionally excludes model badges, agent suggestion pills, `NEON CONNECTED`, and `INNGEST RUNNING` badges.
 
 ## Multi-Ecosystem Dependency Sentinel
 

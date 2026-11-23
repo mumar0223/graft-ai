@@ -40,7 +40,7 @@
 - [x] 10. Implement the dashboard telemetry shell.
   - [x] 10.1 Replace the old multi-column cockpit with a fixed 250px sidebar and full-width main analytics panel.
   - [x] 10.2 Implement the Workspace and Manage sidebar navigation groups with profile and sign-out controls.
-  - [x] 10.3 Implement the 64px command navbar with connected repository telemetry and Run AST Sweep action.
+  - [x] 10.3 Implement the 64px command navbar with connected repository telemetry and the `+ Connect Repo` action.
   - [x] 10.4 Implement global health, repository metrics, analytics charts, and repository/deprecation tables.
   - [x] 10.5 Remove the right sidebar, AI chat controls, model badges, and Neon/Inngest header badges.
 
@@ -57,7 +57,7 @@
   - [x] 12.3 Implement floating Architecture Graph and Code Files controls with icon-only back buttons, title/search controls, and node filter pills.
   - [x] 12.4 Implement the collapsible bottom-left Legend accordion with scrollable `max-h-48 overflow-y-auto` entries for Healthy Module, Utility/Helper, Root Config, Deprecated API, AI Inspecting, and Dependency Call Edges.
   - [x] 12.5 Implement the persistent repository footer with repository identity, branch, language, health badge, Nightly AST Armed status, `min-h-11 max-h-24 overflow-y-auto`, and flex wrapping.
-  - [x] 12.6 Implement the multi-agent Vertex AI Archaeologist sidebar with `@ai-sdk/google-vertex` and Gemini 3.8 Flash, conversation history, new conversation, sticking edge tabs, sidebar-confined history sheet, accumulated streaming text, and conditional SwarmTabs.
+  - [x] 12.6 Implement the multi-agent Vertex AI Archaeologist sidebar with `@ai-sdk/google-vertex` and Gemini 3.7 Flash, conversation history, new conversation, sticking edge tabs, sidebar-confined history sheet, accumulated streaming text, and conditional SwarmTabs.
   - [x] 12.7 Harden React 19 and Next.js 16 Markdown/HTML hydration with react-markdown v10-safe code detection, unwrapped pre nodes, and div paragraph blocks.
 
 - [x] 13. Harden the 3D Codebase Architecture Map, AST scanner, cache invalidation, unscanned metrics, and auth error shield.

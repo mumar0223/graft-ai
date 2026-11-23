@@ -87,7 +87,7 @@ inclusion: always
 - Use the two-phase map flow: no `repo` query renders the repository intelligence grid; `?repo=<id>` renders the full direct-background architecture canvas without a page reload.
 - Synchronize map and chat state with `?repo=<id>&chatId=<id>` using `history.pushState()` and `history.replaceState()`, never hash fragments or forced reloads.
 - Keep `CodebaseMapCockpit`, `ArchitectureNodeGraph`, `CodebaseFileTree`, `AiChatSidebar`, and `MarkdownRenderer` as separate component boundaries.
-- Ground the Archaeologist only through `@ai-sdk/google-vertex` with Gemini 3.8 Flash. Keep AI conversations, messages, tools, and repository access behind verified user ownership.
+- Ground the Archaeologist only through `@ai-sdk/google-vertex` with Gemini 3.7 Flash. Keep AI conversations, messages, tools, and repository access behind verified user ownership.
 - Preserve the direct `#09060C` canvas, floating graph/file controls, bottom-left legend accordion, responsive repository footer, and hydration-safe Markdown rendering.
 
 ## 3D Codebase Architecture Engine
@@ -130,7 +130,7 @@ inclusion: always
 - Use `migration-review-view.tsx` as a read-only GitHub-style diff viewer. It must support Split and Unified modes, a single shared vertical scroll container for both columns, complete file context, line-number gutters, syntax-colored tokens, live code search, and match highlighting.
 - Keep the review action bar directly on the `#09060C` canvas with a single ChevronLeft control, repository/file breadcrumbs, Split/Unified toggle, copy controls, and the crimson `Approve & Push to GitHub` action that changes to `View GitHub PR` after success.
 - Keep the changed-files explorer corner-attached from below the action bar to the bottom edge. It must be collapsible, support nested folder/file navigation with horizontal and vertical overflow, and show only Repository and Branch in its footer.
-- Use `/api/migrations/synthesize` for authenticated Vertex AI/Gemini 3.8 Flash finding synthesis and `/api/migrations/push` for authenticated GitHub branch/PR creation, finding status updates, ScanJob summary updates, and SUCCESS notifications.
+- Use `/api/migrations/synthesize` for authenticated Vertex AI/Gemini 3.7 Flash finding synthesis and `/api/migrations/push` for authenticated GitHub branch/PR creation, finding status updates, ScanJob summary updates, and SUCCESS notifications.
 
 ## Migration Pipeline, E2B, and Notifications
 
@@ -217,7 +217,7 @@ inclusion: always
 ## AI Security Gate and Sidebar Overlay
 
 - Both `/api/ai/stream` and `/api/ai/studio/stream` inject the live Security Watch summary into the system prompt and require `check_package_vulnerabilities` before repository code inspection or modification. AI output must distinguish vulnerable versions to avoid, safe targets, action, code impact, and advisory/news cards.
-- The shared archaeology tool surface contains ten tools: repository listing, code search, repository reads, four grounded sub-agent dispatches, universal web search, vulnerability checking, and guarded security-fix PR creation. Agent Studio adds nine workspace/pipeline tools for nineteen total. Sidebar Archaeologist must not receive Studio-only pipeline, schedule, workspace-search, or GitHub-write tools.
+- The shared archaeology tool surface contains eleven tools: repository listing, code search, repository reads, four grounded sub-agent dispatches, universal web search, vulnerability checking, confirmation-gated security-fix PR creation, and sandbox verification. Agent Studio adds nine workspace/pipeline tools for twenty total. Sidebar Archaeologist must not receive Studio-only pipeline, schedule, workspace-search, or `push_to_github_pr` tools. It currently inherits the confirmation-gated `apply_security_fix_pr` through the shared set; splitting that boundary is an open hardening item.
 - The Sidebar AI input is an absolute overlay anchored at `bottom-3 left-3 right-3 z-20`, so opening or streaming the chat does not resize the codebase canvas or create document layout shift. Its local viewport owns scrolling while the input remains above graph/file content.
 - Keep the existing explicit push boundary for both `push_to_github_pr` and `apply_security_fix_pr`. A security summary or generated patch is evidence for review, not authorization to write to GitHub.
 

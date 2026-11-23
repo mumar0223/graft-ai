@@ -36,7 +36,7 @@
 
 - [x] 9. Implement the dashboard migration-operations shell.
   - [x] 9.1 Add the persistent 250px sidebar with Workspace and Manage navigation.
-  - [x] 9.2 Add the 64px frosted command navbar and Run AST Sweep action.
+  - [x] 9.2 Add the 64px frosted command navbar with command search, notifications, and GitHub connection state.
   - [x] 9.3 Add the full-width health, repository, deprecation, nightly sweep, and verified PR telemetry cockpit.
   - [x] 9.4 Remove the right sidebar, AI chat inputs, model badges, and Neon/Inngest header badges.
 

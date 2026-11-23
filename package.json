@@ -7,13 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "inngest": ".\\inngest-bin\\inngest.exe dev -u http://localhost:3000/api/inngest",
+    "inngest": "npx inngest-cli@latest dev -u http://localhost:3000/api/inngest",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {
     "@ai-sdk/google-vertex": "^5.0.134",
     "@base-ui/react": "^1.9.0",
-    "@better-auth/prisma-adapter": "^1.7.18",
     "@e2b/code-interpreter": "^2.9.1",
     "@hookform/resolvers": "^7.0.3",
     "@prisma/adapter-pg": "^7.10.1",
@@ -24,7 +23,6 @@
     "@types/three": "^0.187.0",
     "@uploadthing/react": "^7.3.3",
     "ai": "^7.0.166",
-    "better-auth": "^1.7.18",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",

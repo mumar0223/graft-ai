@@ -203,7 +203,7 @@ The footer persists across graph and file views with `min-h-11 max-h-24 overflow
 
 ### Vertex AI Archaeologist
 
-`AiChatSidebar` is grounded through `@ai-sdk/google-vertex` and Gemini 3.8 Flash. It uses a 380px open panel, a vertically centered sticking tab (`top-1/2 -translate-y-1/2`) that moves from the sidebar's `-left-5` edge to the right viewport edge when closed, and an in-sidebar `ChatHistorySheet` with `absolute inset-0 bg-black/65` so history never darkens the map canvas.
+`AiChatSidebar` is grounded through `@ai-sdk/google-vertex` and Gemini 3.7 Flash. It uses a 380px open panel, a vertically centered sticking tab (`top-1/2 -translate-y-1/2`) that moves from the sidebar's `-left-5` edge to the right viewport edge when closed, and an in-sidebar `ChatHistorySheet` with `absolute inset-0 bg-black/65` so history never darkens the map canvas.
 
 The sidebar exposes Conversation History and New Conversation controls without duplicate close buttons. Streaming text uses a local `accumulatedText` variable so the final done event cannot lose deltas through a stale React closure. `SwarmTabs` renders sub-agent tabs only when multiple sub-agents execute concurrently.
 

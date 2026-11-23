@@ -289,7 +289,7 @@ export const modernizeRepository = inngest.createFunction(
       };
     });
 
-    // STEP 3: Real AI Codemod Synthesizer via Google Vertex AI / Gemini 3.8
+    // STEP 3: Real AI Codemod Synthesizer via Google Vertex AI / Gemini 3.7 Flash
     const step3Result = await step.run("step-3-ai-codemod-synthesizer", async () => {
       if (scanJobId) {
         await prisma.scanJob.update({
@@ -345,7 +345,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       const step3Duration = `${(elapsed / 1000).toFixed(2)}s`;
 
       const logs = [
-        `[AICodemod] Grounding prompt with Google Vertex AI (Gemini 3.8 Flash) for ${targetLang}.`,
+        `[AICodemod] Grounding prompt with Google Vertex AI (Gemini 3.7 Flash) for ${targetLang}.`,
         `[AICodemod] Synthesized unified codemod patches in ${step3Duration} preserving API invariants.`,
         `[AICodemod] Generated unified replacement diff for ${manifestFile}.`,
       ];

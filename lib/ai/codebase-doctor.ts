@@ -32,7 +32,7 @@ export interface CodebaseDoctorResult {
  * Real AI Codebase Doctor:
  * 1. Fetches authentic repository files and constructs the real architecture graph & tree.
  * 2. Runs real parallel dependency audit for outdated packages.
- * 3. Uses Gemini 3.8 Flash via generateText for high-speed, authentic health diagnostics.
+ * 3. Uses Gemini 3.7 Flash via generateText for high-speed, authentic health diagnostics.
  */
 export async function runCodebaseDoctor(
   input: CodebaseDoctorInput
@@ -70,7 +70,7 @@ export async function runCodebaseDoctor(
   let healthScore = Math.max(65, 100 - (deprecationCount * 3 + outdatedDepCount * 0.5));
   let diagnosticSummary = `Analyzed ${realStructure.totalFiles} codebase files across ${input.fullName}. Detected ${deprecationCount} modernization items and ${outdatedDepCount} outdated dependencies.`;
 
-  // 3. Perform fast AI diagnostic evaluation with Gemini 3.8 Flash
+  // 3. Perform fast AI diagnostic evaluation with Gemini 3.7 Flash
   try {
     const model = getVertexModel();
     const prompt = `You are the Graft Autonomous AI Codebase Doctor.

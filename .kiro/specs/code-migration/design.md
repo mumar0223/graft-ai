@@ -139,7 +139,7 @@ The auth API boundary catches Prisma `P1000` credential failures for login and s
 
 ## Dashboard Operations Architecture
 
-The migration operator enters through a verified two-panel cockpit. A persistent 250px sidebar provides Workspace and Manage navigation. The 64px dashboard navbar provides command search, connected-repository telemetry, Run AST Sweep, and the user avatar. The full-width main panel presents health, deprecation, nightly sweep, verified PR, repository, and audit-log telemetry.
+The migration operator enters through a verified two-panel cockpit. A persistent 250px sidebar provides Workspace and Manage navigation. The 64px dashboard navbar provides command search, notifications, and GitHub connection state (`Connect GitHub`, or `{count} Repos Connected` plus `+ Connect Repo`). AST sweeps are triggered from repository rows in the cockpit. The full-width main panel presents health, deprecation, nightly sweep, verified PR, repository, and audit-log telemetry.
 
 The dashboard intentionally removes AI chat surfaces, prompt inputs, model badges, agent suggestion pills, the right sidebar, and the old Neon/Inngest header badges. Session guards remain in both the dashboard layout and page, with unauthenticated users redirected to `/login`.
 
