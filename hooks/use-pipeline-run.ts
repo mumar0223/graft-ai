@@ -64,6 +64,29 @@ function clampStage(stage: number | null | undefined): number {
 }
 
 /**
+ * In-memory run cache, like TanStack Query's default cache: it lives only in this
+ * browser tab's memory, so a reload or closing the tab clears it. Keyed by repository
+ * (latest run) or repository + run ID. A cached `null` means "confirmed no runs".
+ * Never touched on the server, so it can't leak between users during SSR.
+ */
+const pipelineRunCache = new Map<string, PipelineRunSnapshot | null>();
+let cachedServerOffsetMs = 0;
+
+function cacheKeyFor(repositoryId: string, jobId?: string): string {
+  return jobId ? `${repositoryId}::${jobId}` : repositoryId;
+}
+
+function readCachedRun(key: string): { hit: boolean; run: PipelineRunSnapshot | null } {
+  if (typeof window === "undefined" || !pipelineRunCache.has(key)) return { hit: false, run: null };
+  return { hit: true, run: pipelineRunCache.get(key) ?? null };
+}
+
+function writeCachedRun(key: string, run: PipelineRunSnapshot | null): void {
+  if (typeof window === "undefined") return;
+  pipelineRunCache.set(key, run);
+}
+
+/**
  * One pipeline run per repository, streamed over SSE.
  *
  * - Every piece of state is tagged with its repository, so switching repositories
@@ -79,11 +102,17 @@ export function usePipelineRun({
   repositoryName,
   initialJobId,
 }: UsePipelineRunOptions): UsePipelineRunResult {
-  const [run, setRun] = React.useState<PipelineRunSnapshot | null>(null);
-  const [loadedRepoId, setLoadedRepoId] = React.useState<string | null>(null);
+  const viewKey = cacheKeyFor(repositoryId, initialJobId);
+  // Start from the cached run so returning to a repository shows its stages instantly.
+  const [run, setRun] = React.useState<PipelineRunSnapshot | null>(() => readCachedRun(viewKey).run);
+  const [loadedKey, setLoadedKey] = React.useState<string | null>(() =>
+    readCachedRun(viewKey).hit ? viewKey : null
+  );
   const [isTriggering, setIsTriggering] = React.useState(false);
   const [toastState, setToastState] = React.useState<{ repoId: string; toast: PipelineToast } | null>(null);
-  const [serverOffsetMs, setServerOffsetMs] = React.useState(0);
+  const [serverOffsetMs, setServerOffsetMs] = React.useState(() =>
+    typeof window === "undefined" ? 0 : cachedServerOffsetMs
+  );
   // A user-picked stage stays selected until the user picks another or starts a new run.
   const [userSelectedStage, setUserSelectedStage] = React.useState<{ repoId: string; stageId: number } | null>(null);
 
@@ -93,13 +122,14 @@ export function usePipelineRun({
   const expectedJobIdRef = React.useRef<string | null>(initialJobId ?? null);
   const watchedRunningIdsRef = React.useRef<Set<string>>(new Set());
   const repositoryIdRef = React.useRef(repositoryId);
-  const serverOffsetRef = React.useRef(0);
+  const serverOffsetRef = React.useRef(serverOffsetMs);
   const mountedRef = React.useRef(true);
 
-  const applyRun = React.useCallback((next: PipelineRunSnapshot | null, forRepoId: string) => {
+  const applyRun = React.useCallback((next: PipelineRunSnapshot | null, key: string) => {
     runRef.current = next;
+    writeCachedRun(key, next);
     setRun(next);
-    setLoadedRepoId(forRepoId);
+    setLoadedKey(key);
   }, []);
 
   const closeStream = React.useCallback(() => {
@@ -109,7 +139,7 @@ export function usePipelineRun({
   }, []);
 
   const connect = React.useCallback(
-    (jobId?: string) => {
+    (jobId: string | undefined, key: string) => {
       closeStream();
       const seq = connectionSeqRef.current;
       const forRepoId = repositoryId;
@@ -132,6 +162,7 @@ export function usePipelineRun({
         if (!data) return undefined;
         if (typeof data.serverNow === "number") {
           serverOffsetRef.current = data.serverNow - Date.now();
+          cachedServerOffsetMs = serverOffsetRef.current;
           setServerOffsetMs(serverOffsetRef.current);
         }
         const job = data.scanJob ?? null;
@@ -145,7 +176,7 @@ export function usePipelineRun({
         const job = accept(event.data);
         if (job === undefined) return;
         if (job && isActiveRunStatus(job.status)) watchedRunningIdsRef.current.add(job.id);
-        applyRun(job, forRepoId);
+        applyRun(job, key);
       };
 
       es.addEventListener("done", (event: MessageEvent<string>) => {
@@ -155,7 +186,7 @@ export function usePipelineRun({
 
         const job = accept(event.data);
         if (job === undefined) return;
-        applyRun(job, forRepoId);
+        applyRun(job, key);
 
         if (!job || !watchedRunningIdsRef.current.has(job.id) || !isTerminalRunStatus(job.status)) {
           return;
@@ -184,7 +215,7 @@ export function usePipelineRun({
 
       es.onerror = () => {
         if (seq === connectionSeqRef.current && repositoryIdRef.current === forRepoId) {
-          setLoadedRepoId(forRepoId);
+          setLoadedKey(key);
         }
       };
     },
@@ -195,18 +226,26 @@ export function usePipelineRun({
     mountedRef.current = true;
     repositoryIdRef.current = repositoryId;
     expectedJobIdRef.current = initialJobId ?? null;
-    connect(initialJobId);
+    connect(initialJobId, viewKey);
 
     return () => {
       mountedRef.current = false;
       closeStream();
     };
-  }, [repositoryId, initialJobId, connect, closeStream]);
+  }, [repositoryId, initialJobId, viewKey, connect, closeStream]);
 
   const trigger = React.useCallback(async () => {
     if (isTriggering) return;
     const repoAtClick = repositoryId;
+    const repoKey = cacheKeyFor(repoAtClick);
     const previousRun = runRef.current;
+    const previousLatest = readCachedRun(repoKey);
+    // A failed trigger puts back exactly what was cached and shown before the click.
+    const restorePrevious = () => {
+      if (previousLatest.hit) writeCachedRun(repoKey, previousLatest.run);
+      else pipelineRunCache.delete(repoKey);
+      applyRun(previousRun, viewKey);
+    };
 
     // Stop listening to the previous run before anything else, so none of its
     // events can land on top of the new run.
@@ -238,7 +277,7 @@ export function usePipelineRun({
         startedAt,
         completedAt: null,
       },
-      repoAtClick
+      repoKey
     );
 
     try {
@@ -251,7 +290,7 @@ export function usePipelineRun({
       if (!mountedRef.current || repositoryIdRef.current !== repoAtClick) return;
 
       if (!res.ok || !data.scanJobId) {
-        applyRun(previousRun, repoAtClick);
+        restorePrevious();
         setToastState({
           repoId: repoAtClick,
           toast: {
@@ -263,10 +302,10 @@ export function usePipelineRun({
       }
       expectedJobIdRef.current = data.scanJobId;
       watchedRunningIdsRef.current.add(data.scanJobId);
-      connect(data.scanJobId);
+      connect(data.scanJobId, repoKey);
     } catch {
       if (!mountedRef.current || repositoryIdRef.current !== repoAtClick) return;
-      applyRun(previousRun, repoAtClick);
+      restorePrevious();
       setToastState({
         repoId: repoAtClick,
         toast: { type: "ERROR", message: "Unable to trigger modernization sweep right now." },
@@ -274,7 +313,7 @@ export function usePipelineRun({
     } finally {
       if (mountedRef.current) setIsTriggering(false);
     }
-  }, [isTriggering, repositoryId, repositoryName, closeStream, applyRun, connect]);
+  }, [isTriggering, repositoryId, repositoryName, viewKey, closeStream, applyRun, connect]);
 
   const selectStage = React.useCallback(
     (stageId: number) => setUserSelectedStage({ repoId: repositoryId, stageId }),
@@ -283,8 +322,11 @@ export function usePipelineRun({
 
   const dismissToast = React.useCallback(() => setToastState(null), []);
 
-  // Everything below is derived for the repository on screen.
-  const visibleRun = run && run.repositoryId === repositoryId ? run : null;
+  // Everything below is derived for the repository on screen. When the state still holds
+  // another repository's run (props changed without a remount), fall back to the cache.
+  const ownRun = run && run.repositoryId === repositoryId ? run : null;
+  const cached = ownRun ? null : readCachedRun(viewKey);
+  const visibleRun = ownRun ?? cached?.run ?? null;
   const selectedStageId =
     userSelectedStage && userSelectedStage.repoId === repositoryId
       ? userSelectedStage.stageId
@@ -292,7 +334,7 @@ export function usePipelineRun({
 
   return {
     run: visibleRun,
-    loading: loadedRepoId !== repositoryId,
+    loading: !ownRun && loadedKey !== viewKey && !cached?.hit,
     isTriggering,
     isRunning: isActiveRunStatus(visibleRun?.status),
     serverOffsetMs,

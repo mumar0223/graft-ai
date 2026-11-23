@@ -24,6 +24,7 @@ import {
   getStageView,
 } from "./pipeline-stage-parts";
 import type { StageStatus } from "@/lib/automation/pipeline-stages";
+import { PipelineCardStageRowsSkeleton } from "./pipeline-skeletons";
 
 interface PipelineStagesCardProps {
   selectedRepo: {
@@ -50,6 +51,7 @@ export function PipelineStagesCard({
 }: PipelineStagesCardProps) {
   const {
     run,
+    loading,
     isTriggering,
     isRunning,
     serverOffsetMs,
@@ -164,8 +166,10 @@ export function PipelineStagesCard({
         </div>
       )}
 
-      {/* Real Data Empty State Check */}
-      {!run ? (
+      {/* Loading skeleton until the server confirms this repo's run (or that it has none) */}
+      {!run && loading ? (
+        <PipelineCardStageRowsSkeleton />
+      ) : !run ? (
         <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-8 text-center space-y-3">
           <Layers className="h-8 w-8 text-muted-foreground mx-auto" />
           <div className="space-y-1">

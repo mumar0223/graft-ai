@@ -99,6 +99,12 @@ inclusion: always
 - Stage badges come from `components/dashboard/pipeline-stage-parts.tsx`: crimson RUNNING with a live server-anchored timer, emerald DONE, amber STAGED with a `FileDiff` icon, rose FAILED, and neutral PENDING. The diagnostics metric cards show Stage Duration, Stage Status, and either Verify Attempts (Stage 4, with E2B or Static AST mode) or the stage's Tool Calls count. No hardcoded retry or concurrency values.
 - A staged Stage 5 shows a small crimson `See Code Diff` link on its row and a full-width `See Code Diff & Approve Push` button in the stage detail section, on both the automations card and the full pipeline page. An opened PR shows an emerald `View PR #N ↗` link.
 - Spinning icons use `RotateCw` with `animate-spin` so the arrow turns in the direction it points. Do not pair `RotateCcw` with `animate-spin`.
+
+## Loading Skeletons
+
+- Skeletons live in `components/dashboard/pipeline-skeletons.tsx` and `components/vulnerabilities/security-watch-skeletons.tsx`. Each one reuses the real component's container classes (border, radius, background, padding, grid, and fixed heights such as the news card `aspect-[1.9/1]` image) so content fills in place without layout shift.
+- Only text, icons, badges, and images become muted pulse blocks (`SkeletonBar`: `animate-pulse rounded bg-white/[0.06]`). Primary action shapes keep a faint crimson tint (`border-crimson/40 bg-crimson/20`). No new colors, spinners, or generic gray cards.
+- The sidebar and 64px navbar stay visible; only the main panel shows the skeleton. When the real layout changes, update its skeleton in the same change.
 - Stage colors follow the existing Hyper Crimson/Deep Obsidian language, with emerald for completed/healthy states, crimson for active modernization, amber for warnings, and neutral slate for pending stages.
 - `components/ui/custom-dropdown.tsx` must render menus through `createPortal` into `document.body`, position them from `getBoundingClientRect()` with fixed coordinates, flip above the trigger when needed, and use a high z-index so parent cards never stretch or clip the menu.
 - Searchable dropdowns autofocus their inline search on open and filter labels/descriptions live. Non-searchable schedule pickers must remain compact option selectors.

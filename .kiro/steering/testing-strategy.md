@@ -139,3 +139,6 @@ inclusion: always
 - Test the Stage 5 `See Code Diff` link on a staged run in both views, `View PR #N` after a push, and that neither view issues a GitHub write.
 - Test the PR engine records one `PullRequest` per PR with the correct `source`, links the owned run, moves a STAGED run to COMPLETED, and that a retried Stage 5 step reuses the existing PR.
 - Test dashboard counts with duplicate legacy findings, more than 100 runs, STAGED runs, and PR rows; test `buildTimeline()` with positive and negative UTC offsets around midnight; and test the next-run summary with scheduled, paused, and On Push repositories.
+- Test the pipeline run cache: switching repositories and between the card and full page renders the cached run on the first frame, a running cached run's timer shows real elapsed time, a failed trigger restores the previous cache entry, a reload starts empty, and the server never reads or writes the cache.
+- Test that skeletons appear only while loading, that "No Modernization Runs Found" appears only after a confirmed empty response, and that skeleton and loaded layouts have matching container sizes.
+- Test `loadOverviewNewsCards()` returns at most 10 unique NEWS cards for the user only, never advisory cards or another user's cards, and that the overview query never selects `packages`.

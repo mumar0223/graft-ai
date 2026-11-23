@@ -25,6 +25,7 @@ import {
   Stage5Action,
   getStageView,
 } from "./pipeline-stage-parts";
+import { PipelineFullGridSkeleton } from "./pipeline-skeletons";
 
 interface AutomationsPipelineViewProps {
   repository: {
@@ -51,6 +52,7 @@ export function AutomationsPipelineView({
 }: AutomationsPipelineViewProps) {
   const {
     run,
+    loading,
     isTriggering,
     isRunning,
     serverOffsetMs,
@@ -200,8 +202,10 @@ export function AutomationsPipelineView({
           </span>
         </div>
 
-        {/* Real Data Empty State Check */}
-        {!run ? (
+        {/* Loading skeleton until the server confirms this repo's run (or that it has none) */}
+        {!run && loading ? (
+          <PipelineFullGridSkeleton />
+        ) : !run ? (
           <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center space-y-4 shadow-xl">
             <Layers className="h-10 w-10 text-muted-foreground mx-auto" />
             <div className="space-y-1">
