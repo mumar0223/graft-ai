@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -14,10 +14,69 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#09060C",
+  colorScheme: "dark",
+};
+
 export const metadata: Metadata = {
-  title: "GRAFT // Revive — Autonomous Nightly Codebase Resurrection",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://graft.ai"),
+  title: {
+    default: "GRAFT AI — Autonomous Codebase Modernization & AST Resurrection Engine",
+    template: "%s | GRAFT AI",
+  },
   description:
-    "AST deprecation detection, deterministic codemods, and nightly Inngest cron fan-outs—bringing dead tech back to life without regressions.",
+    "Autonomous codebase modernization and security resurrection engine. Combines compiler-grade AST deprecation detection, 3D architecture topology maps, Agent Studio multi-agent workflows, verified E2B cloud sandbox compiler repairs, and automated pull request synthesis.",
+  applicationName: "GRAFT AI",
+  keywords: [
+    "codebase modernization",
+    "AST codemods",
+    "Next.js 16 migration",
+    "React 19 upgrades",
+    "agent studio",
+    "3D codebase map",
+    "vulnerability remediation",
+    "E2B sandbox repair",
+    "autonomous PR synthesis",
+  ],
+  authors: [{ name: "GRAFT AI Team" }],
+  creator: "GRAFT AI",
+  publisher: "GRAFT AI",
+  manifest: "/site.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+  },
+  openGraph: {
+    title: "GRAFT AI — Autonomous Codebase Modernization & AST Resurrection Engine",
+    description:
+      "Autonomous codebase modernization and security resurrection engine. Combines compiler-grade AST deprecation detection, 3D architecture topology maps, Agent Studio multi-agent workflows, verified E2B cloud sandbox compiler repairs, and automated pull request synthesis.",
+    siteName: "GRAFT AI",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "GRAFT AI — Autonomous Modernization & AST Resurrection Engine",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GRAFT AI — Autonomous Codebase Modernization & AST Resurrection Engine",
+    description:
+      "Autonomous codebase modernization and security resurrection engine. Combines compiler-grade AST deprecation detection, 3D architecture topology maps, Agent Studio multi-agent workflows, verified E2B cloud sandbox compiler repairs, and automated pull request synthesis.",
+    images: ["/og-image.png"],
+    creator: "@graft_ai",
+  },
 };
 
 export default function RootLayout({

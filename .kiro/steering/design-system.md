@@ -185,6 +185,14 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - The thumb uses `[&::-webkit-scrollbar-thumb]:bg-crimson/50` with a hover state of `hover:[&::-webkit-scrollbar-thumb]:bg-crimson`.
 - The track remains transparent through `[&::-webkit-scrollbar-track]:bg-transparent`. Zinc, gray, and default browser scrollbar colors are not used on dark chat surfaces.
 
+## Chat and Typography Formatting
+
+- User message bubbles align right with `max-w-[85%]`, `rounded-2xl rounded-tr-sm`, `bg-[#1F0E20]`, `border-[#FF2A5F]/40`, `px-3.5 py-2`, `text-xs`, `leading-relaxed`, `select-text`, `break-words`, and `[overflow-wrap:anywhere]`.
+- When a user message contains tables or box-drawing characters matching `/[┌┐└┘├┤┬┴┼─│]|\+[+-=]+\+/`, route the content through `MarkdownRenderer`. Normal text uses `whitespace-pre-wrap break-words`; user bubbles do not create internal horizontal scrollbars.
+- Assistant messages remain one continuous turn using `ThinkingAccordion` and `SwarmTabs`. Tables render as responsive HTML with `border-[#28192D]`, `bg-[#140D18]`, crimson accents, and monospace uppercase column headers.
+- Mermaid diagrams use a hidden fixed `1600px × 1200px` offscreen stage, `theme: "base"`, FIFO rendering, and a safe fallback pass. A `0px` measuring host is not permitted.
+- Graft AI brand assets replace default Next.js/Vercel favicon assets across app and public metadata surfaces. Remove the animated red ping dot from Flame logo marks while preserving the static icon.
+
 ## Landing Showcase Architecture & Uniform Constraints
 
 - The public landing page uses one flagship Agent Studio hero, four alternating capability showcase cards, and one upgraded CTA/footer surface. The redundant before/after ModernizationSlider is not rendered in the active page flow.

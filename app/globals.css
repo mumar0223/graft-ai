@@ -247,17 +247,16 @@
   padding-bottom: 2px !important;
 }
 
-/* Suppress Mermaid.js automatic error DOM element injection into document.body */
-[id^="dmermaid"], .error-icon, .mermaid-error {
+/* Safety net only for direct body error nodes; never target #graft-mermaid-sandbox-* with display:none */
+body > .error-icon,
+body > .mermaid-error,
+body > svg[aria-roledescription="error"] {
   display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  height: 0 !important;
+  position: fixed !important;
   width: 0 !important;
+  height: 0 !important;
   overflow: hidden !important;
-  position: absolute !important;
-  left: -9999px !important;
+  pointer-events: none !important;
 }
 
 /* Continuous right-to-left news marquee (pauses on hover) */

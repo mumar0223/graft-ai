@@ -8,7 +8,16 @@ import {
   FolderGit2,
   ArrowRight,
   Network,
+  AlertTriangle,
 } from "lucide-react";
+import {
+  DisconnectModal,
+  type DisconnectCleanupOptions,
+} from "./disconnect-modal";
+import {
+  FloatingToast,
+  type FloatingToastState,
+} from "@/components/ui/floating-toast";
 
 interface RepositoryItem {
   id: string;
@@ -42,19 +51,59 @@ export function ConnectReposView({
   initialRepositories,
 }: ConnectReposViewProps) {
   const router = useRouter();
-  const [repositories, setRepositories] = React.useState<RepositoryItem[]>(initialRepositories);
+  const [repositories, setRepositories] =
+    React.useState<RepositoryItem[]>(initialRepositories);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
   const [disconnecting, setDisconnecting] = React.useState(false);
+  const [isDisconnectModalOpen, setIsDisconnectModalOpen] =
+    React.useState(false);
+  const [toast, setToast] = React.useState<FloatingToastState | null>(null);
 
-  const isGitHubConnected = Boolean(user.githubAccessToken || user.githubUsername);
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get("error");
+    if (error === "github_already_connected") {
+      const existing = params.get("existing") || "another account";
+      const ghUser = params.get("ghUser") || "this GitHub account";
+      setToast({
+        type: "ERROR",
+        message: `GitHub account @${ghUser} is already connected to another Graft account (${existing}). Disconnect it there first or sign in to that account.`,
+      });
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (error) {
+      setToast({
+        type: "ERROR",
+        message: `Failed to connect GitHub: ${decodeURIComponent(error)}`,
+      });
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (params.get("connected") === "true") {
+      setToast({
+        type: "SUCCESS",
+        message:
+          "GitHub account connected successfully! Repositories are now in sync.",
+      });
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
-  const handleDisconnect = async () => {
-    if (!confirm("Are you sure you want to disconnect your GitHub account?")) return;
+  const isGitHubConnected = Boolean(
+    user.githubAccessToken || user.githubUsername,
+  );
+
+  const handleConfirmDisconnect = async (options: DisconnectCleanupOptions) => {
     setDisconnecting(true);
     try {
-      const res = await fetch("/api/github/disconnect", { method: "POST" });
+      const res = await fetch("/api/github/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(options),
+      });
       if (res.ok) {
+        if (options.deleteRepositories) {
+          setRepositories([]);
+        }
         router.refresh();
       }
     } catch (e) {
@@ -69,20 +118,26 @@ export function ConnectReposView({
     (repo) =>
       repo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       repo.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (repo.language && repo.language.toLowerCase().includes(searchQuery.toLowerCase()))
+      (repo.language &&
+        repo.language.toLowerCase().includes(searchQuery.toLowerCase())),
   );
 
   const activeCount = repositories.filter((r) => r.scanEnabled).length;
 
   // Toggle scanEnabled state
-  const handleToggleScan = async (repo: RepositoryItem, e: React.MouseEvent) => {
+  const handleToggleScan = async (
+    repo: RepositoryItem,
+    e: React.MouseEvent,
+  ) => {
     e.stopPropagation();
     const newScanEnabled = !repo.scanEnabled;
     setUpdatingId(repo.id);
 
     // Optimistic UI update
     setRepositories((prev) =>
-      prev.map((r) => (r.id === repo.id ? { ...r, scanEnabled: newScanEnabled } : r))
+      prev.map((r) =>
+        r.id === repo.id ? { ...r, scanEnabled: newScanEnabled } : r,
+      ),
     );
 
     try {
@@ -95,7 +150,9 @@ export function ConnectReposView({
     } catch {
       // Revert optimistic update on failure
       setRepositories((prev) =>
-        prev.map((r) => (r.id === repo.id ? { ...r, scanEnabled: !newScanEnabled } : r))
+        prev.map((r) =>
+          r.id === repo.id ? { ...r, scanEnabled: !newScanEnabled } : r,
+        ),
       );
     } finally {
       setUpdatingId(null);
@@ -103,9 +160,9 @@ export function ConnectReposView({
   };
 
   // =========================================================================
-  // STATE A: GITHUB NOT CONNECTED -> DIRECT ON PAGE (NO CARD, NO EXTRA BOXES)
+  // STATE A: GITHUB NOT CONNECTED & ZERO REPOSITORIES -> FULL SCREEN CONNECT
   // =========================================================================
-  if (!isGitHubConnected) {
+  if (!isGitHubConnected && repositories.length === 0) {
     return (
       <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-16 select-none flex items-center justify-center bg-transparent">
         <div className="flex flex-col sm:flex-row items-center gap-8 max-w-2xl w-full">
@@ -120,13 +177,15 @@ export function ConnectReposView({
             </svg>
           </div>
 
-          {/* RIGHT SIDE: Text & Connect Button (NO CARD) */}
+          {/* RIGHT SIDE: Text & Connect Button */}
           <div className="flex-1 text-center sm:text-left space-y-3">
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground font-mono">
               Connect Your GitHub Account
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
-              Authorize Graft to discover repositories, run automated AST deprecation scans, and open verified modernization pull requests at 02:00 AM.
+              Authorize Graft to discover repositories, run automated AST
+              deprecation scans, and open verified modernization pull requests
+              at 02:00 AM.
             </p>
 
             <div className="pt-2">
@@ -146,46 +205,92 @@ export function ConnectReposView({
             </div>
           </div>
         </div>
+        <FloatingToast toast={toast} onDismiss={() => setToast(null)} />
       </main>
     );
   }
 
   // =========================================================================
-  // STATE B: GITHUB CONNECTED -> REAL REPOSITORIES (ZERO MOCK DATA)
+  // STATE B: REPOSITORIES VIEW (CONNECTED OR PREVIOUSLY IMPORTED)
   // =========================================================================
   return (
     <main className="flex-1 overflow-y-auto px-6 lg:px-10 py-8 select-none bg-transparent">
       <div className="w-full max-w-6xl mx-auto space-y-6">
-        {/* Top Header (NO BACK BUTTON, NO SEPARATOR LINE) */}
+        {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-2xl font-extrabold tracking-tight text-foreground font-mono">
               Connected Repositories
             </h1>
             <p className="text-xs text-muted-foreground font-mono">
-              <strong className="text-emerald-400">{activeCount} active</strong> ·{" "}
-              {repositories.length} imported into Graft · GitHub: @{user.githubUsername || "connected"}
+              <strong className="text-emerald-400">{activeCount} active</strong>{" "}
+              · {repositories.length} imported into Graft · GitHub:{" "}
+              {isGitHubConnected ? (
+                `@${user.githubUsername || "connected"}`
+              ) : (
+                <span className="text-red-400">Disconnected</span>
+              )}
             </p>
           </div>
 
           {/* Actions: Disconnect GitHub & Import Repositories */}
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleDisconnect}
-              disabled={disconnecting}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-secondary/30 px-3.5 py-2.5 text-xs font-mono text-muted-foreground hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <span>{disconnecting ? "Disconnecting..." : "Disconnect GitHub"}</span>
-            </button>
-            <Link
-              href="/dashboard/connect/import"
-              className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
-            >
-              <span>+ Import Repositories</span>
-            </Link>
+            {isGitHubConnected ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsDisconnectModalOpen(true)}
+                  disabled={disconnecting}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-secondary/30 px-3.5 py-2.5 text-xs font-mono text-muted-foreground hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <span>
+                    {disconnecting ? "Disconnecting..." : "Disconnect GitHub"}
+                  </span>
+                </button>
+                <Link
+                  href="/dashboard/connect/import"
+                  className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
+                >
+                  <span>+ Import Repositories</span>
+                </Link>
+              </>
+            ) : (
+              <a
+                href="/api/auth/github"
+                className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
+              >
+                <span>Connect GitHub Account</span>
+                <ArrowRight className="h-4 w-4" />
+              </a>
+            )}
           </div>
         </div>
+
+        {/* Inactive GitHub Notice if Disconnected with Repositories remaining */}
+        {!isGitHubConnected && (
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-200 shadow-sm">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold font-mono text-amber-300">
+                  GitHub Connection Inactive
+                </p>
+                <p className="text-[11px] text-amber-200/80 font-sans">
+                  Your repositories and 3D maps remain saved in read-only mode.
+                  Reconnect your GitHub account to enable automated sweeps and
+                  PR generation.
+                </p>
+              </div>
+            </div>
+            <a
+              href="/api/auth/github"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/60 bg-amber-500/20 px-3.5 py-1.5 text-xs font-bold font-mono text-amber-200 hover:bg-amber-500/30 transition-all shrink-0"
+            >
+              <span>Reconnect Now</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
 
         {/* Full-Width Repository Container */}
         <div className="space-y-4 w-full">
@@ -206,12 +311,14 @@ export function ConnectReposView({
             {filteredRepositories.length === 0 ? (
               <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center text-muted-foreground text-xs space-y-3 shadow-lg">
                 <p>No repositories connected yet.</p>
-                <Link
-                  href="/dashboard/connect/import"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-crimson hover:underline"
-                >
-                  <span>Click here to import from your GitHub account →</span>
-                </Link>
+                {isGitHubConnected && (
+                  <Link
+                    href="/dashboard/connect/import"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-crimson hover:underline"
+                  >
+                    <span>Click here to import from your GitHub account →</span>
+                  </Link>
+                )}
               </div>
             ) : (
               filteredRepositories.map((repo) => (
@@ -236,6 +343,11 @@ export function ConnectReposView({
                         {repo.language && (
                           <span className="text-[10px] font-mono text-muted-foreground">
                             • {repo.language}
+                          </span>
+                        )}
+                        {!isGitHubConnected && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300">
+                            UNLINKED
                           </span>
                         )}
                       </div>
@@ -270,11 +382,17 @@ export function ConnectReposView({
                     <button
                       type="button"
                       onClick={(e) => handleToggleScan(repo, e)}
-                      disabled={updatingId === repo.id}
-                      title={repo.scanEnabled ? "Pause automated scans" : "Enable automated scans"}
+                      disabled={updatingId === repo.id || !isGitHubConnected}
+                      title={
+                        !isGitHubConnected
+                          ? "GitHub disconnected"
+                          : repo.scanEnabled
+                            ? "Pause automated scans"
+                            : "Enable automated scans"
+                      }
                       className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                         repo.scanEnabled ? "bg-crimson" : "bg-neutral-800"
-                      } ${updatingId === repo.id ? "opacity-50" : ""}`}
+                      } ${updatingId === repo.id || !isGitHubConnected ? "opacity-50 cursor-not-allowed" : ""}`}
                     >
                       <span
                         className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
@@ -289,6 +407,18 @@ export function ConnectReposView({
           </div>
         </div>
       </div>
+
+      {/* Styled Disconnect Confirmation Dialog */}
+      <DisconnectModal
+        isOpen={isDisconnectModalOpen}
+        onClose={() => setIsDisconnectModalOpen(false)}
+        onConfirm={handleConfirmDisconnect}
+        repositoryCount={repositories.length}
+        githubUsername={user.githubUsername}
+      />
+
+      {/* Operation Feedback Toast */}
+      <FloatingToast toast={toast} onDismiss={() => setToast(null)} />
     </main>
   );
 }

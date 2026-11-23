@@ -148,7 +148,7 @@ export function DualWindowShowcase() {
                   Open PR #142
                 </span>
                 <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
-                  Automated by Graft // Revive
+                  Automated by Graft AI
                 </div>
               </div>
             </div>

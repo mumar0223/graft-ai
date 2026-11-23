@@ -17,24 +17,40 @@ interface ThinkingAccordionProps {
   isStreaming?: boolean;
   toolCalls?: ToolCallItem[];
   completedDurationSeconds?: number;
+  startedAt?: number;
 }
 
 export function ThinkingAccordion({
   isStreaming = false,
   toolCalls = [],
   completedDurationSeconds,
+  startedAt,
 }: ThinkingAccordionProps) {
-  const [seconds, setSeconds] = React.useState(completedDurationSeconds || 0);
+  const getElapsed = React.useCallback(() => {
+    if (startedAt && isStreaming) {
+      return Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
+    }
+    return completedDurationSeconds || 0;
+  }, [startedAt, isStreaming, completedDurationSeconds]);
+
+  const [seconds, setSeconds] = React.useState(getElapsed);
   const [isOpen, setIsOpen] = React.useState(false);
 
   React.useEffect(() => {
-    if (!isStreaming) return;
+    if (!isStreaming) {
+      if (typeof completedDurationSeconds === "number") {
+        setSeconds(completedDurationSeconds);
+      }
+      return;
+    }
+
+    setSeconds(getElapsed());
     const interval = setInterval(() => {
-      setSeconds((prev) => prev + 1);
+      setSeconds(getElapsed());
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isStreaming]);
+  }, [isStreaming, getElapsed, completedDurationSeconds]);
 
   const hasTools = Boolean(toolCalls && toolCalls.length > 0);
 

@@ -46,7 +46,7 @@ export async function GET(req: Request) {
     });
 
     const tokenData = await tokenRes.json();
-    const accessToken = tokenData.access_token;
+    let accessToken: string | null = tokenData.access_token;
 
     if (!accessToken) {
       console.error("Failed to obtain GitHub access token:", tokenData);
@@ -94,9 +94,8 @@ export async function GET(req: Request) {
     const session = await getVerifiedSession();
 
     if (session.isAuthenticated && session.user) {
-      // User is already logged in: link GitHub to their existing account
-      // First disconnect this githubId / githubUsername from any other account to prevent dual bindings
-      await prisma.user.updateMany({
+      // 1:1 Strict Guard: Check if this GitHub profile is already linked to ANOTHER Graft account
+      const existingOwner = await prisma.user.findFirst({
         where: {
           OR: [
             { githubId: stringGithubId },
@@ -106,12 +105,35 @@ export async function GET(req: Request) {
             id: session.user.id,
           },
         },
-        data: {
-          githubId: null,
-          githubUsername: null,
-          githubAccessToken: null,
+        select: {
+          id: true,
+          email: true,
+          githubUsername: true,
         },
       });
+
+      if (existingOwner) {
+        // Drop and purge the received token immediately from memory.
+        // It is NEVER saved to DB, cache, session, or logs.
+        accessToken = null;
+        if (tokenData && typeof tokenData === "object") {
+          delete (tokenData as Record<string, unknown>).access_token;
+        }
+
+        // Mask existing email for privacy/security (e.g. m***@gmail.com)
+        const maskedEmail = existingOwner.email.replace(
+          /^(.)(.*)(@.*)$/,
+          (_, first, mid, domain) =>
+            first + "*".repeat(Math.min(Math.max(mid.length, 3), 6)) + domain
+        );
+
+        const redirectUrl = new URL("/dashboard/connect", origin);
+        redirectUrl.searchParams.set("error", "github_already_connected");
+        redirectUrl.searchParams.set("existing", maskedEmail);
+        redirectUrl.searchParams.set("ghUser", githubUser.login);
+
+        return NextResponse.redirect(redirectUrl);
+      }
 
       await prisma.user.update({
         where: { id: session.user.id },
@@ -124,9 +146,11 @@ export async function GET(req: Request) {
       });
 
       // Autonomously auto-register webhooks for all connected repositories of this user
-      syncUserRepositoryWebhooks(session.user.id, accessToken).catch((e) =>
-        console.warn("[OAuth] Background webhook sync notice:", e)
-      );
+      if (accessToken) {
+        syncUserRepositoryWebhooks(session.user.id, accessToken).catch((e) =>
+          console.warn("[OAuth] Background webhook sync notice:", e)
+        );
+      }
 
       // Invalidate current session cache so it refreshes with the new GitHub credentials
       const cookieStore = await cookies();
@@ -201,9 +225,11 @@ export async function GET(req: Request) {
     }
 
     // Autonomously auto-register/reconcile webhooks for all connected repositories
-    syncUserRepositoryWebhooks(user.id, accessToken).catch((e) =>
-      console.warn("[OAuth] Background webhook sync notice:", e)
-    );
+    if (accessToken) {
+      syncUserRepositoryWebhooks(user.id, accessToken).catch((e) =>
+        console.warn("[OAuth] Background webhook sync notice:", e)
+      );
+    }
 
     // Establish dual-layer session for user
     await createSession(

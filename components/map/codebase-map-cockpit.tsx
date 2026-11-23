@@ -159,6 +159,7 @@ export function CodebaseMapCockpit({
     setActiveRepoId(repoId);
     setPreviewRepoId(repoId);
     if (typeof window !== "undefined") {
+      if (!window.location.pathname.includes("/dashboard/codebase-map")) return;
       const url = new URL(window.location.href);
       url.searchParams.set("repo", repoId);
       window.history.pushState(null, "", url.toString());
@@ -168,6 +169,7 @@ export function CodebaseMapCockpit({
   const handleBackToRepos = () => {
     setActiveRepoId(null);
     if (typeof window !== "undefined") {
+      if (!window.location.pathname.includes("/dashboard/codebase-map")) return;
       const url = new URL(window.location.href);
       url.searchParams.delete("repo");
       url.searchParams.delete("chatId");

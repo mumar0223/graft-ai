@@ -9,6 +9,8 @@ import {
   Trash2,
   Clock,
   Loader2,
+  Pencil,
+  Check,
 } from "lucide-react";
 import type { ConversationItem } from "@/lib/ai/types";
 
@@ -18,6 +20,8 @@ interface ChatHistorySheetProps {
   activeChatId: string | null;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
+  onDeleteChat?: (id: string) => void;
+  activeStreamingIds?: string[];
 }
 
 export function ChatHistorySheet({
@@ -26,10 +30,14 @@ export function ChatHistorySheet({
   activeChatId,
   onSelectChat,
   onNewChat,
+  onDeleteChat,
+  activeStreamingIds = [],
 }: ChatHistorySheetProps) {
   const [conversations, setConversations] = React.useState<ConversationItem[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = React.useState("");
 
   const fetchHistory = React.useCallback(async () => {
     setLoading(true);
@@ -54,19 +62,53 @@ export function ChatHistorySheet({
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    // 1. Instantly notify parent to abort active stream and reset if active
+    onDeleteChat?.(id);
+
+    // 2. Optimistic removal from list
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (activeChatId === id) {
+      onNewChat();
+    }
+
     setDeletingId(id);
     try {
-      const res = await fetch(`/api/ai/chats/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        setConversations((prev) => prev.filter((c) => c.id !== id));
-        if (activeChatId === id) {
-          onNewChat();
-        }
-      }
+      await fetch(`/api/ai/chats/${id}`, { method: "DELETE" });
     } catch {
       // ignore
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleStartRename = (c: ConversationItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingId(c.id);
+    setEditingTitle(c.title);
+  };
+
+  const handleSaveRename = async (id: string, e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    const trimmed = editingTitle.trim();
+    if (!trimmed) {
+      setEditingId(null);
+      return;
+    }
+
+    // Optimistic UI update
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, title: trimmed } : c))
+    );
+    setEditingId(null);
+
+    try {
+      await fetch(`/api/ai/chats/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+      });
+    } catch {
+      // ignore
     }
   };
 
@@ -129,11 +171,13 @@ export function ChatHistorySheet({
             conversations.map((c) => {
               const isActive = c.id === activeChatId;
               const isDeleting = deletingId === c.id;
+              const isEditing = editingId === c.id;
 
               return (
                 <div
                   key={c.id}
                   onClick={() => {
+                    if (isEditing) return;
                     onSelectChat(c.id);
                     onClose();
                   }}
@@ -143,10 +187,42 @@ export function ChatHistorySheet({
                       : "border-[#261829] bg-[#140D18] hover:border-zinc-700 hover:bg-[#180E1C]"
                   }`}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-xs font-semibold text-white truncate">
-                      {c.title}
-                    </p>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {activeStreamingIds.includes(c.id) && (
+                        <Loader2 className="h-3 w-3 animate-spin text-[#FF2A5F] shrink-0" />
+                      )}
+                      {isEditing ? (
+                        <div
+                          className="flex items-center gap-1.5 w-full"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editingTitle}
+                            onChange={(e) => setEditingTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleSaveRename(c.id, e);
+                              if (e.key === "Escape") setEditingId(null);
+                            }}
+                            className="bg-[#0E0812] border border-[#FF2A5F]/60 rounded px-2 py-0.5 text-xs text-white focus:outline-none w-full"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => handleSaveRename(c.id, e)}
+                            className="p-1 rounded text-emerald-400 hover:bg-emerald-950/40 shrink-0"
+                            title="Save"
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs font-semibold text-white truncate">
+                          {c.title}
+                        </p>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2 text-[10px] text-zinc-400 font-mono">
                       {c.repositoryName && (
                         <span className="inline-flex items-center gap-1 text-zinc-400">
@@ -161,19 +237,31 @@ export function ChatHistorySheet({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isDeleting}
-                    onClick={(e) => handleDelete(c.id, e)}
-                    className="cursor-pointer opacity-0 group-hover:opacity-100 p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/30 transition-all shrink-0"
-                    title="Delete conversation"
-                  >
-                    {isDeleting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
-                    )}
-                  </button>
+                  {!isEditing && (
+                    <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartRename(c, e)}
+                        className="cursor-pointer p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/5 transition-all"
+                        title="Rename conversation"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={(e) => handleDelete(c.id, e)}
+                        className="cursor-pointer p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/30 transition-all"
+                        title="Delete conversation"
+                      >
+                        {isDeleting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })

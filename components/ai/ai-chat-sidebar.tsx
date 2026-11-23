@@ -20,6 +20,7 @@ import {
 import type { ChatMessageItem, ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 import { ThinkingAccordion } from "./thinking-accordion";
 import { SwarmTabs } from "./swarm-tabs";
+import { MarkdownRenderer } from "./markdown-renderer";
 import { ChatHistorySheet } from "./chat-history-sheet";
 import { CopyMessageButton, SpeakMessageButton } from "./message-actions";
 import { normalizeInspectedFiles } from "@/lib/ai/tab-streamer";
@@ -34,6 +35,8 @@ interface AiChatSidebarProps {
 }
 
 interface SidebarMessageItem extends ChatMessageItem {
+  clientKey?: string;
+  isStreaming?: boolean;
   isError?: boolean;
   error?: string;
 }
@@ -76,6 +79,19 @@ function extractInspectedFilesFromToolCalls(toolCalls: ToolCallItem[]): string[]
   return normalizeInspectedFiles(candidates);
 }
 
+export interface LiveSidebarSession {
+  conversationId: string;
+  startedAt: number;
+  abortController?: AbortController;
+  streamingAssistant: {
+    text: string;
+    thoughts: string;
+    toolCalls: ToolCallItem[];
+    subAgentTabs: SubAgentResultTab[];
+  };
+  isStreaming: boolean;
+}
+
 export function AiChatSidebar({
   repoName = "Codebase",
   repositoryId,
@@ -89,30 +105,59 @@ export function AiChatSidebar({
 
   const [messages, setMessages] = React.useState<SidebarMessageItem[]>([]);
   const [inputText, setInputText] = React.useState("");
-  const [isStreaming, setIsStreaming] = React.useState(false);
   const [activeChatId, setActiveChatId] = React.useState<string | null>(urlChatId);
+  const [draftKey, setDraftKey] = React.useState<string>(() => `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  const activeViewKey = activeChatId || draftKey;
+  const activeViewKeyRef = React.useRef(activeViewKey);
+  activeViewKeyRef.current = activeViewKey;
+
   const [isLoadingChat, setIsLoadingChat] = React.useState(Boolean(urlChatId));
   const [chatError, setChatError] = React.useState<"not_found" | "failed" | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [showScrollBottom, setShowScrollBottom] = React.useState(false);
   const [speakingMessageId, setSpeakingMessageId] = React.useState<string | null>(null);
 
-  // Streaming assistant state
-  const [currentAssistantText, setCurrentAssistantText] = React.useState("");
-  const [currentToolCalls, setCurrentToolCalls] = React.useState<ToolCallItem[]>([]);
-  const [currentSubAgentTabs, setCurrentSubAgentTabs] = React.useState<SubAgentResultTab[]>([]);
+  // Intent-aware scroll flags: Latches reading mode on user gesture so screen NEVER drifts
+  const isUserReadingRef = React.useRef(false);
+  const isProgrammaticScrollRef = React.useRef(false);
+  const touchStartYRef = React.useRef(0);
+
+  // Background Parallel Multi-Chat Streaming Registry (1:1 with Agent Studio)
+  const [activeStreamMap, setActiveStreamMap] = React.useState<Record<string, LiveSidebarSession>>({});
+  const activeStreamsRef = React.useRef<Map<string, LiveSidebarSession>>(new Map());
+  const conversationMessagesMap = React.useRef<Map<string, SidebarMessageItem[]>>(new Map());
+  const activeChatIdRef = React.useRef<string | null>(activeChatId);
+  activeChatIdRef.current = activeChatId;
+
+  // Internal URL guard to prevent Next.js useSearchParams from triggering re-fetches and flashes
+  const isInternalUrlUpdateRef = React.useRef(false);
+
+  // Streaming assistant message state for the currently viewed chat
+  const [streamingAssistant, setStreamingAssistant] = React.useState<{
+    text: string;
+    thoughts: string;
+    toolCalls: ToolCallItem[];
+    subAgentTabs: SubAgentResultTab[];
+  } | null>(null);
+
+  const isCurrentChatStreaming = Boolean(activeStreamMap[activeViewKey]?.isStreaming);
+  const currentActiveStartedAt = activeStreamMap[activeViewKey]?.startedAt;
 
   const scrollViewportRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-  const showScrollBottomRef = React.useRef(false);
   const loadSeqRef = React.useRef(0);
   const loadedTargetRef = React.useRef<string | null>(null);
   const hasMountedRef = React.useRef(false);
   const onFileReviewRef = React.useRef(onFileReview);
   onFileReviewRef.current = onFileReview;
 
-  const updateUrlParam = React.useCallback((chatId: string | null) => {
+  const updateUrlParam = (chatId: string | null) => {
     if (typeof window === "undefined") return;
+    if (!window.location.pathname.includes("/dashboard/codebase-map")) return;
+    if (chatId && (chatId.startsWith("temp-") || chatId.startsWith("draft-") || chatId === "__in_flight_new__")) {
+      return; // NEVER expose temporary or draft tokens in URL
+    }
+    isInternalUrlUpdateRef.current = true;
     const url = new URL(window.location.href);
     if (chatId) {
       url.searchParams.set("chatId", chatId);
@@ -120,94 +165,161 @@ export function AiChatSidebar({
       url.searchParams.delete("chatId");
     }
     window.history.replaceState(null, "", url.toString());
-  }, []);
+  };
 
-  const loadChat = React.useCallback(
-    async (id: string) => {
-      const seq = ++loadSeqRef.current;
-      loadedTargetRef.current = id;
-      try {
-        setIsLoadingChat(true);
-        setChatError(null);
-        setActiveChatId(id);
-        updateUrlParam(id);
+  const loadChat = async (id: string) => {
+    if (!id || id.startsWith("temp-") || id.startsWith("draft-") || id === "__in_flight_new__") {
+      setIsLoadingChat(false);
+      return;
+    }
+    const seq = ++loadSeqRef.current;
+    loadedTargetRef.current = id;
+    try {
+      setIsLoadingChat(true);
+      setChatError(null);
+      setActiveChatId(id);
+      setShowScrollBottom(false);
+      isUserReadingRef.current = false;
+      updateUrlParam(id);
 
-        const res = await fetch(`/api/ai/chats/${id}`);
-        // Strict sequence & URL check: drop stale responses if user moved away
+      // Check if this chat is actively streaming in the background!
+      const activeSession = activeStreamsRef.current.get(id);
+      if (activeSession && activeSession.isStreaming) {
         if (loadSeqRef.current !== seq) return;
         const currentParam = typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("chatId")
           : null;
-        if (currentParam !== id) {
-          // URL is no longer this chatId (e.g. user switched to New Conversation or another chat) -> drop!
-          return;
-        }
+        if (currentParam !== id) return;
+        const cached = conversationMessagesMap.current.get(id) || [];
+        setMessages(cached);
+        setStreamingAssistant(activeSession.streamingAssistant);
+        setIsLoadingChat(false);
+        return;
+      }
 
-        if (res.status === 404) {
-          setChatError("not_found");
-          setMessages([]);
-          setActiveChatId(id);
-          return;
-        }
-        if (!res.ok) {
-          setChatError("failed");
-          setMessages([]);
-          setActiveChatId(id);
-          return;
-        }
-
-        const data = await res.json();
+      // Check if cached in memory
+      const cached = conversationMessagesMap.current.get(id);
+      if (cached && cached.length > 0) {
         if (loadSeqRef.current !== seq) return;
-        if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("chatId") !== id) return;
+        const currentParam = typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("chatId")
+          : null;
+        if (currentParam !== id) return;
+        setMessages(cached);
+        setStreamingAssistant(null);
+        setIsLoadingChat(false);
+        return;
+      }
 
-        const loaded: SidebarMessageItem[] = data.conversation?.messages || [];
-        setMessages(loaded);
-        setChatError(null);
-        onFileReviewRef.current?.([]);
-      } catch (err) {
-        if (loadSeqRef.current !== seq) return;
-        console.warn("Failed to load chat:", err);
+      const res = await fetch(`/api/ai/chats/${id}`);
+      if (loadSeqRef.current !== seq) return;
+      const currentParam = typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("chatId")
+        : null;
+      if (currentParam !== id) return;
+
+      if (res.status === 404) {
+        setChatError("not_found");
+        setMessages([]);
+        setStreamingAssistant(null);
+        setActiveChatId(id);
+        return;
+      }
+      if (!res.ok) {
         setChatError("failed");
         setMessages([]);
-      } finally {
-        if (loadSeqRef.current === seq) {
-          setIsLoadingChat(false);
-        }
+        setStreamingAssistant(null);
+        setActiveChatId(id);
+        return;
       }
-    },
-    [updateUrlParam]
-  );
 
-  const handleNewChat = React.useCallback(() => {
+      const data = await res.json();
+      if (loadSeqRef.current !== seq) return;
+      if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("chatId") !== id) return;
+
+      const loaded: SidebarMessageItem[] = data.conversation?.messages || [];
+      conversationMessagesMap.current.set(id, loaded);
+      setMessages(loaded);
+      setStreamingAssistant(null);
+      setChatError(null);
+      onFileReviewRef.current?.([]);
+    } catch (err) {
+      if (loadSeqRef.current !== seq) return;
+      console.warn("Failed to load chat:", err);
+      setChatError("failed");
+      setMessages([]);
+    } finally {
+      if (loadSeqRef.current === seq) {
+        setIsLoadingChat(false);
+      }
+    }
+  };
+
+  const handleNewChat = () => {
     loadSeqRef.current++;
     loadedTargetRef.current = null;
     setMessages([]);
     setActiveChatId(null);
+    setDraftKey(`draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
     setChatError(null);
     setIsLoadingChat(false);
-    setCurrentAssistantText("");
-    setCurrentToolCalls([]);
-    setCurrentSubAgentTabs([]);
+    setStreamingAssistant(null);
+    setShowScrollBottom(false);
+    isUserReadingRef.current = false;
     onFileReviewRef.current?.([]);
     updateUrlParam(null);
-  }, [updateUrlParam]);
+  };
+
+  const handleDeleteChat = async (id: string) => {
+    // 1. Instantly abort active stream
+    const active = activeStreamsRef.current.get(id);
+    if (active) {
+      active.abortController?.abort();
+      activeStreamsRef.current.delete(id);
+      setActiveStreamMap((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+    conversationMessagesMap.current.delete(id);
+
+    // 2. Reset view if this was the active chat
+    if (activeChatId === id || activeChatIdRef.current === id) {
+      handleNewChat();
+    }
+
+    // 3. Skip backend DELETE for temporary/draft tokens
+    if (!id || id.startsWith("temp-") || id.startsWith("draft-") || id === "__in_flight_new__") return;
+
+    try {
+      await fetch(`/api/ai/chats/${id}`, { method: "DELETE" });
+    } catch (err) {
+      console.warn("Failed to delete chat:", err);
+    }
+  };
 
   // Reactively sync with URL ?chatId=
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
     const currentParam = searchParams.get("chatId");
-    // Fall back to initialChatId strictly on initial mount only
     const targetId = currentParam || (!hasMountedRef.current ? initialChatId : null) || null;
     hasMountedRef.current = true;
 
+    if (isInternalUrlUpdateRef.current) {
+      isInternalUrlUpdateRef.current = false;
+      return;
+    }
+
     if (targetId) {
-      if (targetId !== loadedTargetRef.current) {
-        loadChat(targetId);
+      // If already loaded in memory, never refetch or flash
+      if (targetId === loadedTargetRef.current) {
+        return;
       }
+      loadChat(targetId);
     } else if (loadedTargetRef.current !== null || activeChatId !== null) {
       handleNewChat();
     }
-  }, [searchParams, initialChatId, loadChat, handleNewChat]);
+  }, [searchParams]);
 
   // Clean up speech synthesis on unmount
   React.useEffect(() => {
@@ -255,57 +367,188 @@ export function AiChatSidebar({
 
   const scrollToBottom = () => {
     if (!scrollViewportRef.current) return;
+    isUserReadingRef.current = false;
+    isProgrammaticScrollRef.current = true;
     scrollViewportRef.current.scrollTo({
       top: scrollViewportRef.current.scrollHeight,
       behavior: "smooth",
     });
-    showScrollBottomRef.current = false;
     setShowScrollBottom(false);
+    setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+    }, 400);
+  };
+
+  // User physical gesture detection (Mouse Wheel / Trackpad)
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY < 0) {
+      isUserReadingRef.current = true;
+      setShowScrollBottom(true);
+    } else if (e.deltaY > 0) {
+      const el = scrollViewportRef.current;
+      if (el) {
+        const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (distanceFromBottom <= 32) {
+          isUserReadingRef.current = false;
+          setShowScrollBottom(false);
+        }
+      }
+    }
+  };
+
+  // User physical gesture detection (Touch Swipe)
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartYRef.current = e.touches[0]?.clientY || 0;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const currentY = e.touches[0]?.clientY || 0;
+    const deltaY = currentY - touchStartYRef.current;
+    if (deltaY > 12) {
+      isUserReadingRef.current = true;
+      setShowScrollBottom(true);
+    }
   };
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (isProgrammaticScrollRef.current) return;
+
     const target = e.currentTarget;
-    const isFar = target.scrollHeight - target.scrollTop - target.clientHeight > 100;
-    showScrollBottomRef.current = isFar;
-    setShowScrollBottom((prev) => (prev !== isFar ? isFar : prev));
+    const isScrollable = target.scrollHeight - target.clientHeight > 40;
+
+    if (!isScrollable) {
+      setShowScrollBottom(false);
+      isUserReadingRef.current = false;
+      return;
+    }
+
+    const distanceFromBottom = target.scrollHeight - target.scrollTop - target.clientHeight;
+
+    if (distanceFromBottom <= 32) {
+      // User reached the bottom -> unlock reading mode and resume auto-scrolling
+      isUserReadingRef.current = false;
+      setShowScrollBottom(false);
+    } else if (isUserReadingRef.current && distanceFromBottom > 40) {
+      setShowScrollBottom(true);
+    }
   };
 
-  // Pre-paint local scroll lock (prevents parent layout shift)
+  // Post-paint auto-scroll during streaming or message update
   React.useLayoutEffect(() => {
-    if (scrollViewportRef.current && messages.length > 0) {
-      scrollViewportRef.current.scrollTop = scrollViewportRef.current.scrollHeight;
-    }
-  }, [messages.length, activeChatId]);
+    const el = scrollViewportRef.current;
+    if (!el || messages.length === 0) return;
 
-  React.useEffect(() => {
-    if (
-      !showScrollBottomRef.current &&
-      scrollViewportRef.current &&
-      (currentAssistantText || currentToolCalls.length > 0 || currentSubAgentTabs.length > 0)
-    ) {
-      scrollViewportRef.current.scrollTop = scrollViewportRef.current.scrollHeight;
+    if (isUserReadingRef.current) {
+      const isScrollable = el.scrollHeight - el.clientHeight > 40;
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (isScrollable && distanceFromBottom > 40) {
+        setShowScrollBottom(true);
+      }
+      return;
     }
-  }, [currentAssistantText, currentToolCalls, currentSubAgentTabs]);
 
-  const streamAssistantTurn = async (text: string) => {
-    setIsStreaming(true);
-    setCurrentAssistantText("");
-    setCurrentToolCalls([]);
-    setCurrentSubAgentTabs([]);
+    isProgrammaticScrollRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setShowScrollBottom(false);
+    requestAnimationFrame(() => {
+      isProgrammaticScrollRef.current = false;
+    });
+  }, [messages, streamingAssistant?.text]);
+
+  // Pre-paint local scroll lock strictly on activeChatId load
+  React.useLayoutEffect(() => {
+    if (scrollViewportRef.current && messages.length > 0 && !isLoadingChat) {
+      isUserReadingRef.current = false;
+      isProgrammaticScrollRef.current = true;
+      scrollViewportRef.current.scrollTop = scrollViewportRef.current.scrollHeight;
+      requestAnimationFrame(() => {
+        isProgrammaticScrollRef.current = false;
+      });
+    }
+  }, [activeChatId]);
+
+  const streamAssistantTurn = async (text: string, streamTargetId?: string, clientKey?: string) => {
+    const streamTargetChatId = streamTargetId || activeViewKey;
+    let currentAssignedChatId = streamTargetChatId;
+    const abortController = new AbortController();
+
+    const initialSession: LiveSidebarSession = {
+      conversationId: currentAssignedChatId,
+      startedAt: Date.now(),
+      abortController,
+      streamingAssistant: {
+        text: "",
+        thoughts: "",
+        toolCalls: [],
+        subAgentTabs: [],
+      },
+      isStreaming: true,
+    };
+
+    activeStreamsRef.current.set(currentAssignedChatId, initialSession);
+    setActiveStreamMap((prev) => ({
+      ...prev,
+      [currentAssignedChatId]: initialSession,
+    }));
+
+    if (activeViewKeyRef.current === currentAssignedChatId) {
+      setStreamingAssistant(initialSession.streamingAssistant);
+    }
+
     onFileReviewRef.current?.([]);
 
-    let accumulatedText = "";
-    let latestToolCalls: ToolCallItem[] = [];
-    let latestSubAgentTabs: SubAgentResultTab[] = [];
+    let currentText = "";
+    let currentThoughts = "";
+    let currentTools: ToolCallItem[] = [];
+    let currentTabs: SubAgentResultTab[] = [];
     let receivedDone = false;
+
+    const updateLiveSession = () => {
+      const updatedAssistant = {
+        text: currentText,
+        thoughts: currentThoughts,
+        toolCalls: currentTools,
+        subAgentTabs: currentTabs,
+      };
+
+      const session = activeStreamsRef.current.get(currentAssignedChatId);
+      if (session) {
+        session.streamingAssistant = updatedAssistant;
+      }
+
+      const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
+      const updatedMsgs = prevMsgs.map((m) => {
+        if (clientKey && (m.clientKey === clientKey || m.id === clientKey)) {
+          return {
+            ...m,
+            content: currentText,
+            isStreaming: true,
+            thinking: JSON.stringify({ thoughts: currentThoughts }),
+            toolCalls: currentTools,
+            subAgentTabs: currentTabs,
+          };
+        }
+        return m;
+      });
+      conversationMessagesMap.current.set(currentAssignedChatId, updatedMsgs);
+
+      if (activeViewKeyRef.current === currentAssignedChatId) {
+        setStreamingAssistant(updatedAssistant);
+        setMessages(updatedMsgs);
+      }
+    };
 
     try {
       const res = await fetch("/api/ai/stream", {
         method: "POST",
+        signal: abortController.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: text,
-          conversationId: activeChatId,
+          conversationId:
+            currentAssignedChatId.startsWith("draft-") || currentAssignedChatId === "__in_flight_new__"
+              ? undefined
+              : currentAssignedChatId,
           repositoryId,
           repoName,
         }),
@@ -333,102 +576,160 @@ export function AiChatSidebar({
 
           if (!matchData) continue;
           const eventType = matchEvent ? matchEvent[1].trim() : "message";
-          const data = JSON.parse(matchData[1]);
+          let data: any = {};
+          try {
+            data = JSON.parse(matchData[1]);
+          } catch {
+            continue;
+          }
 
           if (eventType === "conversation_init") {
-            if (!activeChatId && data.conversationId) {
-              setActiveChatId(data.conversationId);
-              updateUrlParam(data.conversationId);
+            const realId = data.conversationId;
+            if (realId && realId !== currentAssignedChatId) {
+              const oldSession = activeStreamsRef.current.get(currentAssignedChatId);
+              if (oldSession) {
+                activeStreamsRef.current.delete(currentAssignedChatId);
+                oldSession.conversationId = realId;
+                activeStreamsRef.current.set(realId, oldSession);
+                setActiveStreamMap((prev) => {
+                  const next = { ...prev };
+                  delete next[currentAssignedChatId];
+                  next[realId] = oldSession;
+                  return next;
+                });
+              }
+
+              const cachedMsgs = conversationMessagesMap.current.get(currentAssignedChatId);
+              if (cachedMsgs) {
+                conversationMessagesMap.current.delete(currentAssignedChatId);
+                conversationMessagesMap.current.set(realId, cachedMsgs);
+              }
+
+              if (activeViewKeyRef.current === currentAssignedChatId) {
+                isInternalUrlUpdateRef.current = true;
+                loadedTargetRef.current = realId;
+                activeChatIdRef.current = realId;
+                setActiveChatId(realId);
+                updateUrlParam(realId);
+              }
+              currentAssignedChatId = realId;
+            }
+          } else if (eventType === "thought_delta") {
+            currentThoughts += data.delta || "";
+            updateLiveSession();
+          } else if (eventType === "tool_update") {
+            currentTools = data.toolCalls || [];
+            currentTabs = data.subAgentTabs || [];
+            updateLiveSession();
+
+            const files = extractInspectedFilesFromToolCalls(currentTools);
+            if (files.length > 0) {
+              onFileReviewRef.current?.(files);
             }
           } else if (eventType === "text_delta") {
-            accumulatedText += data.delta || "";
-            setCurrentAssistantText(accumulatedText);
-          } else if (eventType === "tool_update") {
-            latestToolCalls = data.toolCalls || [];
-            latestSubAgentTabs = data.subAgentTabs || [];
-            setCurrentToolCalls(latestToolCalls);
-            setCurrentSubAgentTabs(latestSubAgentTabs);
-
-            const files = extractInspectedFilesFromToolCalls(latestToolCalls);
-            if (files.length > 0) {
-              onFileReview?.(files);
-            }
+            currentText += data.delta || "";
+            updateLiveSession();
           } else if (eventType === "error") {
             throw new Error(data.error || "An error occurred. Please try again later.");
           } else if (eventType === "done") {
             receivedDone = true;
-            // Completion reached: restore 3D architecture graph selection back to normal
-            onFileReview?.([]);
+            onFileReviewRef.current?.([]);
 
             const assistantMessage: SidebarMessageItem = {
-              id: nextSidebarMsgId("asst"),
+              id: clientKey || nextSidebarMsgId("asst"),
+              clientKey,
               role: "assistant",
-              content: accumulatedText,
+              content: currentText,
+              isStreaming: false,
               thinking: JSON.stringify({
                 durationSeconds: data.durationSeconds,
-                thoughts: data.thoughts,
+                thoughts: data.thoughts || currentThoughts,
               }),
-              toolCalls: data.toolCalls || latestToolCalls,
-              subAgentTabs: data.subAgentTabs || latestSubAgentTabs,
+              toolCalls: data.toolCalls || currentTools,
+              subAgentTabs: data.subAgentTabs || currentTabs,
               createdAt: new Date().toISOString(),
             };
 
-            setMessages((prev) => [...prev, assistantMessage]);
-            setCurrentAssistantText("");
-            setCurrentToolCalls([]);
-            setCurrentSubAgentTabs([]);
+            const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
+            const hasMatch = prevMsgs.some((m) => clientKey && (m.clientKey === clientKey || m.id === clientKey));
+            const updatedMsgs = hasMatch
+              ? prevMsgs.map((m) => (clientKey && (m.clientKey === clientKey || m.id === clientKey) ? assistantMessage : m))
+              : [...prevMsgs, assistantMessage];
+            conversationMessagesMap.current.set(currentAssignedChatId, updatedMsgs);
+
+            if (activeViewKeyRef.current === currentAssignedChatId) {
+              setMessages(updatedMsgs);
+              setStreamingAssistant(null);
+            }
           }
         }
       }
 
-      if (!receivedDone && (accumulatedText || latestSubAgentTabs.length > 0 || latestToolCalls.length > 0)) {
+      if (!receivedDone && (currentText || currentTabs.length > 0 || currentTools.length > 0)) {
         const assistantMessage: SidebarMessageItem = {
-          id: nextSidebarMsgId("asst"),
+          id: clientKey || nextSidebarMsgId("asst"),
+          clientKey,
           role: "assistant",
-          content: accumulatedText,
-          toolCalls: latestToolCalls,
-          subAgentTabs: latestSubAgentTabs,
+          content: currentText,
+          isStreaming: false,
+          toolCalls: currentTools,
+          subAgentTabs: currentTabs,
           createdAt: new Date().toISOString(),
         };
-        setMessages((prev) => [...prev, assistantMessage]);
-        setCurrentAssistantText("");
-        setCurrentToolCalls([]);
-        setCurrentSubAgentTabs([]);
+        const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
+        const hasMatch = prevMsgs.some((m) => clientKey && (m.clientKey === clientKey || m.id === clientKey));
+        const updatedMsgs = hasMatch
+          ? prevMsgs.map((m) => (clientKey && (m.clientKey === clientKey || m.id === clientKey) ? assistantMessage : m))
+          : [...prevMsgs, assistantMessage];
+        conversationMessagesMap.current.set(currentAssignedChatId, updatedMsgs);
+        if (activeViewKeyRef.current === currentAssignedChatId) {
+          setMessages(updatedMsgs);
+          setStreamingAssistant(null);
+        }
       }
-    } catch {
-      if (accumulatedText) {
-        const partialMsg: SidebarMessageItem = {
-          id: nextSidebarMsgId("asst"),
-          role: "assistant",
-          content: accumulatedText,
-          toolCalls: latestToolCalls,
-          subAgentTabs: latestSubAgentTabs,
-          createdAt: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, partialMsg]);
-      } else {
-        const errMsg: SidebarMessageItem = {
-          id: nextSidebarMsgId("err"),
-          role: "assistant",
-          content: "",
-          isError: true,
-          error: "Something went wrong. Please try again later.",
-          createdAt: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, errMsg]);
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        return;
       }
-      setCurrentAssistantText("");
-      setCurrentToolCalls([]);
-      setCurrentSubAgentTabs([]);
+      const errMsg: SidebarMessageItem = {
+        id: clientKey || nextSidebarMsgId("err"),
+        clientKey,
+        role: "assistant",
+        content: "",
+        isStreaming: false,
+        isError: true,
+        error: "Something went wrong. Please try again later.",
+        createdAt: new Date().toISOString(),
+      };
+      const prevMsgs = conversationMessagesMap.current.get(currentAssignedChatId) || [];
+      const hasMatch = prevMsgs.some((m) => clientKey && (m.clientKey === clientKey || m.id === clientKey));
+      const updatedMsgs = hasMatch
+        ? prevMsgs.map((m) => (clientKey && (m.clientKey === clientKey || m.id === clientKey) ? errMsg : m))
+        : [...prevMsgs, errMsg];
+      conversationMessagesMap.current.set(currentAssignedChatId, updatedMsgs);
+      if (activeViewKeyRef.current === currentAssignedChatId) {
+        setMessages(updatedMsgs);
+        setStreamingAssistant(null);
+      }
     } finally {
-      setIsStreaming(false);
+      if (activeStreamsRef.current.get(currentAssignedChatId) === initialSession) {
+        activeStreamsRef.current.delete(currentAssignedChatId);
+        setActiveStreamMap((prev) => {
+          const next = { ...prev };
+          delete next[currentAssignedChatId];
+          return next;
+        });
+      }
+      if (activeViewKeyRef.current === currentAssignedChatId) {
+        setStreamingAssistant(null);
+      }
       onFileReviewRef.current?.([]);
     }
   };
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
-    if (!text || isStreaming) return;
+    if (!text || isCurrentChatStreaming) return;
 
     setInputText("");
     if (textareaRef.current) {
@@ -442,13 +743,36 @@ export function AiChatSidebar({
       createdAt: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
-    await streamAssistantTurn(text);
+    const clientKey = nextSidebarMsgId("turn");
+    const initialAssistantMsg: SidebarMessageItem = {
+      id: clientKey,
+      clientKey,
+      role: "assistant",
+      content: "",
+      isStreaming: true,
+      thinking: JSON.stringify({ durationSeconds: 0, thoughts: "" }),
+      toolCalls: [],
+      subAgentTabs: [],
+      createdAt: new Date().toISOString(),
+    };
+
+    const targetChatId = activeViewKey;
+    const prevMsgs = conversationMessagesMap.current.get(targetChatId) || messages || [];
+    const updated = [...prevMsgs, userMessage, initialAssistantMsg];
+    conversationMessagesMap.current.set(targetChatId, updated);
+
+    if (activeViewKeyRef.current === targetChatId) {
+      setMessages(updated);
+      isUserReadingRef.current = false;
+      setShowScrollBottom(false);
+    }
+
+    await streamAssistantTurn(text, targetChatId, clientKey);
   };
 
   const handleRetry = async (errorMsgId: string) => {
-    if (isStreaming) return;
-    const idx = messages.findIndex((m) => m.id === errorMsgId);
+    if (isCurrentChatStreaming) return;
+    const idx = messages.findIndex((m) => m.id === errorMsgId || (m.clientKey && m.clientKey === errorMsgId));
     if (idx <= 0) return;
 
     let precedingPrompt = "";
@@ -460,14 +784,35 @@ export function AiChatSidebar({
     }
     if (!precedingPrompt) return;
 
-    setMessages((prev) => prev.filter((m) => m.id !== errorMsgId));
-    await streamAssistantTurn(precedingPrompt);
+    const clientKey = nextSidebarMsgId("turn");
+    const replacementMsg: SidebarMessageItem = {
+      id: clientKey,
+      clientKey,
+      role: "assistant",
+      content: "",
+      isStreaming: true,
+      thinking: JSON.stringify({ durationSeconds: 0, thoughts: "" }),
+      toolCalls: [],
+      subAgentTabs: [],
+      createdAt: new Date().toISOString(),
+    };
+
+    const targetChatId = activeViewKey;
+    const updated = messages.map((m) =>
+      m.id === errorMsgId || (m.clientKey && m.clientKey === errorMsgId) ? replacementMsg : m
+    );
+    conversationMessagesMap.current.set(targetChatId, updated);
+    setMessages(updated);
+    isUserReadingRef.current = false;
+    setShowScrollBottom(false);
+
+    await streamAssistantTurn(precedingPrompt, targetChatId, clientKey);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (!isStreaming) {
+      if (!isCurrentChatStreaming) {
         handleSendMessage();
       }
     }
@@ -484,7 +829,7 @@ export function AiChatSidebar({
     !isLoadingChat &&
     !chatError &&
     messages.length === 0 &&
-    !isStreaming;
+    !isCurrentChatStreaming;
 
   return (
     <>
@@ -528,6 +873,8 @@ export function AiChatSidebar({
             loadChat(id);
           }}
           onNewChat={handleNewChat}
+          onDeleteChat={handleDeleteChat}
+          activeStreamingIds={Object.keys(activeStreamMap)}
         />
 
         {/* Top Header */}
@@ -566,6 +913,9 @@ export function AiChatSidebar({
           <div
             ref={scrollViewportRef}
             onScroll={handleScroll}
+            onWheel={handleWheel}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
             className="h-full overflow-y-auto px-4 pt-4 pb-28 flex flex-col space-y-4 select-text"
           >
           {/* LOADER, ERROR, OR INITIAL CENTERED STATE (Empty Chat) */}
@@ -649,8 +999,12 @@ export function AiChatSidebar({
                 if (m.role === "user") {
                   return (
                     <div key={m.id} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#1F0E20] border border-[#FF2A5F]/40 px-3.5 py-2 text-xs text-white shadow-[0_0_15px_rgba(255,42,95,0.15)] leading-relaxed font-sans select-text">
-                        <p className="whitespace-pre-wrap">{m.content}</p>
+                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#1F0E20] border border-[#FF2A5F]/40 px-3.5 py-2 text-xs text-white shadow-[0_0_15px_rgba(255,42,95,0.15)] leading-relaxed select-text break-words [overflow-wrap:anywhere]">
+                        {/[┌┐└┘├┤┬┴┼─│]|\+[+-=]+\+/.test(m.content) ? (
+                          <MarkdownRenderer content={m.content} />
+                        ) : (
+                          <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                        )}
                       </div>
                     </div>
                   );
@@ -682,21 +1036,23 @@ export function AiChatSidebar({
                   Boolean(m.subAgentTabs && m.subAgentTabs.length > 0);
 
                 return (
-                  <div key={m.id} className="w-full space-y-2.5 select-text">
+                  <div key={m.clientKey || m.id} className="w-full space-y-2.5 select-text">
                     <ThinkingAccordion
+                      isStreaming={Boolean(m.isStreaming)}
                       toolCalls={m.toolCalls}
                       completedDurationSeconds={parseThinkingDuration(m.thinking)}
+                      startedAt={m.isStreaming ? currentActiveStartedAt : undefined}
                     />
 
                     {hasSwarmOrText && (
                       <SwarmTabs
                         mainContent={m.content || ""}
                         subAgentTabs={m.subAgentTabs || []}
-                        isStreaming={false}
+                        isStreaming={Boolean(m.isStreaming)}
                       />
                     )}
 
-                    {m.content?.trim()?.length > 0 && (
+                    {!m.isStreaming && m.content?.trim()?.length > 0 && (
                       <div className="mt-1 flex items-center gap-1 text-zinc-400 select-none">
                         <CopyMessageButton text={m.content} compact />
                         <SpeakMessageButton
@@ -709,32 +1065,13 @@ export function AiChatSidebar({
                   </div>
                 );
               })}
-
-              {/* LIVE STREAMING ASSISTANT TURN (Unified SwarmTabs matching Agent Studio) */}
-              {isStreaming && (
-                <div className="w-full space-y-2.5 select-text animate-in fade-in duration-150">
-                  <ThinkingAccordion
-                    isStreaming={true}
-                    toolCalls={currentToolCalls}
-                  />
-
-                  {(currentSubAgentTabs.length > 0 ||
-                    currentAssistantText.trim().length > 0) && (
-                    <SwarmTabs
-                      mainContent={currentAssistantText}
-                      subAgentTabs={currentSubAgentTabs}
-                      isStreaming={true}
-                    />
-                  )}
-                </div>
-              )}
             </div>
           )}
           </div>
 
           {/* FLOATING OVERLAY INPUT BAR (Matches Agent Studio — expands upward cleanly without shrinking chat viewport) */}
           <div className="absolute bottom-0 inset-x-0 z-20 pointer-events-none pt-6 pb-3 px-3 bg-gradient-to-t from-[#0E0812] via-[#0E0812]/90 to-transparent select-none">
-            {showScrollBottom && (
+            {showScrollBottom && messages.length > 0 && (
               <button
                 type="button"
                 onClick={scrollToBottom}
@@ -764,10 +1101,10 @@ export function AiChatSidebar({
 
               <button
                 type="submit"
-                disabled={!inputText.trim() || isStreaming || isLoadingChat}
+                disabled={!inputText.trim() || isCurrentChatStreaming || isLoadingChat}
                 className="cursor-pointer shrink-0 h-8 w-8 rounded-xl bg-[#FF2A5F] text-white shadow-[0_0_12px_rgba(255,42,95,0.4)] hover:bg-[#E11D48] transition-all disabled:opacity-30 disabled:hover:bg-[#FF2A5F] flex items-center justify-center"
               >
-                {isStreaming || isLoadingChat ? (
+                {isCurrentChatStreaming || isLoadingChat ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <ArrowUp className="h-3.5 w-3.5" />

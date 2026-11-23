@@ -68,7 +68,7 @@ export function LandingFooter({ initialSession }: LandingFooterProps) {
               Stop wrestling tech debt.
               <br />
               <span className="bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent">
-                Let Graft revive your codebase tonight.
+                Let Graft AI modernize your codebase tonight.
               </span>
             </h2>
 
@@ -131,16 +131,15 @@ export function LandingFooter({ initialSession }: LandingFooterProps) {
                 <div className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_14px_rgba(255,42,95,0.45)]">
                   <Flame className="h-4 w-4 fill-[#FF2A5F]" />
                 </div>
-                <div className="flex items-center gap-2 font-sans font-bold text-base tracking-tight text-white">
+                <div className="flex items-center gap-1.5 font-sans font-bold text-base tracking-tight text-white">
                   <span>GRAFT</span>
-                  <span className="text-zinc-500 font-mono text-xs">//</span>
-                  <span className="text-[#FF2A5F] tracking-normal font-semibold">Revive</span>
+                  <span className="text-[#FF2A5F] font-mono text-xs font-semibold">AI</span>
                 </div>
               </Link>
 
               <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-sans max-w-sm">
-                Autonomous nightly codebase resurrection engine. Deterministic AST codemods,
-                3D codebase topology, and scheduled Inngest durable pipelines.
+                Autonomous codebase modernization and security resurrection engine. Deterministic AST codemods,
+                3D codebase topology, and Agent Studio multi-agent pipelines.
               </p>
 
               {/* Real-time System Status Badge */}

@@ -184,7 +184,6 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
               system: systemPrompt,
               initialMessages: rawMessages,
               tools,
-              abortSignal: req.signal,
               callbacks: {
                 onThoughtDelta: (delta) => {
                   fullThoughtsText += delta;
@@ -205,8 +204,8 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
           const accumulatedThoughts = sessionThoughts || fullThoughtsText;
           const durationSeconds = Math.max(1, Math.round((Date.now() - startTime) / 1000));
 
-          if (!req.signal.aborted) {
-            // 4. Persist assistant message in PostgreSQL
+          // Unconditionally persist to PostgreSQL with safe catch (handles mid-stream deletion gracefully)
+          try {
             await prisma.chatMessage.create({
               data: {
                 conversationId: convId,
@@ -220,15 +219,17 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
                 subAgentData: JSON.stringify(subAgentTabs),
               },
             });
-
-            sendEvent("done", {
-              conversationId: convId,
-              durationSeconds,
-              thoughts: accumulatedThoughts.trim(),
-              toolCalls: Array.from(toolCallsMap.values()),
-              subAgentTabs,
-            });
+          } catch (persistErr) {
+            console.warn("[AI Sidebar Stream] Failed to persist message (conversation may have been deleted):", persistErr);
           }
+
+          sendEvent("done", {
+            conversationId: convId,
+            durationSeconds,
+            thoughts: accumulatedThoughts.trim(),
+            toolCalls: Array.from(toolCallsMap.values()),
+            subAgentTabs,
+          });
 
           safeClose();
         } catch (err) {

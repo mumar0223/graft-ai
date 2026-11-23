@@ -111,4 +111,9 @@ inclusion: always
 - Test Stage 3-to-Stage 4 repair continuity, ScanJob stage logs, FAILED status, diagnostic notification, and Stage 5 safety abort after three unsuccessful attempts.
 - Test repository-connect webhook registration, duplicate-hook avoidance, event subscriptions, timeout/error handling, authenticated user ownership, secret handling, constant-time HMAC verification, malformed signatures, and production behavior when the webhook secret is absent.
 - Test webhook `after()` behavior: HTTP 202 latency, push/Dependabot/vulnerability/ping dispatch, stale report recovery, user-scoped repository resolution, OSV audit execution, and explicit authorization before any automatic remediation PR.
-- Test that no `Sparkles` or magic-wand icon remains in navigation, telemetry, Agent Studio, or swarm hero surfaces, and that Bot/Workflow/Cpu/FolderGit2/Clock replacements preserve labels and routes.
+- Test Agent Studio and Sidebar streaming isolation with durable chat keys, regenerated `draftKey` values, per-chat readiness, identity-safe cleanup, clean EOF partial commits, silent AbortError handling, and newer-stream preservation.
+- Test continuous assistant identity so stream completion updates an existing message without remounting ThinkingAccordion, SwarmTabs, or Mermaid blocks.
+- Test intent-aware reading mode with wheel/touch gesture latching, programmatic-scroll suppression, stationary viewport behavior, 32px bottom unlatching, and a non-flickering Scroll to Bottom button.
+- Test Mermaid offscreen sandbox dimensions, `theme: "base"`, FIFO render queue, fallback pass, no 0px viewBox, and fixed source/error states.
+- Test ASCII and Unicode table normalization in fenced and raw content, GFM delimiter generation, banner heading extraction, border stripping, safe user-bubble wrapping, and no horizontal overflow.
+- Test Graft favicon/site manifest/OG assets and GitHub disconnect cleanup for OAuth credentials, repository state, and webhook removal.

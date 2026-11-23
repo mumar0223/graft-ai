@@ -95,7 +95,12 @@ export async function PATCH(
       where: { id },
     });
 
-    if (!existing || existing.userId !== session.user.id) {
+    if (!existing) {
+      // Idempotent delete: already removed or never existed in DB
+      return NextResponse.json({ success: true, message: "Already removed" });
+    }
+
+    if (existing.userId !== session.user.id) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
@@ -132,7 +137,12 @@ export async function DELETE(
       where: { id },
     });
 
-    if (!existing || existing.userId !== session.user.id) {
+    if (!existing) {
+      // Idempotent delete: already removed or never existed in DB
+      return NextResponse.json({ success: true, message: "Already removed" });
+    }
+
+    if (existing.userId !== session.user.id) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 

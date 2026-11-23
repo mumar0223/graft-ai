@@ -136,7 +136,7 @@ export async function runAutonomousStreamSession(params: {
   system: string;
   initialMessages: RawLlmMessage[];
   tools?: ToolSet;
-  abortSignal: AbortSignal;
+  abortSignal?: AbortSignal;
   callbacks?: AutonomousStreamCallbacks;
   options?: AutonomousStreamOptions;
 }): Promise<AutonomousStreamResult> {
@@ -145,10 +145,12 @@ export async function runAutonomousStreamSession(params: {
     system,
     initialMessages,
     tools,
-    abortSignal,
+    abortSignal: providedSignal,
     callbacks,
     options = {},
   } = params;
+
+  const abortSignal = providedSignal ?? new AbortController().signal;
 
   const maxRounds = options.maxRounds ?? 5;
   const maxStepsPerRound = options.maxStepsPerRound ?? 10;

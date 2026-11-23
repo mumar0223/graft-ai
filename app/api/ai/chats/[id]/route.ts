@@ -25,7 +25,11 @@ export async function GET(
       },
     });
 
-    if (!conversation || conversation.userId !== session.user.id) {
+    if (!conversation) {
+      return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+    }
+
+    if (conversation.userId !== session.user.id) {
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
@@ -79,7 +83,12 @@ export async function DELETE(
       where: { id },
     });
 
-    if (!conversation || conversation.userId !== session.user.id) {
+    if (!conversation) {
+      // Idempotent delete: already removed or never existed in DB
+      return NextResponse.json({ success: true, message: "Already removed" });
+    }
+
+    if (conversation.userId !== session.user.id) {
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
@@ -90,6 +99,50 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to delete conversation" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getVerifiedSession();
+  if (!session.isAuthenticated || !session.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await params;
+
+  try {
+    const body = await req.json();
+    const { title } = body;
+
+    const existing = await prisma.conversation.findUnique({
+      where: { id },
+    });
+
+    if (!existing) {
+      // Idempotent: already removed or never existed
+      return NextResponse.json({ success: true, message: "Already removed" });
+    }
+
+    if (existing.userId !== session.user.id) {
+      return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+    }
+
+    const updated = await prisma.conversation.update({
+      where: { id },
+      data: {
+        ...(typeof title === "string" ? { title: title.trim() } : {}),
+      },
+    });
+
+    return NextResponse.json({ conversation: updated });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err.message || "Failed to update conversation" },
+      { status: 500 }
+    );
   }
 }
 

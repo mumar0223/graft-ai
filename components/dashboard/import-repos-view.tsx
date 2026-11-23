@@ -15,6 +15,7 @@ import {
   Lock,
   Globe,
 } from "lucide-react";
+import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 
 interface GitHubRepoItem {
   id: string;
@@ -45,6 +46,7 @@ export function ImportReposView({
     new Set(connectedFullNames)
   );
   const [importingFullName, setImportingFullName] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<FloatingToastState | null>(null);
 
   const filteredRepos = initialGitHubRepos.filter(
     (repo) =>
@@ -77,7 +79,10 @@ export function ImportReposView({
       setConnectedSet((prev) => new Set([...prev, repo.fullName]));
       router.refresh();
     } catch (err: any) {
-      alert(err.message || "Could not import repository.");
+      setToast({
+        type: "ERROR",
+        message: err.message || "Could not import repository from GitHub.",
+      });
     } finally {
       setImportingFullName(null);
     }
@@ -214,6 +219,9 @@ export function ImportReposView({
         )}
       </div>
     </div>
+
+    {/* Floating Error Toast */}
+    <FloatingToast toast={toast} onDismiss={() => setToast(null)} />
   </div>
 );
 }

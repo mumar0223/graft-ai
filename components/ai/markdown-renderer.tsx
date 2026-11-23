@@ -30,13 +30,15 @@ interface MarkdownRendererProps {
 
 const mermaidCache = new Map<string, string>();
 let mermaidPromise: Promise<typeof import("mermaid").default> | null = null;
+let mermaidRenderQueue: Promise<void> = Promise.resolve();
+let mermaidRenderCounter = 0;
 
 function getMermaid() {
   if (!mermaidPromise) {
     mermaidPromise = import("mermaid").then((m) => {
       m.default.initialize({
         startOnLoad: false,
-        theme: "dark",
+        theme: "base",
         securityLevel: "loose",
         suppressErrorRendering: true,
         fontFamily: "var(--font-mono), monospace",
@@ -67,25 +69,258 @@ function getMermaid() {
   return mermaidPromise;
 }
 
-function cleanMermaidDomErrors() {
-  if (typeof document === "undefined") return;
-  try {
-    const errorEls = document.querySelectorAll(
-      "[id^='dmermaid'], .error-icon, .mermaid-error"
-    );
-    errorEls.forEach((el) => {
-      try {
-        el.remove();
-      } catch {
-        // ignore
-      }
+/**
+ * Isolated offscreen container passed as the 3rd arg to mermaid.render().
+ * - Positioned at -9999px offscreen -> zero scrollbars, zero bottom-of-page leaks.
+ * - Stage and host have real 1600x1200 layout dimensions and use visibility:hidden (NOT display:none)
+ *   -> SVG getBBox() and foreignObject text layout compute exact non-zero geometry every time.
+ */
+function getMermaidSandboxStage(): HTMLDivElement | null {
+  if (typeof document === "undefined") return null;
+
+  let host = document.getElementById("graft-mermaid-sandbox-host") as HTMLDivElement | null;
+  if (!host || !document.body.contains(host)) {
+    host = document.createElement("div");
+    host.id = "graft-mermaid-sandbox-host";
+    host.setAttribute("aria-hidden", "true");
+    Object.assign(host.style, {
+      position: "fixed",
+      left: "-9999px",
+      top: "-9999px",
+      width: "1600px",
+      height: "1200px",
+      visibility: "hidden",
+      pointerEvents: "none",
+      zIndex: "-9999",
     });
-  } catch {
-    // ignore
+
+    const stage = document.createElement("div");
+    stage.id = "graft-mermaid-sandbox-stage";
+    Object.assign(stage.style, {
+      width: "1600px",
+      height: "1200px",
+      position: "relative",
+    });
+
+    host.appendChild(stage);
+    document.body.appendChild(host);
   }
+
+  return host.querySelector("#graft-mermaid-sandbox-stage") as HTMLDivElement | null;
 }
 
+function enqueueMermaidRender<T>(task: () => Promise<T>): Promise<T> {
+  const result = mermaidRenderQueue.then(task, task);
+  mermaidRenderQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+}
+
+async function waitForFonts(timeoutMs = 300) {
+  if (typeof document === "undefined" || !("fonts" in document)) return;
+  await Promise.race([
+    document.fonts.ready.catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+function normalizeMermaidSvg(svg: string): string | null {
+  if (!svg || !svg.includes("<svg")) return null;
+  // Reject Mermaid's internal error SVGs so they never render or enter the cache
+  if (/aria-roledescription=["']error["']/i.test(svg) || /class=["'][^"']*error-icon/i.test(svg)) {
+    return null;
+  }
+
+  // Reject collapsed 0x0 / NaN viewBoxes so blank cards are never cached
+  const vbMatch = svg.match(/viewBox=["']([^"']+)["']/i);
+  if (vbMatch) {
+    const parts = vbMatch[1].trim().split(/[\s,]+/).map(Number);
+    if (parts.length === 4 && (Number.isNaN(parts[2]) || Number.isNaN(parts[3]) || parts[2] <= 0 || parts[3] <= 0)) {
+      return null;
+    }
+  }
+
+  return svg
+    .replace(/max-width:\s*[\d.]+px;?/gi, "max-width: 100%;")
+    .replace(/<svg\s+([^>]*)>/i, (_match, attrs: string) => {
+      let nextAttrs = attrs;
+      if (!/\bwidth=/i.test(nextAttrs)) {
+        nextAttrs = `width="100%" ${nextAttrs}`;
+      }
+      if (!/\bpreserveAspectRatio=/i.test(nextAttrs)) {
+        nextAttrs = `${nextAttrs} preserveAspectRatio="xMidYMid meet"`;
+      }
+      return `<svg ${nextAttrs}>`;
+    });
+}
+
+async function renderMermaidIsolated(rawChart: string): Promise<string | null> {
+  const existing = mermaidCache.get(rawChart);
+  if (existing) return existing;
+
+  return enqueueMermaidRender(async () => {
+    // Re-check cache in case an identical diagram finished ahead in the queue
+    const cached = mermaidCache.get(rawChart);
+    if (cached) return cached;
+
+    await waitForFonts(300);
+
+    const mermaid = await getMermaid();
+    const stage = getMermaidSandboxStage();
+    const renderId = `graft_diag_${++mermaidRenderCounter}`;
+
+    try {
+      if (typeof mermaid.parse === "function") {
+        const isValid = await mermaid.parse(rawChart, { suppressErrors: true });
+        if (!isValid) return null;
+      }
+
+      let svgResult: string | null = null;
+      try {
+        const res = stage
+          ? await mermaid.render(renderId, rawChart, stage)
+          : await mermaid.render(renderId, rawChart);
+        svgResult = res?.svg || null;
+      } catch {
+        // Safe fallback: retry standard offscreen render if stage failed
+        try {
+          const fallbackRes = await mermaid.render(`fallback_${renderId}`, rawChart);
+          svgResult = fallbackRes?.svg || null;
+        } catch {
+          return null;
+        }
+      }
+
+      const cleaned = svgResult ? normalizeMermaidSvg(svgResult) : null;
+      if (!cleaned) return null;
+
+      mermaidCache.set(rawChart, cleaned);
+      return cleaned;
+    } finally {
+      // Clean ONLY the sandbox stage and this specific renderId's temp node
+      if (stage) {
+        stage.replaceChildren();
+      }
+      const strayNode = document.getElementById(`d${renderId}`);
+      if (strayNode) {
+        strayNode.remove();
+      }
+      const strayFallback = document.getElementById(`dfallback_${renderId}`);
+      if (strayFallback) {
+        strayFallback.remove();
+      }
+    }
+  });
+}
+
+/**
+ * Pre-processes markdown content before passing to ReactMarkdown.
+ * Detects code fences with generic or empty language tags (```code, ```markdown, etc.)
+ * that enclose standard GFM markdown tables, and unwraps the fences so that
+ * remarkGfm and the native table renderer parse them into responsive styled HTML tables
+ * instead of raw monospace code blocks.
+ */
+function convertBoxTableToGfm(block: string): string {
+  const lines = block.trim().split(/\r?\n/);
+  if (lines.length < 2) return block;
+
+  const isBoxOrGridBorder = (l: string) => {
+    const t = l.trim();
+    return /^[┌┬┐├┼┤└┴┘╔╦╗╠╬╣╚╩╝─━═\s]+$/.test(t) || /^\+[+-=]+\+$/.test(t);
+  };
+
+  const isRow = (l: string) => {
+    const t = l.trim();
+    return (t.startsWith("│") && t.endsWith("│")) || (t.startsWith("|") && t.endsWith("|"));
+  };
+
+  const rows = lines.filter(isRow);
+  const borders = lines.filter(isBoxOrGridBorder);
+
+  // Standard GFM pipe table check
+  const isAllPipes = lines.every((line) => {
+    const trimmed = line.trim();
+    return trimmed.startsWith("|") && trimmed.endsWith("|");
+  });
+  if (isAllPipes) {
+    const hasDelimiter = lines.slice(1, 3).some((line) => {
+      return /^\|(?:\s*:?-+:?\s*\|)+$/.test(line.trim());
+    });
+    if (hasDelimiter) {
+      return `\n\n${block.trim()}\n\n`;
+    }
+  }
+
+  if (rows.length < 2 || borders.length < 2) return block;
+
+  let extractedTitle: string | null = null;
+  const cleanRows: string[] = [];
+
+  for (const line of lines) {
+    const t = line.trim();
+    if (isBoxOrGridBorder(t)) continue;
+    if (isRow(t)) {
+      const sep = t.startsWith("│") ? /[│┃║]/ : /\|/;
+      const cells = t.slice(1, -1).split(sep).map((c) => c.trim());
+      const nonEmpty = cells.filter(Boolean);
+
+      // Single non-empty cell in first row acts as banner title
+      if (nonEmpty.length === 1 && cleanRows.length === 0 && !extractedTitle) {
+        extractedTitle = nonEmpty[0];
+      } else {
+        cleanRows.push(`| ${cells.join(" | ")} |`);
+      }
+    }
+  }
+
+  if (cleanRows.length < 2) return block;
+
+  const headerCols = cleanRows[0].slice(1, -1).split("|").length;
+  const delimiterRow = `| ${Array(headerCols).fill("---").join(" | ")} |`;
+  const tableMd = [cleanRows[0], delimiterRow, ...cleanRows.slice(1)].join("\n");
+  const titlePrefix = extractedTitle ? `**${extractedTitle}**\n\n` : "";
+
+  return `\n\n${titlePrefix}${tableMd}\n\n`;
+}
+
+/**
+ * Pre-processes markdown content before passing to ReactMarkdown.
+ * Detects both fenced and raw unfenced ASCII grid tables and Unicode box-drawing tables,
+ * transforming them into standard GFM pipe markdown tables so that remarkGfm and
+ * the custom table renderer parse them into responsive styled HTML tables.
+ */
+export function normalizeTables(content: string): string {
+  if (!content) return content;
+  if (!/[│|┌\+]/.test(content)) return content;
+
+  // 1. Convert fenced code blocks containing pipe tables or box tables
+  let res = content.replace(
+    /(?:^|\n)```(?:code|markdown|md|text|txt|table)?\r?\n([\s\S]*?)\r?\n```(?=\r?\n|$)/gi,
+    (match, innerCode) => {
+      const converted = convertBoxTableToGfm(innerCode);
+      if (converted !== innerCode) {
+        return converted;
+      }
+      return match;
+    }
+  );
+
+  // 2. Convert unfenced raw Unicode box tables or ASCII grid tables in the text
+  const boxTableRegex = /(?:^|\n)([┌\+][─━═\-+┬╤\s]+[┐\+]\r?\n(?:[│\|├\+][^\n]*\r?\n)+[└\+][─━═\-+┴╧\s]+[┘\+])/g;
+  res = res.replace(boxTableRegex, (_match, tableBlock) => {
+    return convertBoxTableToGfm(tableBlock);
+  });
+
+  return res;
+}
+
+export const normalizeFencedTables = normalizeTables;
+
 export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps) {
+  const normalizedContent = React.useMemo(() => normalizeTables(content), [content]);
+
   return (
     <div className="w-full text-zinc-200 text-xs sm:text-[13px] leading-relaxed font-sans space-y-3 break-words select-text">
       <ReactMarkdown
@@ -162,7 +397,11 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
             return <th className="p-2.5 text-[11px] uppercase tracking-wider font-mono">{children}</th>;
           },
           td({ children }: any) {
-            return <td className="p-2.5 border-b border-[#28192D]/60 text-zinc-300 text-xs">{children}</td>;
+            return (
+              <td className="p-2.5 border-b border-[#28192D]/60 text-zinc-300 text-xs whitespace-normal break-words align-top">
+                {children}
+              </td>
+            );
           },
           h1({ children }: any) {
             return <h1 className="text-base font-extrabold text-white mt-4 mb-2 tracking-tight">{children}</h1>;
@@ -208,7 +447,7 @@ export function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps
           },
         }}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
     </div>
   );
@@ -383,58 +622,33 @@ function MermaidBlock({ chart, isStreaming }: { chart: string; isStreaming?: boo
   const [isLightboxOpen, setIsLightboxOpen] = React.useState(false);
 
   React.useEffect(() => {
+    const cached = mermaidCache.get(rawChart) ?? null;
+    setSvgHtml(cached);
+    setHasSyntaxError(false);
+
+    if (cached) return;
+
     let isMounted = true;
+    // Only debounce while actively streaming; render immediately on page/chat reload
+    const delay = isStreaming ? 200 : 0;
+
     const timer = setTimeout(async () => {
       try {
-        const cached = mermaidCache.get(rawChart);
-        if (cached) {
-          if (isMounted) {
-            setSvgHtml(cached);
-            setHasSyntaxError(false);
-          }
-          return;
-        }
+        const rendered = await renderMermaidIsolated(rawChart);
+        if (!isMounted) return;
 
-        const mermaid = await getMermaid();
-        
-        // Pre-validate diagram syntax if parse is supported
-        if (typeof mermaid.parse === "function") {
-          const isValid = await mermaid.parse(rawChart, { suppressErrors: true });
-          if (!isValid) {
-            cleanMermaidDomErrors();
-            return;
-          }
-        }
-
-        const renderId = `graft_diag_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
-        const { svg } = await mermaid.render(renderId, rawChart);
-        cleanMermaidDomErrors();
-
-        // Ensure max-width is 100% and SVG has explicit responsive dimensions so it never collapses to 0px
-        const cleanedSvg = svg
-          .replace(/max-width:\s*[\d.]+px;?/gi, "max-width: 100%;")
-          .replace(/<svg\s+([^>]*)\s*>/i, (match, attrs) => {
-            let nextAttrs = attrs;
-            if (!nextAttrs.includes("width=")) {
-              nextAttrs = `width="100%" ${nextAttrs}`;
-            }
-            return `<svg ${nextAttrs}>`;
-          });
-        mermaidCache.set(rawChart, cleanedSvg);
-
-        if (isMounted) {
-          setSvgHtml(cleanedSvg);
+        if (rendered) {
+          setSvgHtml(rendered);
           setHasSyntaxError(false);
+        } else if (!isStreaming) {
+          setHasSyntaxError(true);
         }
-      } catch (_err) {
-        cleanMermaidDomErrors();
-        if (isMounted) {
-          if (!isStreaming) {
-            setHasSyntaxError(true);
-          }
+      } catch {
+        if (isMounted && !isStreaming) {
+          setHasSyntaxError(true);
         }
       }
-    }, 150);
+    }, delay);
 
     return () => {
       isMounted = false;

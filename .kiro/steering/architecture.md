@@ -322,3 +322,33 @@ inclusion: always
 ## Visual Polish Rules
 
 - Remove the glowing red ping-dot animation from the Flame logo across `components/dashboard/dashboard-sidebar.tsx`, `components/navigation/landing-navbar.tsx`, and `components/landing/showcase/agent-studio-showcase.tsx`. The static Flame mark remains; no animated status dot should imply background activity on the brand icon.
+
+## Agent Studio Multi-Chat Streaming and Session Isolation
+
+- `components/agent-studio/agent-studio-view.tsx` and `components/ai/ai-chat-sidebar.tsx` isolate stream state with unique view keys. Saved chats use `viewKey = chatId`; unsaved chats use a regenerated `draftKey = draft-<uuid>` from each `handleNewChat()` call. Singleton draft identifiers such as `__in_flight_new__` are prohibited.
+- Per-chat readiness is `isCurrentChatStreaming = Boolean(activeStreamMap[activeViewKey]?.isStreaming)`. Switching chats or opening a new draft never inherits another session's loader, while background streams continue uninterrupted.
+- `executeStream` and `streamAssistantTurn` perform identity-safe cleanup by deleting a stream only when `activeStreamsRef.current.get(currentAssignedChatId) === initialSession`. A newer stream for the same conversation cannot be erased by an older completion or abort.
+- Clean EOF without an explicit terminal event commits partial assistant text as done. `AbortError` exits silently and must not create a false error bubble.
+
+## Continuous Assistant Identity and Intent-Aware Reading Mode
+
+- Assistant turns mount once directly inside `messages` with a stable `clientKey` such as `turn-<uuid>`. Token deltas update that item in place, and completion only flips `isStreaming` to false. A sibling `streamingAssistant` block outside `messages.map()` is prohibited because it remounts `ThinkingAccordion`, `SwarmTabs`, and `MermaidBlock`.
+- `useLayoutEffect` follows `[messages, streamingAssistant?.text]` after paint while `isProgrammaticScrollRef` prevents internal scroll changes from being interpreted as user input.
+- Reading mode is latched only by physical user gestures such as `onWheel` with `deltaY < 0` or an upward touch swipe. Passive layout expansion and distance checks must never latch it. While latched, the viewport remains stationary and the `Scroll to Bottom` button stays visible without flicker.
+- Reading mode unlatches at `distanceFromBottom <= 32px` or when the user activates `Scroll to Bottom`, after which post-paint streaming auto-scroll resumes. The button renders only for a non-empty, actually scrollable viewport.
+
+## Mermaid Rendering and Isolated Offscreen Sandbox
+
+- Mermaid renders through `getMermaidSandboxStage()` using a fixed offscreen stage: `position: fixed`, `left: -9999px`, `top: -9999px`, `width: 1600px`, `height: 1200px`, `visibility: hidden`, `pointerEvents: none`, and a negative z-index. Zero-width/zero-height measuring hosts and `overflow: hidden` stages are prohibited.
+- Initialize Mermaid with `theme: "base"` so the custom `#FF2A5F` and `#140D18` variables are not overridden by a dark preset. Queue renders through `enqueueMermaidRender` in FIFO order to avoid parser-state races.
+- `renderMermaidIsolated` must include a safe fallback pass without the stage when measurement fails. Rendering errors must remain visible as the fixed source/error state rather than silently producing a blank card.
+
+## Universal Markdown Table Normalization
+
+- `components/ai/markdown-renderer.tsx` runs `normalizeTables(content)` before ReactMarkdown. It detects fenced and raw unfenced ASCII grid tables and Unicode box-drawing tables, converts separators to GFM pipes, extracts full-width single-cell banners as bold headings, inserts delimiter rows, and strips border/corner characters.
+- Normalized tables render through `remarkGfm` and the custom responsive table components with crimson borders, Obsidian backgrounds, and monospace uppercase headers. User bubbles wrap unbroken text with `max-w-[85%] break-words [overflow-wrap:anywhere]`; table content routes through MarkdownRenderer to prevent horizontal overflow.
+
+## Brand Assets and GitHub Disconnect Lifecycle
+
+- The application uses Graft AI flame assets for `app/icon.png`, `app/apple-icon.png`, `app/favicon.ico`, `public/favicon.ico`, `public/site.webmanifest`, and `public/og-image.png`; default Next.js/Vercel favicon assets are retired.
+- `POST /api/github/disconnect` clears the authenticated user's GitHub credentials and invokes the webhook cleanup lifecycle so connected repositories do not retain orphaned Graft hooks or OAuth tokens. Account disconnect and reconnect flows remain server-side and user-scoped.

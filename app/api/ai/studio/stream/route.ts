@@ -270,7 +270,6 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
               system: systemPrompt,
               initialMessages: rawMessages,
               tools,
-              abortSignal: req.signal,
               callbacks: {
                 onThoughtDelta: (delta) => {
                   fullThoughtsText += delta;
@@ -317,7 +316,8 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
               }
             : activeInteractiveUi || preservedInteractiveUi || null;
 
-          if (!req.signal.aborted) {
+          // Unconditionally persist to PostgreSQL with safe catch (handles mid-stream deletion gracefully)
+          try {
             if (isToolContinuation && existingAssistantMessage) {
               // Update the existing assistant message in PostgreSQL with submitted tool state
               finalAssistantMessageId = existingAssistantMessage.id;
@@ -352,17 +352,19 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
               });
               finalAssistantMessageId = createdMsg.id;
             }
-
-            sendEvent("done", {
-              conversationId: convId,
-              assistantMessageId: finalAssistantMessageId,
-              durationSeconds: totalDuration,
-              thoughts: combinedThoughts,
-              toolCalls: Array.from(toolCallsMap.values()),
-              subAgentTabs,
-              interactiveUi: resolvedInteractiveUi || null,
-            });
+          } catch (persistErr) {
+            console.warn("[Studio Stream] Failed to persist message (conversation may have been deleted):", persistErr);
           }
+
+          sendEvent("done", {
+            conversationId: convId,
+            assistantMessageId: finalAssistantMessageId,
+            durationSeconds: totalDuration,
+            thoughts: combinedThoughts,
+            toolCalls: Array.from(toolCallsMap.values()),
+            subAgentTabs,
+            interactiveUi: resolvedInteractiveUi || null,
+          });
 
           safeClose();
         } catch (err) {
