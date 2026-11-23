@@ -19,11 +19,12 @@ import { Activity, BarChart3, Layers, PieChart as PieIcon } from "lucide-react";
 import type {
   DashboardRepoComparisonPoint,
   DashboardStackBreakdownItem,
-  DashboardTimelinePoint,
 } from "@/lib/dashboard/cockpit-data";
+import { buildTimeline, type DashboardActivityEvents } from "@/lib/dashboard/timeline";
 
 interface DashboardAnalyticsGridProps {
-  timelineData: DashboardTimelinePoint[];
+  activity: DashboardActivityEvents;
+  serverTimestamp: number;
   repoComparisonData: DashboardRepoComparisonPoint[];
   stackBreakdown: DashboardStackBreakdownItem[];
   findingTotals: {
@@ -35,13 +36,25 @@ interface DashboardAnalyticsGridProps {
 }
 
 export function DashboardAnalyticsGrid({
-  timelineData,
+  activity,
+  serverTimestamp,
   repoComparisonData,
   stackBreakdown,
   findingTotals,
 }: DashboardAnalyticsGridProps) {
   const [windowDays, setWindowDays] = React.useState<7 | 14>(7);
-  const [timelineMode, setTimelineMode] = React.useState<"findings" | "sweeps">("findings");
+  const [timelineMode, setTimelineMode] = React.useState<"findings" | "sweeps" | "prs">("findings");
+
+  // Server render and first client render use UTC; after mount, group by the browser's local day.
+  const [clock, setClock] = React.useState({ now: serverTimestamp, tz: 0 });
+  React.useEffect(() => {
+    const timer = setTimeout(() => setClock({ now: Date.now(), tz: new Date().getTimezoneOffset() }), 0);
+    return () => clearTimeout(timer);
+  }, [serverTimestamp]);
+  const timelineData = React.useMemo(
+    () => buildTimeline(activity, clock.now, clock.tz),
+    [activity, clock]
+  );
 
   const visibleTimeline = React.useMemo(
     () => (windowDays === 7 ? timelineData.slice(-7) : timelineData),
@@ -55,7 +68,8 @@ export function DashboardAnalyticsGrid({
           d.findingsFlagged > 0 ||
           d.findingsResolved > 0 ||
           d.sweepsCompleted > 0 ||
-          d.sweepsFailed > 0
+          d.sweepsFailed > 0 ||
+          d.prsOpened > 0
       ),
     [visibleTimeline]
   );
@@ -63,7 +77,7 @@ export function DashboardAnalyticsGrid({
   const lifecyclePieData = React.useMemo(() => {
     const items = [
       { name: "Pending", value: findingTotals.pending, color: "#F59E0B" },
-      { name: "Patched (Staged)", value: findingTotals.patched, color: "#FF2A5F" },
+      { name: "Patch Ready", value: findingTotals.patched, color: "#FF2A5F" },
       { name: "PR Opened", value: findingTotals.prOpened, color: "#10B981" },
     ].filter((d) => d.value > 0);
     return items;
@@ -80,11 +94,13 @@ export function DashboardAnalyticsGrid({
               <h3 className="text-sm font-bold text-foreground">
                 {timelineMode === "findings"
                   ? "Deprecation Discovery & Resolution Activity"
-                  : "Modernization Sweep Execution Volume"}
+                  : timelineMode === "sweeps"
+                  ? "Modernization Sweep Outcomes"
+                  : "Pull Requests Opened"}
               </h3>
             </div>
             <p className="text-xs text-muted-foreground font-sans mt-0.5">
-              Real PostgreSQL event telemetry over the last {windowDays} days
+              Real PostgreSQL events over the last {windowDays} days, grouped by your local day
             </p>
           </div>
 
@@ -112,6 +128,17 @@ export function DashboardAnalyticsGrid({
               >
                 Sweeps
               </button>
+              <button
+                type="button"
+                onClick={() => setTimelineMode("prs")}
+                className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
+                  timelineMode === "prs"
+                    ? "bg-[#FF2A5F] text-white font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                PRs
+              </button>
             </div>
 
             <div className="flex items-center rounded-lg border border-border/80 bg-secondary/50 p-0.5 text-[11px] font-mono">
@@ -137,7 +164,7 @@ export function DashboardAnalyticsGrid({
           {!hasTimelineActivity && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
               <span className="rounded-lg border border-border/70 bg-[#0E0812]/90 px-3 py-1.5 text-[11px] font-mono text-muted-foreground">
-                0 {timelineMode === "findings" ? "deprecation findings" : "pipeline sweeps"} logged in the last {windowDays} days
+                0 {timelineMode === "findings" ? "deprecation findings" : timelineMode === "sweeps" ? "pipeline sweeps" : "pull requests"} logged in the last {windowDays} days
               </span>
             </div>
           )}
@@ -179,19 +206,29 @@ export function DashboardAnalyticsGrid({
                   <Area
                     type="monotone"
                     dataKey="findingsResolved"
-                    name="Patched / PR Opened"
+                    name="Resolved (PR Opened)"
                     stroke="#10B981"
                     strokeWidth={2.5}
                     fill="url(#dashEmeraldGrad)"
                     isAnimationActive={false}
                   />
                 </>
+              ) : timelineMode === "prs" ? (
+                <Area
+                  type="monotone"
+                  dataKey="prsOpened"
+                  name="PRs Opened"
+                  stroke="#FF2A5F"
+                  strokeWidth={2.5}
+                  fill="url(#dashCrimsonGrad)"
+                  isAnimationActive={false}
+                />
               ) : (
                 <>
                   <Area
                     type="monotone"
                     dataKey="sweepsCompleted"
-                    name="Sweeps Completed"
+                    name="Sweeps Passed"
                     stroke="#10B981"
                     strokeWidth={2.5}
                     fill="url(#dashEmeraldGrad)"
@@ -216,12 +253,14 @@ export function DashboardAnalyticsGrid({
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-[#FF2A5F]" />
-              {timelineMode === "findings" ? "Flagged Symbols" : "Failed Runs"}
+              {timelineMode === "findings" ? "Flagged Symbols" : timelineMode === "sweeps" ? "Failed Runs" : "PRs Opened"}
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
-              {timelineMode === "findings" ? "Patched / PR Opened" : "Completed Sweeps"}
-            </span>
+            {timelineMode !== "prs" && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
+                {timelineMode === "findings" ? "Resolved (PR Opened)" : "Passed Sweeps"}
+              </span>
+            )}
           </div>
           <span>Synced with PostgreSQL</span>
         </div>
@@ -242,7 +281,7 @@ export function DashboardAnalyticsGrid({
             </span>
           </div>
           <p className="text-xs text-muted-foreground font-sans mt-0.5">
-            Live breakdown of staged patches, open PRs, and scanned targets
+            Unique findings by state: pending, patch ready for review, and resolved by a PR
           </p>
         </div>
 

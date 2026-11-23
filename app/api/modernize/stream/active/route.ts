@@ -1,10 +1,9 @@
 import { NextRequest } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { isStaleRun, STALE_RUN_ERROR } from "@/lib/automation/pipeline-stages";
 
 export const dynamic = "force-dynamic";
-
-const STALE_JOB_MS = 3 * 60 * 1000;
 
 async function loadUserJobsSnapshot(userId: string) {
   const now = Date.now();
@@ -20,27 +19,21 @@ async function loadUserJobsSnapshot(userId: string) {
     },
   });
 
-  // Auto-recover stale RUNNING or QUEUED jobs stuck for > 3 minutes
+  // Recover active runs that have made no stage progress for 10 minutes
   const staleIds: string[] = [];
   for (const job of jobs) {
-    if (
-      (job.status === "RUNNING" || job.status === "QUEUED") &&
-      now - job.startedAt.getTime() > STALE_JOB_MS
-    ) {
+    if (isStaleRun(job, now)) {
       staleIds.push(job.id);
       job.status = "FAILED";
-      job.error = "Execution timeout exceeded. Sweep can be re-run.";
+      job.error = STALE_RUN_ERROR;
     }
   }
 
   if (staleIds.length > 0) {
     await prisma.scanJob
       .updateMany({
-        where: { id: { in: staleIds } },
-        data: {
-          status: "FAILED",
-          error: "Execution timeout exceeded. Sweep can be re-run.",
-        },
+        where: { id: { in: staleIds }, userId },
+        data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date(now) },
       })
       .catch(() => {});
   }
@@ -73,6 +66,7 @@ async function loadUserJobsSnapshot(userId: string) {
   return {
     activeCount: activeJobs.length,
     jobs: formatted,
+    serverNow: Date.now(),
   };
 }
 

@@ -31,8 +31,10 @@ inclusion: always
 ## Analytics Cockpit Content
 
 - The global health header shows the user greeting, connected monorepo summary, and a health scorecard computed from real scan data by `getHealthGrade()`: Grade A at 90+, Grade B at 75+, Grade C at 60+, and `Pending First Scan` when no repository has a persisted score. Never hardcode a sample score.
-- Render four telemetry cards: Connected Repositories, Active Deprecations, Nightly Sweeps, and Verified PRs.
-- Render visual analytics: a 7-Day flagged-versus-resolved bar chart and a deprecation distribution breakdown.
+- Render four telemetry cards: Connected Repositories (scanned, scheduled, On Push), Active Deprecations (patch ready, pending, resolved), Modernization Sweeps (passed, failed, pass rate), and Verified PRs (PR records, awaiting review).
+- Below the cards, `DashboardOperationsPanels` renders Pipeline Run Timing (average full run plus per-stage average/slowest bars with a crimson Slowest tag), Sweep Outcomes & Triggers (PR Opened/Staged/Failed/Running bar, trigger chips, Stage 4 E2B vs Static AST verification counts), Awaiting Your Review (staged runs with crimson `See Code Diff` links), and Pull Requests Opened (source chips and recent PRs with safe GitHub links). They use the standard `rounded-2xl border-border/70 bg-card/75 backdrop-blur-xl` card surface.
+- Render visual analytics: a 7/14-day Findings (flagged vs resolved), Sweeps (passed vs failed), and PRs chart grouped by the browser's local day, and a findings lifecycle breakdown labelled Pending, Patch Ready, and PR Opened.
+- The repository table shows each repository's last run result (PR Opened, Staged, Failed, Running) linking to that run's pipeline page, and the next scheduled run.
 - Render a Connected Repositories table with repository, branch, health score, flags, interactive nightly cron state, last sweep, and actions.
 - Render a Discovered Deprecations audit table with file and line, deprecated syntax, modern target, severity, and PR status.
 - Use Hyper Crimson tokens for active modernization state and emerald accents for verified, healthy, or ready state. Keep tables readable at full remaining viewport width.
@@ -94,6 +96,9 @@ inclusion: always
 - The automation overview uses filterable repository cards on the left and a sticky five-stage pipeline card on the right.
 - The schedule view uses a searchable repository selector, armed switch, recurrence cadence controls, and exact hour/minute/second plus AM/PM pickers.
 - The pipeline view is a full-page diagnostics cockpit with stage status, stage-specific duration, tool calls, logs, and live SSE updates. Keep the selected stage stable after a user click.
+- Stage badges come from `components/dashboard/pipeline-stage-parts.tsx`: crimson RUNNING with a live server-anchored timer, emerald DONE, amber STAGED with a `FileDiff` icon, rose FAILED, and neutral PENDING. The diagnostics metric cards show Stage Duration, Stage Status, and either Verify Attempts (Stage 4, with E2B or Static AST mode) or the stage's Tool Calls count. No hardcoded retry or concurrency values.
+- A staged Stage 5 shows a small crimson `See Code Diff` link on its row and a full-width `See Code Diff & Approve Push` button in the stage detail section, on both the automations card and the full pipeline page. An opened PR shows an emerald `View PR #N ↗` link.
+- Spinning icons use `RotateCw` with `animate-spin` so the arrow turns in the direction it points. Do not pair `RotateCcw` with `animate-spin`.
 - Stage colors follow the existing Hyper Crimson/Deep Obsidian language, with emerald for completed/healthy states, crimson for active modernization, amber for warnings, and neutral slate for pending stages.
 - `components/ui/custom-dropdown.tsx` must render menus through `createPortal` into `document.body`, position them from `getBoundingClientRect()` with fixed coordinates, flip above the trigger when needed, and use a high z-index so parent cards never stretch or clip the menu.
 - Searchable dropdowns autofocus their inline search on open and filter labels/descriptions live. Non-searchable schedule pickers must remain compact option selectors.

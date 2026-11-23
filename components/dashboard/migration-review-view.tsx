@@ -18,7 +18,7 @@ import {
   Copy,
   Check,
   Search,
-  RotateCcw,
+  RotateCw,
 } from "lucide-react";
 
 export interface DeprecationFindingItem {
@@ -519,7 +519,7 @@ export function MigrationReviewView({
             >
               {isPushing ? (
                 <>
-                  <RotateCcw className="h-3.5 w-3.5 animate-spin" />
+                  <RotateCw className="h-3.5 w-3.5 animate-spin" />
                   <span>Pushing PR...</span>
                 </>
               ) : (

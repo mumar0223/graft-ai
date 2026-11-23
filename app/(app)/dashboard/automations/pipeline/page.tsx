@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { AutomationsPipelineView } from "@/components/dashboard/automations-pipeline-view";
 
 interface PipelinePageProps {
-  searchParams: Promise<{ repo?: string }>;
+  searchParams: Promise<{ repo?: string; job?: string }>;
 }
 
 export default async function AutomationsPipelinePage({ searchParams }: PipelinePageProps) {
@@ -14,7 +14,7 @@ export default async function AutomationsPipelinePage({ searchParams }: Pipeline
     redirect("/login");
   }
 
-  const { repo: repoId } = await searchParams;
+  const { repo: repoId, job: jobId } = await searchParams;
 
   const repo = repoId
     ? await prisma.repository.findFirst({
@@ -29,6 +29,14 @@ export default async function AutomationsPipelinePage({ searchParams }: Pipeline
     redirect("/dashboard/automations");
   }
 
+  // Only pass a run that belongs to this user and repository.
+  const ownedJob = jobId
+    ? await prisma.scanJob.findFirst({
+        where: { id: jobId, userId: session.user.id, repositoryId: repo.id },
+        select: { id: true },
+      })
+    : null;
+
   return (
     <AutomationsPipelineView
       repository={{
@@ -38,7 +46,7 @@ export default async function AutomationsPipelinePage({ searchParams }: Pipeline
         defaultBranch: repo.defaultBranch || "main",
         language: repo.language || "TypeScript",
       }}
+      initialJobId={ownedJob?.id}
     />
   );
 }
-

@@ -1,10 +1,15 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
+import { readStageLogs } from "@/lib/automation/pipeline-stages";
 
 export interface PushFileUpdate {
   path: string;
   content: string;
 }
+
+/** Where a pull request was opened from. Stored on every PullRequest row. */
+export type PullRequestSource = "PIPELINE" | "REVIEW" | "AGENT_STUDIO" | "SECURITY";
 
 export interface PushGitHubPrOptions {
   userId: string;
@@ -16,6 +21,82 @@ export interface PushGitHubPrOptions {
   prBody?: string;
   commitMessage?: string;
   files?: PushFileUpdate[];
+  /** Which surface opened the PR. Defaults to REVIEW. */
+  source?: PullRequestSource;
+  /** Create the "Pull Request Created" notification. Defaults to true. */
+  notify?: boolean;
+}
+
+function findingKey(f: { filePath: string; symbolName: string }): string {
+  return `${cleanPath(f.filePath)}::${f.symbolName}`;
+}
+
+/**
+ * Records the opened PR and links it to the owned run. A staged run becomes
+ * COMPLETED and its Stage 5 record carries the PR link, so every pipeline view
+ * shows "View PR" after a push from any surface.
+ */
+async function recordOpenedPullRequest(opts: {
+  userId: string;
+  repositoryId: string;
+  scanJobId?: string;
+  number: number;
+  url: string;
+  title: string;
+  branchName: string;
+  source: PullRequestSource;
+  filesChanged: number;
+}): Promise<void> {
+  const ownedJob = opts.scanJobId
+    ? await prisma.scanJob
+        .findFirst({
+          where: { id: opts.scanJobId, userId: opts.userId, repositoryId: opts.repositoryId },
+          select: { id: true, status: true, stageLogs: true },
+        })
+        .catch(() => null)
+    : null;
+
+  if (opts.number > 0 && opts.url) {
+    await prisma.pullRequest
+      .upsert({
+        where: { repositoryId_number: { repositoryId: opts.repositoryId, number: opts.number } },
+        create: {
+          userId: opts.userId,
+          repositoryId: opts.repositoryId,
+          scanJobId: ownedJob?.id ?? null,
+          number: opts.number,
+          url: opts.url,
+          title: opts.title.slice(0, 300),
+          branchName: opts.branchName.slice(0, 200),
+          source: opts.source,
+          filesChanged: opts.filesChanged,
+        },
+        update: {},
+      })
+      .catch(() => {});
+  }
+
+  if (!ownedJob) return;
+  const logs = readStageLogs(ownedJob.stageLogs);
+  await prisma.scanJob
+    .update({
+      where: { id: ownedJob.id },
+      data: {
+        summary: `Approved & pushed to GitHub PR #${opts.number}: ${opts.url}`,
+        ...(ownedJob.status === "STAGED" ? { status: "COMPLETED" } : {}),
+        stageLogs: {
+          ...logs,
+          step5: {
+            ...logs.step5,
+            status: "completed",
+            prUrl: opts.url,
+            prNumber: opts.number,
+            branchName: opts.branchName,
+          },
+        } as unknown as Prisma.InputJsonValue,
+      },
+    })
+    .catch(() => {});
 }
 
 export interface PrePushDiagnostics {
@@ -693,41 +774,52 @@ export async function pushGitHubMigrationPr(
     const prUrl = String(prData.html_url || "");
     const prNumber = Number(prData.number || 0);
 
-    // 4. Sync findings, scan job, and notification
+    // 4. Sync findings, scan job, PR record, and notification
     if (matchedFindingIds.length > 0) {
+      // Older sweeps could save the same package twice; the PR resolves every copy.
+      const appliedKeys = new Set(
+        findings.filter((f) => matchedFindingIds.includes(f.id)).map(findingKey)
+      );
+      const resolvedIds = findings
+        .filter((f) => matchedFindingIds.includes(f.id) || appliedKeys.has(findingKey(f)))
+        .map((f) => f.id);
       await prisma.deprecationFinding.updateMany({
         where: {
+          userId,
           repositoryId: repo.id,
-          id: { in: matchedFindingIds },
+          id: { in: resolvedIds },
         },
-        data: { status: "PR_OPENED" },
+        data: { status: "PR_OPENED", resolvedAt: new Date() },
       });
     }
 
-    if (scanJobId) {
-      await prisma.scanJob
-        .update({
-          where: { id: scanJobId },
+    await recordOpenedPullRequest({
+      userId,
+      repositoryId: repo.id,
+      scanJobId,
+      number: prNumber,
+      url: prUrl,
+      title: prTitle,
+      branchName,
+      source: opts.source ?? "REVIEW",
+      filesChanged: committedFiles.length,
+    });
+
+    if (opts.notify !== false) {
+      await prisma.notification
+        .create({
           data: {
-            summary: `Approved & pushed to GitHub PR #${prNumber}: ${prUrl}`,
+            userId,
+            title: `Pull Request Created: ${repo.name}`,
+            message: `Pushed ${committedFiles.length} updated file(s) to GitHub PR #${prNumber}.`,
+            type: "SUCCESS",
+            details: `Branch: ${branchName} | PR: ${prUrl}`,
+            actionUrl: prUrl,
+            actionLabel: "View on GitHub",
           },
         })
         .catch(() => {});
     }
-
-    await prisma.notification
-      .create({
-        data: {
-          userId,
-          title: `Pull Request Created: ${repo.name}`,
-          message: `Pushed ${committedFiles.length} updated file(s) to GitHub PR #${prNumber}.`,
-          type: "SUCCESS",
-          details: `Branch: ${branchName} | PR: ${prUrl}`,
-          actionUrl: prUrl,
-          actionLabel: "View on GitHub",
-        },
-      })
-      .catch(() => {});
 
     return {
       ok: true,

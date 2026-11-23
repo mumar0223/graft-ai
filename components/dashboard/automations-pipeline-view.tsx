@@ -4,64 +4,27 @@ import * as React from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  RotateCcw,
+  RotateCw,
   Play,
   CheckCircle2,
   AlertTriangle,
   FolderGit2,
-  Cpu,
   Layers,
   Terminal,
   ExternalLink,
   GitBranch,
   Lock,
+  FileDiff,
 } from "lucide-react";
-
-export type PipelineStageDef = {
-  id: number;
-  name: string;
-  subtitle: string;
-  key: string;
-  details: string;
-};
-
-const STAGE_DEFINITIONS: PipelineStageDef[] = [
-  {
-    id: 1,
-    name: "Dependency Sentinel",
-    subtitle: "Package manifest & semver drift audit",
-    key: "step1",
-    details: "Scans package.json and lockfile to detect drifted dependencies and breaking major changes.",
-  },
-  {
-    id: 2,
-    name: "Deep AST Archaeologist",
-    subtitle: "Traversing code AST for @deprecated symbols",
-    key: "step2",
-    details: "Performs deep Babel/TypeScript AST static analysis to spot deprecated APIs and runtime risks.",
-  },
-  {
-    id: 3,
-    name: "AI Codemod Synthesizer",
-    subtitle: "AI Agents system executing tool calls & diffs",
-    key: "step3",
-    details: "Autonomous AI Agents invoke tools to author modern replacement patches preserving business invariants.",
-  },
-  {
-    id: 4,
-    name: "Isolated Sandbox Verification",
-    subtitle: "Isolated test & typecheck (Auto-retries 3x)",
-    key: "step4",
-    details: "Simulates isolated Docker test runner with 3x auto-retry policy. Halts and alerts if all 3 fail.",
-  },
-  {
-    id: 5,
-    name: "Autonomous PR Generation",
-    subtitle: "Branch creation & verified GitHub PR synthesis",
-    key: "step5",
-    details: "Pushes verified modernization branch to GitHub and formats complete PR summary with test receipts.",
-  },
-];
+import { usePipelineRun, useServerNow } from "@/hooks/use-pipeline-run";
+import {
+  PIPELINE_STAGE_DEFINITIONS,
+  STAGE_BADGE_CLASS,
+  STAGE_BADGE_LABEL,
+  STAGE_TIME_CLASS,
+  Stage5Action,
+  getStageView,
+} from "./pipeline-stage-parts";
 
 interface AutomationsPipelineViewProps {
   repository: {
@@ -71,181 +34,60 @@ interface AutomationsPipelineViewProps {
     defaultBranch: string;
     language?: string | null;
   };
+  initialJobId?: string;
 }
+
+const STATUS_TEXT_CLASS = {
+  pending: "text-muted-foreground",
+  running: "text-crimson",
+  done: "text-emerald-400",
+  staged: "text-amber-400",
+  failed: "text-rose-400",
+} as const;
 
 export function AutomationsPipelineView({
   repository,
+  initialJobId,
 }: AutomationsPipelineViewProps) {
-  const [scanJob, setScanJob] = React.useState<any>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [isTriggering, setIsTriggering] = React.useState(false);
-  const [selectedStageId, setSelectedStageId] = React.useState<number>(1);
-  const [pipelineToast, setPipelineToast] = React.useState<{
-    type: "SUCCESS" | "ERROR";
-    message: string;
-    actionUrl?: string;
-  } | null>(null);
-  const userSelectedStageRef = React.useRef<boolean>(false);
-  const eventSourceRef = React.useRef<EventSource | null>(null);
+  const {
+    run,
+    isTriggering,
+    isRunning,
+    serverOffsetMs,
+    toast,
+    dismissToast,
+    trigger,
+    selectedStageId,
+    selectStage,
+  } = usePipelineRun({
+    repositoryId: repository.id,
+    repositoryName: repository.name,
+    initialJobId,
+  });
 
-  // Connect via Server-Sent Events (SSE) Stream - Zero polling intervals
-  const connectSse = React.useCallback((targetJobId?: string) => {
-    if (!repository?.id) return;
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
-
-    const url = targetJobId
-      ? `/api/modernize/stream?repositoryId=${repository.id}&scanJobId=${targetJobId}`
-      : `/api/modernize/stream?repositoryId=${repository.id}`;
-
-    try {
-      const es = new EventSource(url);
-      eventSourceRef.current = es;
-
-      es.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          setScanJob(data.scanJob || null);
-          if (data.scanJob) {
-            if (!userSelectedStageRef.current && data.scanJob.stage) {
-              setSelectedStageId(data.scanJob.stage);
-            }
-          }
-        } catch {
-          // ignore
-        } finally {
-          setLoading(false);
-        }
-      };
-
-      es.addEventListener("done", (event: any) => {
-        try {
-          const data = JSON.parse(event.data);
-          const job = data.scanJob || null;
-          setScanJob(job);
-
-          if (job?.status === "COMPLETED") {
-            setPipelineToast({
-              type: "SUCCESS",
-              message: "All 5 stages completed! Exit Code 0 in Cloud Micro-VM.",
-              actionUrl: `/dashboard/migration-studio/review?repo=${repository.id}${job.id ? `&job=${job.id}` : ""}`,
-            });
-            window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
-          } else if (job?.status === "FAILED") {
-            setPipelineToast({
-              type: "ERROR",
-              message: job.summary || job.error || "Pipeline sweep failed.",
-            });
-            window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
-          }
-        } catch {
-          // ignore
-        } finally {
-          setLoading(false);
-        }
-      });
-
-      es.onerror = () => {
-        setLoading(false);
-      };
-    } catch {
-      setLoading(false);
-    }
-  }, [repository?.id]);
-
-  React.useEffect(() => {
-    if (!repository?.id) return;
-
-    setScanJob(null);
-    userSelectedStageRef.current = false;
-    setSelectedStageId(1);
-    setLoading(true);
-    connectSse();
-
-    return () => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
-    };
-  }, [repository?.id, connectSse]);
-
-  // Handle Trigger Sweep (Immediate real-time feedback, trigger Inngest workflow)
-  const handleTriggerSweep = async () => {
-    setIsTriggering(true);
-    setPipelineToast(null);
-    userSelectedStageRef.current = false;
-    setScanJob({
-      status: "RUNNING",
-      stage: 1,
-      currentStageName: "Dependency Sentinel",
-      stageLogs: {
-        step1: {
-          logs: [
-            `[DependencySentinel] Starting fresh modernization sweep for ${repository.name}...`,
-            `[DependencySentinel] Connecting Inngest event loop and auditing package manifests...`,
-          ],
-          toolCalls: ["read_package_manifest"],
-          status: "running",
-        },
-      },
-      toolCalls: ["read_package_manifest"],
-    });
-    setSelectedStageId(1);
-    activeStageStartRef.current = Date.now();
-    setActiveStageElapsed(0);
-
-    try {
-      const res = await fetch("/api/modernize/trigger", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repositoryId: repository.id }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data?.scanJobId) {
-        connectSse(data.scanJobId);
-      }
-    } catch {
-      // ignore
-    } finally {
-      setIsTriggering(false);
-    }
-  };
-
-  const isJobRunning = scanJob?.status === "RUNNING";
-  const currentRunningStage = scanJob?.stage || 0;
-  const stageLogsData = scanJob?.stageLogs || {};
-
-  // Live ticking timer for currently active running stage
-  const [activeStageElapsed, setActiveStageElapsed] = React.useState<number>(0);
-  const activeStageStartRef = React.useRef<number>(Date.now());
-  const prevRunningStageRef = React.useRef<number>(0);
-
-  React.useEffect(() => {
-    if (!isJobRunning) {
-      setActiveStageElapsed(0);
-      return;
-    }
-
-    if (prevRunningStageRef.current !== currentRunningStage) {
-      prevRunningStageRef.current = currentRunningStage;
-      activeStageStartRef.current = Date.now();
-      setActiveStageElapsed(0);
-    }
-
-    const timer = setInterval(() => {
-      const seconds = (Date.now() - activeStageStartRef.current) / 1000;
-      setActiveStageElapsed(Number(seconds.toFixed(1)));
-    }, 100);
-
-    return () => clearInterval(timer);
-  }, [isJobRunning, currentRunningStage]);
+  const serverNow = useServerNow(isRunning, serverOffsetMs);
+  const currentRunningStage = run?.stage || 0;
 
   const selectedStageDef =
-    STAGE_DEFINITIONS.find((s) => s.id === selectedStageId) || STAGE_DEFINITIONS[0];
-  const selectedStageRunData = stageLogsData[selectedStageDef.key];
+    PIPELINE_STAGE_DEFINITIONS.find((s) => s.id === selectedStageId) || PIPELINE_STAGE_DEFINITIONS[0];
+  const selectedView = getStageView(run, selectedStageDef.id, serverNow);
+  const selectedToolCalls = Array.isArray(selectedView.entry?.toolCalls) ? selectedView.entry.toolCalls : [];
+  const selectedLogs = Array.isArray(selectedView.entry?.logs) ? selectedView.entry.logs : [];
+
+  const runBadge = isRunning
+    ? { className: "bg-crimson/20 text-crimson border-crimson/40 animate-pulse", label: "Inngest Pipeline Executing" }
+    : run?.status === "COMPLETED"
+    ? { className: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30", label: "Modernization Verified · PR Opened" }
+    : run?.status === "STAGED"
+    ? { className: "bg-amber-500/10 text-amber-400 border-amber-500/30", label: "Verified · Staged for Review" }
+    : run?.status === "FAILED"
+    ? { className: "bg-rose-500/10 text-rose-400 border-rose-500/30", label: "Pipeline Failed" }
+    : { className: "bg-secondary text-muted-foreground border-border/60", label: "Pipeline Ready" };
+
+  const stage4Attempts =
+    selectedStageDef.id === 4 && typeof selectedView.entry?.attempts === "number"
+      ? `${selectedView.entry.attempts} / ${selectedView.entry.maxAttempts ?? 3}`
+      : null;
 
   return (
     <div className="flex-1 w-full overflow-y-auto px-6 lg:px-10 py-8 select-none bg-transparent">
@@ -270,20 +112,20 @@ export function AutomationsPipelineView({
               Autonomous Modernization Pipeline Cockpit
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground font-sans">
-              Autonomous AST deprecation sweep, AI Agents tool calling, and Docker sandbox verification.
+              Autonomous AST deprecation sweep, AI Agents tool calling, and sandbox verification.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={handleTriggerSweep}
-              disabled={isJobRunning || isTriggering}
+              onClick={() => void trigger()}
+              disabled={isRunning || isTriggering}
               className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90 disabled:opacity-50"
             >
-              {isJobRunning || isTriggering ? (
+              {isRunning || isTriggering ? (
                 <>
-                  <RotateCcw className="h-4 w-4 animate-spin" />
+                  <RotateCw className="h-4 w-4 animate-spin" />
                   <span>Sweeping Pipeline...</span>
                 </>
               ) : (
@@ -297,35 +139,35 @@ export function AutomationsPipelineView({
         </div>
 
         {/* Completion / Error Toast Banner */}
-        {pipelineToast && (
+        {toast && (
           <div
             className={`rounded-2xl p-4 text-xs font-mono flex items-center justify-between gap-3 shadow-lg transition-all ${
-              pipelineToast.type === "SUCCESS"
+              toast.type === "SUCCESS"
                 ? "border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
                 : "border border-red-500/40 bg-red-950/40 text-red-300 shadow-[0_0_20px_rgba(239,68,68,0.2)]"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              {pipelineToast.type === "SUCCESS" ? (
+              {toast.type === "SUCCESS" ? (
                 <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
               ) : (
                 <AlertTriangle className="h-5 w-5 text-red-400 shrink-0" />
               )}
-              <span className="font-semibold text-sm">{pipelineToast.message}</span>
+              <span className="font-semibold text-sm">{toast.message}</span>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              {pipelineToast.actionUrl && (
+              {toast.actionUrl && (
                 <Link
-                  href={pipelineToast.actionUrl}
+                  href={toast.actionUrl}
                   className="px-3 py-1.5 rounded-lg bg-emerald-500 text-white font-bold text-xs hover:bg-emerald-600 transition-all shadow-md"
                 >
-                  Review Staged Diffs →
+                  {toast.actionLabel || "Review Staged Diffs →"}
                 </Link>
               )}
               <button
                 type="button"
-                onClick={() => setPipelineToast(null)}
+                onClick={dismissToast}
                 className="text-muted-foreground hover:text-foreground transition-colors"
               >
                 ✕
@@ -353,27 +195,13 @@ export function AutomationsPipelineView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
-                isJobRunning
-                  ? "bg-crimson/20 text-crimson border-crimson/40 animate-pulse"
-                  : scanJob?.status === "COMPLETED"
-                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                  : "bg-secondary text-muted-foreground border-border/60"
-              }`}
-            >
-              {isJobRunning
-                ? "Inngest Pipeline Executing"
-                : scanJob?.status === "COMPLETED"
-                ? "Modernization Verified"
-                : "Pipeline Ready"}
-            </span>
-          </div>
+          <span className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${runBadge.className}`}>
+            {runBadge.label}
+          </span>
         </div>
 
         {/* Real Data Empty State Check */}
-        {!scanJob && !isJobRunning ? (
+        {!run ? (
           <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center space-y-4 shadow-xl">
             <Layers className="h-10 w-10 text-muted-foreground mx-auto" />
             <div className="space-y-1">
@@ -384,8 +212,9 @@ export function AutomationsPipelineView({
             </div>
             <button
               type="button"
-              onClick={handleTriggerSweep}
-              className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-crimson bg-crimson text-white text-xs font-bold shadow-crimson-glow hover:bg-crimson/90"
+              onClick={() => void trigger()}
+              disabled={isTriggering}
+              className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-crimson bg-crimson text-white text-xs font-bold shadow-crimson-glow hover:bg-crimson/90 disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Run Pipeline Manually Once</span>
@@ -400,22 +229,17 @@ export function AutomationsPipelineView({
                 Pipeline Execution Stages
               </span>
 
-              {STAGE_DEFINITIONS.map((stage) => {
+              {PIPELINE_STAGE_DEFINITIONS.map((stage) => {
+                const view = getStageView(run, stage.id, serverNow);
                 const isSelected = selectedStageId === stage.id;
-                const isStageActive = isJobRunning && currentRunningStage === stage.id;
-                const isStageCompleted =
-                  (scanJob?.status === "COMPLETED" && currentRunningStage >= stage.id) ||
-                  (isJobRunning && currentRunningStage > stage.id);
-                const isLocked = isJobRunning && currentRunningStage < stage.id;
-                const stageData = stageLogsData[stage.key];
+                const isLocked = isRunning && view.status === "pending" && currentRunningStage < stage.id;
 
                 return (
                   <div
                     key={stage.id}
                     onClick={() => {
                       if (isLocked) return;
-                      userSelectedStageRef.current = true;
-                      setSelectedStageId(stage.id);
+                      selectStage(stage.id);
                     }}
                     className={`rounded-2xl border p-4 transition-all flex items-center justify-between gap-3 ${
                       isLocked
@@ -428,21 +252,27 @@ export function AutomationsPipelineView({
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 text-xs font-mono font-bold ${
-                          isStageActive
+                          view.status === "running"
                             ? "border-crimson bg-crimson/20 text-crimson animate-pulse"
-                            : isStageCompleted
+                            : view.status === "done"
                             ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-400"
-                            : isLocked
-                            ? "border-border/60 bg-secondary/30 text-muted-foreground"
+                            : view.status === "staged"
+                            ? "border-amber-500/40 bg-amber-950/30 text-amber-400"
+                            : view.status === "failed"
+                            ? "border-rose-500/40 bg-rose-950/30 text-rose-400"
                             : isSelected
                             ? "border-crimson/40 bg-secondary/80 text-crimson"
                             : "border-border/60 bg-secondary/50 text-muted-foreground"
                         }`}
                       >
-                        {isStageActive ? (
-                          <RotateCcw className="h-4 w-4 animate-spin" />
-                        ) : isStageCompleted ? (
+                        {view.status === "running" ? (
+                          <RotateCw className="h-4 w-4 animate-spin" />
+                        ) : view.status === "done" ? (
                           <CheckCircle2 className="h-4 w-4" />
+                        ) : view.status === "staged" ? (
+                          <FileDiff className="h-4 w-4" />
+                        ) : view.status === "failed" ? (
+                          <AlertTriangle className="h-4 w-4" />
                         ) : isLocked ? (
                           <Lock className="h-3.5 w-3.5" />
                         ) : (
@@ -462,26 +292,22 @@ export function AutomationsPipelineView({
                     </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span
-                        className={`text-[9.5px] font-mono uppercase px-2 py-0.5 rounded-full ${
-                          isStageActive
-                            ? "bg-crimson/20 text-crimson border border-crimson/40 font-bold"
-                            : isStageCompleted
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                            : "bg-secondary text-muted-foreground"
-                        }`}
-                      >
-                        {isStageActive ? "RUNNING" : isStageCompleted ? "DONE" : "PENDING"}
+                      <span className={`text-[9.5px] font-mono uppercase px-2 py-0.5 rounded-full ${STAGE_BADGE_CLASS[view.status]}`}>
+                        {STAGE_BADGE_LABEL[view.status]}
                       </span>
-                      {isStageActive ? (
-                        <span className="text-[10px] font-mono font-bold text-crimson animate-pulse">
-                          {activeStageElapsed}s
+                      {view.timeLabel && (
+                        <span className={`text-[10px] font-mono ${STAGE_TIME_CLASS[view.status]}`}>
+                          {view.timeLabel}
                         </span>
-                      ) : isStageCompleted && stageData?.duration ? (
-                        <span className="text-[10px] font-mono text-muted-foreground">
-                          {stageData.duration}
-                        </span>
-                      ) : null}
+                      )}
+                      {stage.id === 5 && (
+                        <Stage5Action
+                          status={view.status}
+                          entry={view.entry}
+                          repositoryId={repository.id}
+                          runId={run.id || undefined}
+                        />
+                      )}
                     </div>
                   </div>
                 );
@@ -502,31 +328,38 @@ export function AutomationsPipelineView({
                   <p className="text-xs text-muted-foreground">{selectedStageDef.details}</p>
                 </div>
 
-                {/* 3 Metrics Cards */}
+                {/* 3 Metrics Cards (real stage data only) */}
                 <div className="grid grid-cols-3 gap-3">
                   <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
                     <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
                       Stage Duration
                     </span>
-                    <p className="text-base font-bold text-foreground font-mono">
-                      {selectedStageRunData?.duration || (isJobRunning ? "In progress..." : "—")}
+                    <p className={`text-base font-bold font-mono ${selectedView.status === "running" ? "text-crimson" : "text-foreground"}`}>
+                      {selectedView.timeLabel || "—"}
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
                     <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
-                      Auto-Retries
+                      Stage Status
                     </span>
-                    <p className="text-base font-bold text-emerald-400 font-mono">
-                      0 / 3 (Healthy)
+                    <p className={`text-base font-bold font-mono ${STATUS_TEXT_CLASS[selectedView.status]}`}>
+                      {STAGE_BADGE_LABEL[selectedView.status]}
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-border/60 bg-secondary/50 p-3 space-y-1">
                     <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
-                      AI Concurrency
+                      {stage4Attempts ? "Verify Attempts" : "Tool Calls"}
                     </span>
-                    <p className="text-base font-bold text-sky-400 font-mono">Limit 5</p>
+                    <p className="text-base font-bold text-sky-400 font-mono">
+                      {stage4Attempts ?? selectedToolCalls.length}
+                      {stage4Attempts && selectedView.entry?.verificationMode && (
+                        <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                          {selectedView.entry.verificationMode === "e2b" ? "E2B" : "Static AST"}
+                        </span>
+                      )}
+                    </p>
                   </div>
                 </div>
 
@@ -536,10 +369,12 @@ export function AutomationsPipelineView({
                     AI Agent Tool Calls
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    {(selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).length === 0 ? (
-                      <span className="text-xs font-mono text-muted-foreground/70">Pending execution</span>
+                    {selectedToolCalls.length === 0 ? (
+                      <span className="text-xs font-mono text-muted-foreground/70">
+                        {selectedView.status === "running" ? "Waiting for first tool call" : "Pending execution"}
+                      </span>
                     ) : (
-                      (selectedStageRunData?.toolCalls || scanJob?.toolCalls || []).map((tool: string) => (
+                      selectedToolCalls.map((tool) => (
                         <span
                           key={tool}
                           className="px-2.5 py-1 rounded-lg border border-border/70 bg-card/75 text-xs font-mono text-foreground shadow-sm"
@@ -559,13 +394,13 @@ export function AutomationsPipelineView({
                       <span>Real-Time Inngest Execution Logs</span>
                     </span>
                     <span className="text-[10px] font-mono text-muted-foreground/70">
-                      {isJobRunning ? "Streaming..." : "Persisted"}
+                      {selectedView.status === "running" ? "Streaming..." : "Persisted"}
                     </span>
                   </div>
 
                   <div className="p-4 rounded-xl border border-border/70 bg-background/80 text-xs font-mono text-foreground space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar">
-                    {selectedStageRunData?.logs && selectedStageRunData.logs.length > 0 ? (
-                      selectedStageRunData.logs.map((log: string, i: number) => (
+                    {selectedLogs.length > 0 ? (
+                      selectedLogs.map((log, i) => (
                         <div key={i} className="flex items-start gap-2">
                           <span className="text-crimson shrink-0">{">"}</span>
                           <span className="leading-relaxed">{log}</span>
@@ -577,11 +412,24 @@ export function AutomationsPipelineView({
                   </div>
                 </div>
 
-                {/* Action Button: View Synthesized Codemod Diffs */}
-                <div className="pt-2">
+                {/* Action Buttons */}
+                <div className="pt-2 space-y-3">
+                  {selectedStageDef.id === 5 && (
+                    <Stage5Action
+                      status={selectedView.status}
+                      entry={selectedView.entry}
+                      repositoryId={repository.id}
+                      runId={run.id || undefined}
+                      size="lg"
+                    />
+                  )}
                   <Link
                     href={`/dashboard/migration-studio?repo=${repository.id}`}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-crimson bg-crimson text-white text-xs font-bold shadow-crimson-glow hover:bg-crimson/90 transition-all"
+                    className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold transition-all ${
+                      selectedStageDef.id === 5 && (selectedView.status === "staged" || Boolean(selectedView.entry?.prUrl))
+                        ? "border border-border/80 bg-secondary/60 text-foreground hover:border-crimson/50"
+                        : "border border-crimson bg-crimson text-white shadow-crimson-glow hover:bg-crimson/90"
+                    }`}
                   >
                     <span>View Synthesized Codemod Diffs</span>
                     <ExternalLink className="h-4 w-4" />

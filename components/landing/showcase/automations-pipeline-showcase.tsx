@@ -16,7 +16,7 @@ import {
   Lock,
   Maximize2,
   Play,
-  RotateCcw,
+  RotateCw,
   Save,
   Search,
   Terminal,
@@ -1267,7 +1267,7 @@ export function AutomationsPipelineShowcase() {
                 >
                   {isJobRunning ? (
                     <>
-                      <RotateCcw className="h-3.5 w-3.5 animate-spin" />
+                      <RotateCw className="h-3.5 w-3.5 animate-spin" />
                       <span>Sweeping Pipeline...</span>
                     </>
                   ) : (
@@ -1381,7 +1381,7 @@ export function AutomationsPipelineShowcase() {
                             )}
                           >
                             {isStageActive ? (
-                              <RotateCcw className="h-3.5 w-3.5 animate-spin" />
+                              <RotateCw className="h-3.5 w-3.5 animate-spin" />
                             ) : isStageCompleted ? (
                               <CheckCircle2 className="h-3.5 w-3.5" />
                             ) : (

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { isStaleRun, STALE_RUN_ERROR } from "@/lib/automation/pipeline-stages";
 
 export async function GET(req: Request) {
   const session = await getVerifiedSession();
@@ -30,18 +31,11 @@ export async function GET(req: Request) {
       return NextResponse.json({ scanJob: null });
     }
 
-    // Auto-recovery timeout check: If a job has been "RUNNING" for > 3 minutes, mark as COMPLETED
-    if (
-      scanJob.status === "RUNNING" &&
-      Date.now() - new Date(scanJob.startedAt).getTime() > 3 * 60 * 1000
-    ) {
+    // A run with no stage progress for 10 minutes is lost: mark it FAILED, never COMPLETED
+    if (isStaleRun(scanJob, Date.now())) {
       scanJob = await prisma.scanJob.update({
         where: { id: scanJob.id },
-        data: {
-          status: "COMPLETED",
-          stage: 5,
-          completedAt: new Date(),
-        },
+        data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date() },
       });
     }
 
@@ -59,8 +53,8 @@ export async function GET(req: Request) {
         completedAt: scanJob.completedAt ? scanJob.completedAt.toISOString() : null,
       },
     });
-  } catch (err: any) {
-    console.error("Status fetch error:", err);
+  } catch {
+    console.error("Status fetch error.");
     return NextResponse.json(
       { error: "Failed to fetch scan job status" },
       { status: 500 }

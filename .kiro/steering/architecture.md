@@ -42,7 +42,7 @@ inclusion: always
 - Use Prisma 7 through the `@prisma/adapter-pg` driver-adapter pattern with the PostgreSQL pool configured in `lib/prisma.ts` and `prisma.config.ts`. Keep Prisma clients and database operations on the server.
 - Detect Neon connection strings and configure the pool with Neon SSL support. Keep `max: 10`, `idleTimeoutMillis: 30000`, and `connectionTimeoutMillis: 5000` explicit.
 - Register an idle-pool error listener to prevent unhandled PostgreSQL client errors. Reuse the pool and Prisma client through the development global cache without creating duplicate pools.
-- Every domain model must relate directly to `User` through a required `userId`: `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` are the current required models.
+- Every domain model must relate directly to `User` through a required `userId`: `Session`, `Repository`, `ScanJob`, `DeprecationFinding`, and `PullRequest` are the current required models.
 - User relations must use cascade deletion where specified so deleting that user's sessions and workspace data does not leave cross-tenant records.
 - `DeprecationFinding` records must retain `originalCode` and `proposedCode` for reviewable modernization decisions.
 - Keep Inngest functions, privileged GitHub operations, database clients, and secret access server-side.
@@ -112,7 +112,7 @@ inclusion: always
 
 - Trigger `modernizeRepository` from the Inngest event `repo/modernize.requested` through the local development endpoint at `http://127.0.0.1:8288` when running the Inngest Dev Server.
 - Keep the five durable stages in order: Dependency Sentinel; Deep AST Archaeologist and Codebase Doctor; Vertex AI Codemod Synthesizer; Isolated Sandbox Verification; Autonomous PR Generation.
-- Persist each stage's name, status, logs, tool calls, and stage-specific duration on the user-owned `ScanJob`. Never reuse a total pipeline duration for individual stages.
+- Persist each stage's name, status, logs, tool calls, `startedAt`, `completedAt`, `durationMs`, and formatted `duration` on the user-owned `ScanJob` through `beginPipelineStage()` and `finishPipelineStage()` in `lib/automation/pipeline-stage-writer.ts`. Never reuse a total pipeline duration for individual stages.
 - Stage 2 must scan real source structure, persist user-owned deprecation findings, update the architecture graph, and save health state. Stage 3 must ground Vertex AI generation in the detected ecosystem and manifest. Stage 4 must parse synthesized patches with the TypeScript compiler API. Stage 5 must verify the default branch head through the authenticated GitHub API and produce branch/PR metadata.
 - Preserve the existing workflow boundaries for `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, and `verifyPullRequest` alongside `modernizeRepository`.
 - `nightlyModernizationCron` (`0 0 * * *`) is the Nightly Schedule Keeper. It starts no scans. It re-sends alarms for enabled repositories due in the next 24 hours (same event ID as the original, so Inngest drops it when the original still exists) and re-queues runs more than ten minutes overdue. Duplicate alarms are harmless because only one run can claim an occurrence.
@@ -123,7 +123,7 @@ inclusion: always
 - Use `app/api/modernize/stream/route.ts` as the authenticated Server-Sent Events boundary. The stream must emit the current scan job immediately, subsequent changed stage snapshots, and a final `done` event, then close on completion, failure, or client abort.
 - Do not reintroduce client-side `setInterval` polling loops for pipeline progress. Server-side polling and SSE snapshot de-duplication own progress delivery.
 - Keep `/dashboard/automations` as the filterable repository overview, `/dashboard/automations/schedule` as the recurrence/time configuration view, and `/dashboard/automations/pipeline` as the full stage diagnostics and terminal-log cockpit. All routes must enforce verified sessions and user-scoped repository ownership.
-- Keep `stageLogsData[stage.key]?.duration` as the only source for a stage's duration. A user-selected stage remains locked through `userSelectedStageRef` until the user changes selection.
+- A stage's status, timer, and tool calls come only from that stage's own `stageLogs.stepN` record, read through `getStageStatus()`, `getStageStartMs()`, and `getStageDurationMs()` in `lib/automation/pipeline-stages.ts`. A finished stage stays DONE regardless of the run's overall status. A user-selected stage stays selected until the user picks another stage or starts a new run.
 
 ## Migration Studio and PR Diff Architecture
 
@@ -138,7 +138,7 @@ inclusion: always
 
 - Each durable modernization stage must write its own `stage`, `currentStageName`, `status`, logs, tool calls, and duration before and after execution. Stage 4 uses E2B Cloud Micro-VMs with candidates under `/home/user/repo/<path>` (cloned repository) or `/home/user/workspace/<path>` (scratch workspace) when configured, with a TypeScript AST fallback when no E2B key exists.
 - Stage 5 verifies the default branch head, creates a modernization branch, opens a GitHub PR, and records real PR metadata when the authenticated GitHub token permits it.
-- `/api/modernize/stream` accepts `repositoryId` or targeted `scanJobId`, emits initial and changed ScanJob snapshots over SSE, recovers RUNNING jobs older than three minutes to FAILED, and emits `done` on terminal state or abort.
+- `/api/modernize/stream` accepts `repositoryId` or targeted `scanJobId`, always looks runs up by ID and verified `userId` together, emits initial and changed ScanJob snapshots with `serverNow` over SSE, marks a run FAILED only after ten minutes without stage progress (`isStaleRun()`), and emits `done` and closes on any terminal status (`COMPLETED`, `STAGED`, `FAILED`) or abort.
 - Store SUCCESS and ERROR pipeline outcomes in the user-owned `Notification` model. Notification reads, writes, updates, and deletes must remain user-scoped.
 - Use the `graft:fetch-notifications` browser event for on-demand navbar refresh. Do not add interval polling for notifications or pipeline progress.
 
@@ -202,7 +202,7 @@ inclusion: always
 - Keep `/dashboard/vulnerabilities`, `/dashboard/vulnerabilities/[repoId]`, `/api/vulnerabilities`, `/api/vulnerabilities/scan`, `/api/vulnerabilities/[repoId]`, and `/api/vulnerabilities/[repoId]/apply` protected and user-scoped. Scan uses Next.js `after()` and does not replace the durable Inngest modernization pipeline.
 - Verify GitHub webhook `x-hub-signature-256` with `GITHUB_WEBHOOK_SECRET` when configured, handle dependabot, repository vulnerability, push, and ping events, and schedule user-owned audits with `after()`. For repositories in "On Push" (`webhook`) mode, a push to the default branch dispatches one full 5-stage sweep per commit (ScanJob ID `push-<repositoryId>-<sha12>`, event ID `push-<repositoryId>-<sha>`) instead of the standalone audit.
 - Hydrate `/dashboard` through `getDashboardCockpitData(userId)` and `/api/dashboard`; include security summary, at-risk repositories, vulnerability counts, and live PostgreSQL telemetry in the initial snapshot.
-- Keep active pipeline progress on on-demand `/api/modernize/stream/active` SSE. It emits snapshot/idle events, recovers stale RUNNING/QUEUED jobs after three minutes, and closes when no active jobs remain.
+- Keep active pipeline progress on on-demand `/api/modernize/stream/active` SSE. It emits snapshot/idle events with `serverNow`, recovers RUNNING/QUEUED jobs after ten minutes without stage progress, and closes when no active jobs remain.
 - The dashboard cockpit uses server-hydrated `initialData`, `/api/dashboard` refresh, Security Watch risk telemetry, and interactive `chart JSON` blocks for AI/analytics responses where real metrics are available.
 
 ## Security Watch UX, News, and Remediation Architecture
@@ -319,7 +319,7 @@ inclusion: always
 
 - `User.settings` accepts the three operational controls `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`; `strictTypeScript` remains a backward-compatible alias for the invariant gate. Retire `themeMode` and `colorAccent` as cosmetic ghost fields and reject them at the settings API boundary.
 - Stage 4 Sandbox Verification reads `user.settings.isolatedContainer`. When enabled it uses the E2B cloud micro-VM; when disabled it calls `runStaticAstCheck()` directly (never E2B) and records `static_ast_fallback` in the stage tool calls.
-- Stage 5 PR Generation reads `user.settings.autoOpenPRs`. When false it must not create a GitHub branch, commit, or PR; it stores verified diffs as `STAGED` in PostgreSQL and creates an in-app review notification. When true it may create the authorized branch and GitHub PR after all verification gates pass.
+- Stage 5 PR Generation reads `user.settings.autoOpenPRs`. When false it must not create a GitHub branch, commit, or PR; it stores verified diffs as `STAGED` in PostgreSQL and creates an in-app review notification. When true it opens the PR only through the shared `pushGitHubMigrationPr()` engine (`source: "PIPELINE"`), which re-runs the pre-push sandbox gate on the real changed files, commits them, and opens the PR. A retried step reuses the run's existing `PullRequest` row instead of opening a second PR. If the engine fails, the run ends `STAGED` with the sanitized reason so the user can review and push manually.
 - Rebrand the third setting as **AI Command Runner & Multi-Ecosystem Invariant Gate**. It covers TypeScript/TSX, Python, Rust, and Go checks plus the bounded three-attempt, five-step-per-retry AI self-healing flow.
 
 ## Visual Polish Rules
@@ -376,3 +376,27 @@ inclusion: always
 - Because approval can come days later, the server re-checks live state: security fixes run `applySecurityFixesWithPreCheck()`; general pushes compare each file's base blob SHA with the SHA recorded at card creation and return `outdated` when the default branch changed them. The E2B gate and shared PR engine run after that.
 - Answering a card removes its pending tool row from the carried tool calls and replaces the buttons with a receipt (`opened`, `declined`, `no_longer_needed`, `outdated`, or `failed`). A second click or replayed request receives HTTP 409.
 - Card plans for `push_to_github_pr` hold file contents (max 12 files, 400 KB). `redactInteractiveUiForClient()` strips contents from every SSE event and chat-loading response.
+
+## Pipeline Stage State, Server-Anchored Timers, and Run Isolation
+
+- Run statuses are `QUEUED`, `RUNNING`, `COMPLETED` (PR opened), `STAGED` (verified, Auto-Open PRs off or PR open failed), and `FAILED`. `COMPLETED`, `STAGED`, and `FAILED` are terminal; `COMPLETED` and `STAGED` both count as passed sweeps.
+- Stage records use `stageLogs.stepN.status` values `running`, `completed`, `staged`, `failed`, and `aborted`, shown as RUNNING, DONE, STAGED, FAILED, and PENDING by `getStageStatus()`. The stage that was current when a run failed shows FAILED.
+- Stage timers follow the Agent Studio thinking-timer method: one saved start time, elapsed recomputed from the clock on every tick, and the saved duration once finished. The start time lives on the server (`stepN.startedAt`; Stage 1 uses the run's `startedAt`) so reloads, page switches, and repository switches show the real elapsed time. Clients correct for clock skew with the `serverNow` field on every SSE event (`useServerNow()`).
+- `hooks/use-pipeline-run.ts` is the single client for `PipelineStagesCard` and `AutomationsPipelineView`. It tags run, toast, and stage selection with the repository on screen, drops events from stale connections, other repositories, or runs other than the expected one, closes its EventSource on `done`, closes the previous run's stream before Run is clicked, and shows a completion toast only for a run that finished while it was watched.
+- `/dashboard/automations/pipeline?repo=<id>&job=<id>` shows that specific run after verifying it belongs to the user and repository.
+- A run is stale only when it is RUNNING/QUEUED and has had no stage start or finish for ten minutes (`STALE_RUN_MS`). Stale runs become FAILED, never COMPLETED.
+- Stage 5 in the `staged` state shows a STAGED badge and a `See Code Diff` link to `/dashboard/migration-studio/review?repo=<id>&job=<id>` on both the automations card and the full pipeline page. These views never write to GitHub; the push happens on the review page. An opened PR shows `View PR #N`.
+- Stage 2 keeps one open finding per repository, file, and package: a repeat sweep refreshes the open finding instead of inserting a duplicate.
+
+## Pull Request Records
+
+- `PullRequest` (`userId`, `repositoryId`, optional `scanJobId`, `number`, `url`, `title`, `branchName`, `source`, `filesChanged`, `createdAt`, unique `repositoryId + number`) records every PR Graft opens. It cascades from `User` and `Repository`; `scanJobId` is set null when the run is deleted.
+- `pushGitHubMigrationPr()` writes the row for every source: `PIPELINE` (Stage 5), `REVIEW` (Migration Studio), `AGENT_STUDIO` (approval card push), and `SECURITY` (Security Watch, sidebar security card, webhook fixes). PRs opened before records existed are imported once per user from "Pull Request Created" and pipeline completion notifications as `EARLIER`.
+- When a push names a run owned by the same user and repository, the engine saves the PR link on `step5`, marks it `completed`, and moves a `STAGED` run to `COMPLETED`. Resolved findings get `status: PR_OPENED` and `resolvedAt`.
+
+## Dashboard Telemetry Contract
+
+- `getDashboardCockpitData()` counts runs by status with database `groupBy` (not a capped list), counts each repository/file/package finding once, and counts PRs from `PullRequest` rows, never from finding counts.
+- It returns raw 14-day activity timestamps (`activity`); `buildTimeline()` in `lib/dashboard/timeline.ts` groups them by the browser's local day after mount. Resolved findings are dated by `resolvedAt`.
+- The next run is the soonest `nextScanAt` across enabled scheduled repositories, shown with its repository and local time. "On Push" repositories are counted separately.
+- Run timing, stage averages, verification mode counts, sweep triggers, and the awaiting-review queue come only from persisted ScanJob stage records.

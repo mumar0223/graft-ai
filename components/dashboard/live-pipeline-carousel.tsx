@@ -15,8 +15,9 @@ import {
   Maximize2,
   Pause,
   Play,
-  RotateCcw,
+  RotateCw,
   Terminal,
+  FileDiff,
 } from "lucide-react";
 import {
   Carousel,
@@ -25,6 +26,7 @@ import {
   type CarouselApi,
 } from "@/components/ui/carousel";
 import type { DashboardScanJobItem } from "@/lib/dashboard/cockpit-data";
+import { getStageStatus } from "@/lib/automation/pipeline-stages";
 
 const PIPELINE_STAGES = [
   { id: 1, name: "Dependency Sentinel", key: "step1" },
@@ -70,11 +72,10 @@ function getStageExtract(job: DashboardScanJobItem) {
     }
   }
 
+  // Tool calls belong to the current stage only; never borrow another stage's tools.
   let stepTools: string[] = [];
   if (activeStep && Array.isArray(activeStep.toolCalls)) {
     stepTools = activeStep.toolCalls.map((t) => String(t)).filter(Boolean);
-  } else if (Array.isArray(job.toolCalls)) {
-    stepTools = job.toolCalls.map((t) => String(t)).filter(Boolean);
   }
 
   return {
@@ -98,6 +99,7 @@ export function LivePipelineCarousel({
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const [isPaused, setIsPaused] = React.useState(false);
   const [nowMs, setNowMs] = React.useState<number>(initialNowMs);
+  const serverOffsetRef = React.useRef(0);
 
   const fallbackState = React.useMemo(() => {
     const active = initialJobs.filter((j) => j.status === "RUNNING" || j.status === "QUEUED");
@@ -156,7 +158,11 @@ export function LivePipelineCarousel({
           const payload = JSON.parse(event.data) as {
             activeCount: number;
             jobs: DashboardScanJobItem[];
+            serverNow?: number;
           };
+          if (typeof payload.serverNow === "number") {
+            serverOffsetRef.current = payload.serverNow - Date.now();
+          }
           const incoming = Array.isArray(payload.jobs) ? payload.jobs : [];
           setSseSnapshot({
             jobs: incoming,
@@ -201,10 +207,10 @@ export function LivePipelineCarousel({
     };
   }, [streamSignal]);
 
-  // Tick elapsed timer smoothly while any job is RUNNING / QUEUED
+  // Tick elapsed timer on the server's clock while any job is RUNNING / QUEUED
   React.useEffect(() => {
     if (activeCount === 0) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    const timer = setInterval(() => setNowMs(Date.now() + serverOffsetRef.current), 1000);
     return () => clearInterval(timer);
   }, [activeCount]);
 
@@ -356,6 +362,7 @@ export function LivePipelineCarousel({
               const isRunning = job.status === "RUNNING" || job.status === "QUEUED";
               const isFailed = job.status === "FAILED";
               const isCompleted = job.status === "COMPLETED";
+              const isStaged = job.status === "STAGED";
               const currentStage = Math.min(Math.max(job.stage || 1, 1), 5);
               const { latestLogs, toolCalls } = getStageExtract(job);
               const elapsedLabel = formatDuration(job.startedAt, job.completedAt, nowMs);
@@ -384,13 +391,17 @@ export function LivePipelineCarousel({
                               ? "border-[#FF2A5F]/50 bg-[#FF2A5F]/15 text-[#FF2A5F]"
                               : isCompleted
                               ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                              : isStaged
+                              ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
                               : "border-rose-500/40 bg-rose-500/15 text-rose-400"
                           }`}
                         >
                           {isRunning ? (
-                            <RotateCcw className="h-4.5 w-4.5 animate-spin" />
+                            <RotateCw className="h-4.5 w-4.5 animate-spin" />
                           ) : isCompleted ? (
                             <CheckCircle2 className="h-4.5 w-4.5" />
+                          ) : isStaged ? (
+                            <FileDiff className="h-4.5 w-4.5" />
                           ) : (
                             <AlertTriangle className="h-4.5 w-4.5" />
                           )}
@@ -438,12 +449,16 @@ export function LivePipelineCarousel({
                           </button>
                         )}
 
-                        {isCompleted && (
+                        {(isCompleted || isStaged) && (
                           <Link
                             href={`/dashboard/migration-studio/review?repo=${job.repositoryId}&job=${job.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 text-[11px] font-mono font-semibold text-emerald-300 transition-colors"
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-mono font-semibold transition-colors ${
+                              isStaged
+                                ? "border-[#FF2A5F]/50 bg-[#FF2A5F]/15 hover:bg-[#FF2A5F] text-[#FF6B8E] hover:text-white"
+                                : "border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300"
+                            }`}
                           >
-                            Review Diffs →
+                            {isStaged ? "See Code Diff →" : "Review Diffs →"}
                           </Link>
                         )}
 
@@ -468,12 +483,12 @@ export function LivePipelineCarousel({
                           stageMeta && typeof stageMeta.duration === "string"
                             ? stageMeta.duration
                             : null;
-                        const isStageDone =
-                          isCompleted ||
-                          (isRunning && stageDef.id < currentStage) ||
-                          stageMeta?.status === "completed";
-                        const isStageActive = isRunning && stageDef.id === currentStage;
-                        const isStageFailed = isFailed && stageDef.id === currentStage;
+                        // Each stage reads its own saved record.
+                        const stageStatus = getStageStatus(job, stageDef.id);
+                        const isStageDone = stageStatus === "done";
+                        const isStageStaged = stageStatus === "staged";
+                        const isStageActive = stageStatus === "running";
+                        const isStageFailed = stageStatus === "failed";
 
                         return (
                           <div
@@ -483,6 +498,8 @@ export function LivePipelineCarousel({
                                 ? "border-[#FF2A5F]/60 bg-[#FF2A5F]/15 text-white shadow-[0_0_12px_rgba(255,42,95,0.2)]"
                                 : isStageDone
                                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                                : isStageStaged
+                                ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
                                 : isStageFailed
                                 ? "border-rose-500/45 bg-rose-500/10 text-rose-300"
                                 : "border-border/50 bg-secondary/30 text-muted-foreground"
@@ -496,6 +513,8 @@ export function LivePipelineCarousel({
                                 <span className="text-emerald-400 font-bold">
                                   {stageDuration || "Done"}
                                 </span>
+                              ) : isStageStaged ? (
+                                <span className="text-amber-400 font-bold">Staged</span>
                               ) : isStageFailed ? (
                                 <span className="text-rose-400 font-bold">Failed</span>
                               ) : (

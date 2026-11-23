@@ -28,6 +28,7 @@ model User {
   agentStudioConversations AgentStudioConversation[]
   notifications  Notification[]
   vulnerabilityReports VulnerabilityReport[]
+  pullRequests   PullRequest[]
 
   @@map("user")
 }
@@ -79,6 +80,7 @@ model Repository {
   findings            DeprecationFinding[]
   conversations       Conversation[]
   vulnerabilityReport VulnerabilityReport?
+  pullRequests        PullRequest[]
 
   @@index([userId])
   @@map("repository")
@@ -90,7 +92,7 @@ model ScanJob {
   user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   repositoryId String
   repository   Repository           @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  status       String               @default("QUEUED") // "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED"
+  status       String               @default("QUEUED") // "QUEUED" | "RUNNING" | "COMPLETED" | "STAGED" | "FAILED"
   stage        Int                  @default(0) // 0 to 5
   currentStageName String?          // "Dependency Sentinel", etc.
   stageLogs    Json?                // real step logs
@@ -102,10 +104,34 @@ model ScanJob {
   completedAt  DateTime?
 
   findings     DeprecationFinding[]
+  pullRequests PullRequest[]
 
   @@index([userId])
   @@index([repositoryId])
   @@map("scan_job")
+}
+
+// One row per pull request Graft opened on GitHub, written by the shared PR engine.
+model PullRequest {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  scanJobId    String?
+  scanJob      ScanJob?   @relation(fields: [scanJobId], references: [id], onDelete: SetNull)
+  number       Int
+  url          String
+  title        String
+  branchName   String
+  source       String     // "PIPELINE" | "REVIEW" | "AGENT_STUDIO" | "SECURITY" | "EARLIER"
+  filesChanged Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@unique([repositoryId, number])
+  @@index([userId])
+  @@index([scanJobId])
+  @@map("pull_request")
 }
 
 model DeprecationFinding {
@@ -124,6 +150,7 @@ model DeprecationFinding {
   originalCode        String?     @db.Text
   proposedCode        String?     @db.Text
   status              String      @default("PENDING") // "PENDING" | "PATCHED" | "PR_OPENED"
+  resolvedAt          DateTime?   // set when a PR containing this finding is opened
   createdAt           DateTime    @default(now())
 
   @@index([userId])

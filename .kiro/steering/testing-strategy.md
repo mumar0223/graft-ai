@@ -27,7 +27,7 @@ inclusion: always
 - Test registry clients with npm, PyPI, crates.io, and Go Proxy fixtures. Verify batches of 15, concurrent requests within a batch, major/minor/patch/current classification, deprecation notices, and measured duration output.
 - Validate every modernization stage writes only its own duration, logs, tool calls, status, and stage number to ScanJob state. Verify failures do not overwrite earlier stage logs.
 - Test the SSE stream for initial state, changed snapshot de-duplication, final `done`, completed/failed closure, unauthorized access, missing repository ID, and client abort cleanup.
-- Test automation route ownership checks, schedule persistence, recurrence encoding, exact time bounds, stage selection locking, and stage-specific duration rendering.
+- Test automation route ownership checks, schedule persistence, recurrence encoding, exact time bounds, stage selection locking, and stage-specific duration rendering from each stage's own record.
 - Test CustomDropdown portal positioning, flip-up behavior, searchable filtering, autofocus, outside click, Escape, scroll/resize repositioning, option selection, and unmount cleanup.
 - Keep AST codemod, sandbox, patch, and pull-request validation gates unchanged. A pipeline UI or simulated stage log is not evidence that a real branch or pull request was created.
 
@@ -129,3 +129,13 @@ inclusion: always
 - Test `scheduledRepositorySweep` skip paths (`repository_deleted`, `paused`, `superseded`), next-occurrence queuing before pipeline dispatch, and chain end for one-time dates and auto-pause. Verify a delayed event stays `Scheduled` until its `ts` on the Inngest Dev Server.
 - Test PR approval cards in both stream routes: card creation without any GitHub write, exact message/card ID matching, 404 for foreign or missing cards, 409 for answered cards, atomic claim under concurrent clicks, decline, `no_longer_needed`, `outdated` base-SHA detection, failed sandbox diagnostics, and receipt persistence when the client aborts.
 - Verify `redactInteractiveUiForClient()` removes file contents from SSE events and chat-loading responses, and that reloads show only the receipt for answered cards.
+
+## Pipeline Stage State, Timers, and Dashboard Validation
+
+- Test `getStageStatus()` for every stage record status, a STAGED run (stages 1–4 DONE, stage 5 STAGED), a FAILED run (current stage FAILED, finished stages still DONE), and legacy records with only a `duration` string.
+- Test that a stage timer survives a remount, a card-to-full-page switch, and a repository switch: elapsed equals `serverNow - startedAt`, never restarts from zero, and the saved `durationMs` matches the last ticking value within one tick.
+- Test the flash fix: after Run, events from the previous run, a stale connection, or another repository are ignored; the EventSource closes on `done` and does not reconnect; a dismissed toast does not return.
+- Test that the stream closes on `STAGED`, rejects a foreign `scanJobId`, and recovers only runs with ten minutes of no stage progress.
+- Test the Stage 5 `See Code Diff` link on a staged run in both views, `View PR #N` after a push, and that neither view issues a GitHub write.
+- Test the PR engine records one `PullRequest` per PR with the correct `source`, links the owned run, moves a STAGED run to COMPLETED, and that a retried Stage 5 step reuses the existing PR.
+- Test dashboard counts with duplicate legacy findings, more than 100 runs, STAGED runs, and PR rows; test `buildTimeline()` with positive and negative UTC offsets around midnight; and test the next-run summary with scheduled, paused, and On Push repositories.

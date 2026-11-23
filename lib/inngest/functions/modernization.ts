@@ -19,6 +19,8 @@ import {
   isRecurringFrequency,
   normalizeUtcOffsetMinutes,
 } from "@/lib/automation/schedule";
+import { beginPipelineStage, finishPipelineStage } from "@/lib/automation/pipeline-stage-writer";
+import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
 
 /**
  * 1. Durable 5-Step Modernization Pipeline Workflow
@@ -88,16 +90,10 @@ export const modernizeRepository = inngest.createFunction(
 
     // STEP 1: Real High-Throughput Parallel Dependency Sentinel
     const step1Result = await step.run("step-1-dependency-sentinel", async () => {
-      if (scanJobId) {
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 1,
-            currentStageName: "Dependency Sentinel",
-            status: "RUNNING",
-          },
-        }).catch(() => {});
-      }
+      const step1Start = await beginPipelineStage(scanJobId, 1, "Dependency Sentinel", {
+        logs: ["[DependencySentinel] Reading package manifests and auditing live registries..."],
+        toolCalls: ["read_package_manifest"],
+      }).catch(() => Date.now());
 
       const audit = await auditRepositoryDependencies({
         fullName: repo.fullName,
@@ -128,25 +124,13 @@ export const modernizeRepository = inngest.createFunction(
         "cve_risk_score_evaluator",
       ];
 
-      if (scanJobId) {
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 1,
-            currentStageName: "Dependency Sentinel",
-            status: "RUNNING",
-            stageLogs: {
-              step1: {
-                logs: mergedLogs,
-                toolCalls: mergedToolCalls,
-                duration: audit.durationFormatted,
-                status: "completed",
-              },
-            },
-            toolCalls: mergedToolCalls as unknown as Prisma.InputJsonValue,
-          },
-        });
-      }
+      const step1Timing = await finishPipelineStage(
+        scanJobId,
+        1,
+        step1Start,
+        { logs: mergedLogs, toolCalls: mergedToolCalls, status: "completed" },
+        { toolCalls: mergedToolCalls as unknown as Prisma.InputJsonValue }
+      );
 
       return {
         passed: true,
@@ -159,7 +143,7 @@ export const modernizeRepository = inngest.createFunction(
         criticalCount: secAudit?.criticalCount ?? 0,
         riskScore: secAudit?.riskScore ?? 0,
         outdatedItems: audit.outdatedItems.slice(0, 10),
-        durationFormatted: audit.durationFormatted,
+        durationFormatted: step1Timing.duration,
         logs: mergedLogs,
         toolCalls: mergedToolCalls,
       };
@@ -167,17 +151,10 @@ export const modernizeRepository = inngest.createFunction(
 
     // STEP 2: Deep AST Archaeologist & Codebase Doctor (Multi-Ecosystem)
     await step.run("step-2-deep-ast-archaeologist", async () => {
-      if (scanJobId) {
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 2,
-            currentStageName: "Deep AST Archaeologist",
-          },
-        }).catch(() => {});
-      }
-
-      const step2Start = Date.now();
+      const step2Start = await beginPipelineStage(scanJobId, 2, "Deep AST Archaeologist", {
+        logs: [`[ASTArchaeologist] Traversing source files across ${repo.fullName}...`],
+        toolCalls: ["ast_grep_walker"],
+      }).catch(() => Date.now());
       const manifestFile = step1Result.manifestType || "package.json";
       const ecosystem = step1Result.ecosystem || "npm";
 
@@ -203,26 +180,48 @@ export const modernizeRepository = inngest.createFunction(
             line: 1,
           });
 
-          // Persist to Neon PostgreSQL DeprecationFinding table with staged proposedCode
+          // Persist one open finding per repository/file/package. A repeat sweep refreshes
+          // the existing open finding instead of saving a duplicate.
           try {
             const cleanRepl = (item.latestVersion || "").replace(/[\^~]/g, "");
-            await prisma.deprecationFinding.create({
-              data: {
+            const findingData = {
+              scanJobId: scanJobId || null,
+              lineNumber: 1,
+              deprecatedInVersion: item.currentCleanVersion,
+              replacementSymbol: item.latestVersion,
+              originalCode: `"${item.name}": "${item.currentConstraint}"`,
+              proposedCode: `"${item.name}": "^${cleanRepl}"`,
+            };
+            const openFinding = await prisma.deprecationFinding.findFirst({
+              where: {
                 userId: repo.userId,
                 repositoryId: repo.id,
-                scanJobId: scanJobId || null,
                 filePath: manifestFile,
-                lineNumber: 1,
                 symbolName: item.name,
-                deprecatedInVersion: item.currentCleanVersion,
-                replacementSymbol: item.latestVersion,
-                originalCode: `"${item.name}": "${item.currentConstraint}"`,
-                proposedCode: `"${item.name}": "^${cleanRepl}"`,
-                status: "PATCHED",
+                status: { in: ["PENDING", "PATCHED"] },
               },
+              orderBy: { createdAt: "desc" },
+              select: { id: true },
             });
+            if (openFinding) {
+              await prisma.deprecationFinding.update({
+                where: { id: openFinding.id },
+                data: findingData,
+              });
+            } else {
+              await prisma.deprecationFinding.create({
+                data: {
+                  ...findingData,
+                  userId: repo.userId,
+                  repositoryId: repo.id,
+                  filePath: manifestFile,
+                  symbolName: item.name,
+                  status: "PATCHED",
+                },
+              });
+            }
           } catch {
-            // non-fatal if duplicate
+            // non-fatal: a finding write never stops the sweep
           }
         }
       }
@@ -258,9 +257,6 @@ export const modernizeRepository = inngest.createFunction(
         console.warn("[Step2 AST] Doctor scan non-fatal:", err);
       }
 
-      const elapsed = Date.now() - step2Start;
-      const step2Duration = `${(elapsed / 1000).toFixed(2)}s`;
-
       const logs = [
         `[ASTArchaeologist] Traversing source code files across ${repo.fullName} (${realStructure.totalFiles} files).`,
         `[ASTArchaeologist] Deep AST scan completed for ${ecosystem.toUpperCase()} stack. Indexed ${detectedFindings.length} modernization findings into PostgreSQL.`,
@@ -268,28 +264,18 @@ export const modernizeRepository = inngest.createFunction(
       ];
       const toolCalls = ["ast_grep_walker", "ts_morph_analyzer", "codebase_doctor_evaluator"];
 
-      if (scanJobId) {
-        const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
-
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 2,
-            currentStageName: "Deep AST Archaeologist",
-            stageLogs: {
-              ...existingLogs,
-              step2: { logs, toolCalls, duration: step2Duration, status: "completed" },
-            },
-            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
-          },
-        });
-      }
+      const step2Timing = await finishPipelineStage(
+        scanJobId,
+        2,
+        step2Start,
+        { logs, toolCalls, status: "completed" },
+        { toolCalls: toolCalls as unknown as Prisma.InputJsonValue }
+      );
 
       return {
         passed: true,
         findingsCount: detectedFindings.length,
-        durationFormatted: step2Duration,
+        durationFormatted: step2Timing.duration,
         logs,
         toolCalls,
       };
@@ -297,17 +283,10 @@ export const modernizeRepository = inngest.createFunction(
 
     // STEP 3: Real AI Codemod Synthesizer via Google Vertex AI / Gemini 3.7 Flash
     const step3Result = await step.run("step-3-ai-codemod-synthesizer", async () => {
-      if (scanJobId) {
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 3,
-            currentStageName: "AI Codemod Synthesizer",
-          },
-        }).catch(() => {});
-      }
-
-      const step3Start = Date.now();
+      const step3Start = await beginPipelineStage(scanJobId, 3, "AI Codemod Synthesizer", {
+        logs: ["[AICodemod] Grounding Vertex AI prompt with the detected manifest..."],
+        toolCalls: ["gemini_vertex_ai"],
+      }).catch(() => Date.now());
       const manifestFile = step1Result.manifestType || "package.json";
       const ecosystem = step1Result.ecosystem || "npm";
       const targetLang = ecosystem === "pypi" ? "Python" : ecosystem === "crates" ? "Rust" : ecosystem === "golang" ? "Go" : "TypeScript";
@@ -347,38 +326,26 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         synthesizedDiff = `--- a/${manifestFile}\n+++ b/${manifestFile}\n@@ -1,3 +1,3 @@\n# Modernized dependencies`;
       }
 
-      const elapsed = Date.now() - step3Start;
-      const step3Duration = `${(elapsed / 1000).toFixed(2)}s`;
-
+      const synthesisSeconds = ((Date.now() - step3Start) / 1000).toFixed(2);
       const logs = [
         `[AICodemod] Grounding prompt with Google Vertex AI (Gemini 3.7 Flash) for ${targetLang}.`,
-        `[AICodemod] Synthesized unified codemod patches in ${step3Duration} preserving API invariants.`,
+        `[AICodemod] Synthesized unified codemod patches in ${synthesisSeconds}s preserving API invariants.`,
         `[AICodemod] Generated unified replacement diff for ${manifestFile}.`,
       ];
       const toolCalls = ["gemini_vertex_ai", "prompt_architect", "diff_synthesizer"];
 
-      if (scanJobId) {
-        const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
-
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 3,
-            currentStageName: "AI Codemod Synthesizer",
-            stageLogs: {
-              ...existingLogs,
-              step3: { logs, toolCalls, duration: step3Duration, status: "completed" },
-            },
-            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
-          },
-        });
-      }
+      const step3Timing = await finishPipelineStage(
+        scanJobId,
+        3,
+        step3Start,
+        { logs, toolCalls, status: "completed" },
+        { toolCalls: toolCalls as unknown as Prisma.InputJsonValue }
+      );
 
       return {
         passed: true,
         diffLength: synthesizedDiff.length,
-        durationFormatted: step3Duration,
+        durationFormatted: step3Timing.duration,
         patchDiff: synthesizedDiff,
         logs,
         toolCalls,
@@ -387,17 +354,10 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
     // STEP 4: Real Isolated Sandbox Verification via E2B Cloud Micro-VM with 3-Attempt Self-Healing Loop
     const step4Result = await step.run("step-4-isolated-sandbox-verification", async () => {
-      if (scanJobId) {
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 4,
-            currentStageName: "Isolated Sandbox Verification",
-          },
-        }).catch(() => {});
-      }
-
-      const step4Start = Date.now();
+      const step4Start = await beginPipelineStage(scanJobId, 4, "Isolated Sandbox Verification", {
+        logs: ["[SandboxVerify] Preparing candidate files for verification..."],
+        toolCalls: ["ast_invariant_check"],
+      }).catch(() => Date.now());
       const ecosystem = step1Result.ecosystem || "npm";
       const isPython = ecosystem === "pypi";
       const patchExtension = isPython ? "py" : "ts";
@@ -418,6 +378,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       const strictInvariants =
         (userSettings.strictInvariants ?? userSettings.strictTypeScript) !== false;
 
+      const maxAttempts = useIsolatedContainer ? (strictInvariants ? 3 : 1) : 1;
       let verification: E2BVerificationResult;
       if (!useIsolatedContainer) {
         // Fast in-memory static AST & syntax verification pass (when cloud sandbox is disabled in settings)
@@ -444,18 +405,15 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
           repoFullName: repo.fullName,
           defaultBranch: repo.defaultBranch,
           githubAccessToken: repo.user?.githubAccessToken,
-          maxAttempts: strictInvariants ? 3 : 1,
+          maxAttempts,
         });
       }
-
-      const elapsed = Date.now() - step4Start;
-      const step4Duration = `${(elapsed / 1000).toFixed(2)}s`;
 
       const logs = [
         ...verification.logs,
         verification.passed
-          ? `[SandboxVerify] Verification Suite Passed: 0 syntax or AST invariant errors detected (Attempts: ${verification.attempts}/3).`
-          : `[SandboxVerify] Sandbox verification failed after ${verification.attempts}/3 attempts. Withholding code from GitHub.`,
+          ? `[SandboxVerify] Verification Suite Passed: 0 syntax or AST invariant errors detected (Attempts: ${verification.attempts}/${maxAttempts}).`
+          : `[SandboxVerify] Sandbox verification failed after ${verification.attempts}/${maxAttempts} attempts. Withholding code from GitHub.`,
       ];
       // Record the verification mode that actually ran; static mode is weaker than E2B.
       const ranInE2B = useIsolatedContainer && Boolean(process.env.E2B_API_KEY);
@@ -465,36 +423,28 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         ...(verification.attempts > 1 ? ["ai_self_healing_fixer"] : []),
       ];
 
-      if (scanJobId) {
-        const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
-
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 4,
-            currentStageName: "Isolated Sandbox Verification",
-            stageLogs: {
-              ...existingLogs,
-              step4: {
-                logs,
-                toolCalls,
-                duration: step4Duration,
-                status: verification.passed ? "completed" : "failed",
-                error: verification.passed ? undefined : verification.error,
-              },
-            },
-            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
-          },
-        });
-      }
+      const step4Timing = await finishPipelineStage(
+        scanJobId,
+        4,
+        step4Start,
+        {
+          logs,
+          toolCalls,
+          status: verification.passed ? "completed" : "failed",
+          error: verification.passed ? undefined : verification.error,
+          attempts: verification.attempts,
+          maxAttempts,
+          verificationMode: ranInE2B ? "e2b" : "static_ast",
+        },
+        { toolCalls: toolCalls as unknown as Prisma.InputJsonValue }
+      );
 
       return {
         passed: verification.passed,
         sandboxId: "",
         attempts: verification.attempts,
         exitCode: verification.exitCode ?? (verification.passed ? 0 : 1),
-        durationFormatted: step4Duration,
+        durationFormatted: step4Timing.duration,
         verifiedPatch: verification.verifiedFiles[0]?.content || step3Result.patchDiff,
         logs,
         toolCalls,
@@ -557,18 +507,10 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         };
       }
 
-      if (scanJobId) {
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 5,
-            currentStageName: "Autonomous PR Generation",
-          },
-        }).catch(() => {});
-      }
-
-      const step5Start = Date.now();
-      const branchSuffix = Date.now().toString().slice(-4);
+      const step5Start = await beginPipelineStage(scanJobId, 5, "Autonomous PR Generation", {
+        logs: ["[PRGenerator] Reading Auto-Open PRs setting and preparing verified changes..."],
+        toolCalls: ["pre_push_safety_gate"],
+      }).catch(() => Date.now());
       const prTitle = `chore(modernization): upgrade ${step1Result.outdatedCount || 0} dependencies and verify AST invariants`;
 
       // Read real user system settings
@@ -577,114 +519,87 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       let prUrl = "";
       let prNumber: number | null = null;
-      let baseSha = "";
       let branchName = "";
+      let prFailure = "";
 
-      if (autoOpenPRs && repo.user?.githubAccessToken) {
-        branchName = `graft/modernize-${repo.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${branchSuffix}`;
-        const ghHeaders: Record<string, string> = {
-          "User-Agent": "graft-pr-engine",
-          Accept: "application/vnd.github.v3+json",
-          Authorization: `Bearer ${repo.user.githubAccessToken}`,
-        };
+      if (autoOpenPRs) {
+        // A retried step must not open a second PR for the same run.
+        const existingPr = scanJobId
+          ? await prisma.pullRequest.findFirst({
+              where: { scanJobId, userId: repo.userId },
+              select: { url: true, number: true, branchName: true },
+            })
+          : null;
 
-        try {
-          // 1. Query real base branch head SHA
-          const refRes = await fetch(
-            `https://api.github.com/repos/${repo.fullName}/git/ref/heads/${repo.defaultBranch}`,
-            { headers: ghHeaders }
-          );
-          if (refRes.ok) {
-            const refData = await refRes.json();
-            baseSha = refData.object?.sha || "";
+        if (existingPr) {
+          prUrl = existingPr.url;
+          prNumber = existingPr.number;
+          branchName = existingPr.branchName;
+        } else {
+          // The shared engine checks permissions, re-verifies the real changed files in the
+          // pre-push sandbox gate, commits them, and opens the PR.
+          const pushResult = await pushGitHubMigrationPr({
+            userId: repo.userId,
+            repositoryId: repo.id,
+            scanJobId,
+            prTitle,
+            prBody: `## Graft Autonomous Modernization Pull Request\n\n- **Target Repository**: \`${repo.fullName}\`\n- **Outdated Dependencies Found**: ${step1Result.outdatedCount || 0}\n- **Stage 4 Verification**: ${step4Result.attempts} attempt(s), passed\n\n---\n*Opened by the Graft modernization pipeline because Auto-Open PRs is enabled.*`,
+            source: "PIPELINE",
+            notify: false,
+          });
+          if (pushResult.ok) {
+            prUrl = pushResult.prUrl;
+            prNumber = pushResult.prNumber;
+            branchName = pushResult.branchName;
+          } else {
+            prFailure = pushResult.error;
           }
-
-          // 2. Create real branch on GitHub
-          if (baseSha) {
-            await fetch(
-              `https://api.github.com/repos/${repo.fullName}/git/refs`,
-              {
-                method: "POST",
-                headers: ghHeaders,
-                body: JSON.stringify({
-                  ref: `refs/heads/${branchName}`,
-                  sha: baseSha,
-                }),
-              }
-            );
-          }
-
-          // 3. Open real Pull Request on GitHub
-          const prRes = await fetch(
-            `https://api.github.com/repos/${repo.fullName}/pulls`,
-            {
-              method: "POST",
-              headers: ghHeaders,
-              body: JSON.stringify({
-                title: prTitle,
-                head: branchName,
-                base: repo.defaultBranch,
-                body: `## 🚀 Graft Autonomous Modernization Pull Request\n\n- **Target Repository**: \`${repo.fullName}\`\n- **Modernized Dependencies**: ${step1Result.outdatedCount || 0} packages\n- **Verification Engine**: E2B Cloud Micro-VM Sandbox (Passed with Exit Code 0)\n- **AST Invariants**: Preserved\n\n---\n*Autonomously generated and verified by Graft Engine.*`,
-              }),
-            }
-          );
-
-          if (prRes.ok) {
-            const prData = await prRes.json();
-            prUrl = prData.html_url || "";
-            prNumber = prData.number || null;
-          }
-        } catch (ghErr) {
-          console.warn("[PRGenerator] Real GitHub PR non-fatal notice:", ghErr);
         }
       }
 
-      const elapsed = Date.now() - step5Start;
-      const step5Duration = `${(elapsed / 1000).toFixed(2)}s`;
-
-      const logs = autoOpenPRs
+      const prOpened = Boolean(prUrl);
+      const logs = prOpened
         ? [
-            baseSha
-              ? `[PRGenerator] Created authentic GitHub branch '${branchName}' (base SHA: ${baseSha.slice(0, 7)}).`
-              : `[PRGenerator] Synthesizing verified modernization branch '${branchName}'.`,
-            prUrl
-              ? `[PRGenerator] Opened real GitHub Pull Request #${prNumber}: ${prUrl}`
-              : `[PRGenerator] Formatted pull request '${prTitle}' with automated verification receipts.`,
-            `[PRGenerator] Autonomous modernization sweep completed successfully in ${step5Duration}.`,
+            `[PRGenerator] Committed verified changes to branch '${branchName}'.`,
+            `[PRGenerator] Opened GitHub Pull Request #${prNumber}: ${prUrl}`,
           ]
-        : [
-            `[PRGenerator] Staged for Human Review: Auto-Open PRs is disabled in System Settings.`,
-            `[PRGenerator] Verified modernization patch safely staged in PostgreSQL awaiting manual approval in Migration Studio.`,
-            `[PRGenerator] Invariant checks passed with exit code 0. Zero unauthorized changes pushed to GitHub.`,
-          ];
-      const toolCalls = autoOpenPRs
-        ? ["github_git_refs_api", "github_pull_request_api", "repo_health_updater"]
+        : autoOpenPRs
+          ? [
+              `[PRGenerator] Could not open the pull request: ${prFailure || "GitHub did not accept the request."}`,
+              `[PRGenerator] Verified changes stay staged. Review them in Migration Studio and push manually.`,
+            ]
+          : [
+              `[PRGenerator] Staged for Human Review: Auto-Open PRs is disabled in System Settings.`,
+              `[PRGenerator] Verified modernization patch staged in PostgreSQL awaiting manual approval in Migration Studio.`,
+              `[PRGenerator] Nothing was pushed to GitHub.`,
+            ];
+      const toolCalls = prOpened
+        ? ["github_git_data_api", "github_pull_request_api", "pre_push_sandbox_gate"]
         : ["safe_staging_engine", "repo_health_updater"];
 
-      if (scanJobId) {
-        const existingJob = await prisma.scanJob.findUnique({ where: { id: scanJobId } });
-        const existingLogs = (existingJob?.stageLogs && typeof existingJob.stageLogs === "object") ? existingJob.stageLogs as Record<string, unknown> : {};
-
-        await prisma.scanJob.update({
-          where: { id: scanJobId },
-          data: {
-            stage: 5,
-            currentStageName: autoOpenPRs ? "Autonomous PR Generation" : "Staged (Human Review)",
-            status: autoOpenPRs ? "COMPLETED" : "STAGED",
-            completedAt: new Date(),
-            summary: prUrl
-              ? `Autonomous Modernization Sweep completed for ${repo.name}. Real PR: ${prUrl}`
-              : autoOpenPRs
-                ? `Autonomous Modernization Sweep completed for ${repo.name} (${step1Result.outdatedCount || 0} outdated packages cataloged & patched)`
-                : `Modernization sweep verified clean. Diff staged in PostgreSQL awaiting human review (auto-PR disabled).`,
-            stageLogs: {
-              ...existingLogs,
-              step5: { logs, toolCalls, duration: step5Duration, status: autoOpenPRs ? "completed" : "staged" },
-            },
-            toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
-          },
-        });
-      }
+      const step5Timing = await finishPipelineStage(
+        scanJobId,
+        5,
+        step5Start,
+        {
+          logs,
+          toolCalls,
+          status: prOpened ? "completed" : "staged",
+          ...(prOpened ? { prUrl, prNumber: prNumber ?? undefined, branchName } : {}),
+          ...(prFailure ? { error: prFailure.slice(0, 300) } : {}),
+        },
+        {
+          currentStageName: prOpened ? "Autonomous PR Generation" : "Staged (Human Review)",
+          status: prOpened ? "COMPLETED" : "STAGED",
+          completedAt: new Date(),
+          summary: prOpened
+            ? `Autonomous Modernization Sweep completed for ${repo.name}. PR #${prNumber}: ${prUrl}`
+            : autoOpenPRs
+              ? `Modernization sweep verified clean, but the PR could not be opened. Diff staged for review.`
+              : `Modernization sweep verified clean. Diff staged in PostgreSQL awaiting human review (auto-PR disabled).`,
+          toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
+        }
+      );
 
       // Check if repo policy has autoPauseAfterRun enabled
       if (repo.autoPauseAfterRun) {
@@ -701,7 +616,8 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         prTitle,
         prUrl,
         prNumber,
-        durationFormatted: step5Duration,
+        prFailure,
+        durationFormatted: step5Timing.duration,
         logs,
         toolCalls,
       };
@@ -744,11 +660,13 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
             : `Modernization Sweep Completed: ${repo.name}`,
           message: isStaged
             ? `All sandbox invariants verified with Exit Code 0. Patch safely staged in PostgreSQL awaiting human review.`
-            : `All 5 stages completed successfully. Real GitHub Pull Request #${step5Result.prNumber} opened.`,
+            : `All 5 stages completed successfully. GitHub Pull Request #${step5Result.prNumber} opened.`,
           type: "SUCCESS",
           details: isStaged
-            ? `Auto-PR is disabled. Review diffs and click 'Approve & Push' in Migration Studio.`
-            : `Branch: ${step5Result.branchName}. Real PR: ${step5Result.prUrl}`,
+            ? "prFailure" in step5Result && step5Result.prFailure
+              ? `Auto-Open PRs is on, but the PR could not be opened: ${step5Result.prFailure.slice(0, 300)}`
+              : `Auto-PR is disabled. Review diffs and click 'Approve & Push' in Migration Studio.`
+            : `Branch: ${step5Result.branchName}. PR: ${step5Result.prUrl}`,
           actionUrl:
             step5Result.prUrl ||
             `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,

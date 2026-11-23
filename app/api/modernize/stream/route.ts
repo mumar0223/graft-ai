@@ -1,12 +1,18 @@
 import { NextRequest } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import {
+  isTerminalRunStatus,
+  isStaleRun,
+  STALE_RUN_ERROR,
+} from "@/lib/automation/pipeline-stages";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Server-Sent Events (SSE) Stream for Real-Time Pipeline Stage Updates
  * Completely eliminates client-side setInterval polling.
+ * Every event carries `serverNow` so clients count stage timers on the server's clock.
  */
 export async function GET(req: NextRequest) {
   const session = await getVerifiedSession();
@@ -20,6 +26,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const repositoryId = searchParams.get("repositoryId");
   const scanJobId = searchParams.get("scanJobId");
+  const userId = session.user.id;
 
   if (!repositoryId && !scanJobId) {
     return new Response(JSON.stringify({ error: "repositoryId or scanJobId required" }), {
@@ -28,84 +35,95 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // A run is only visible to its owner, whether it is looked up by ID or by repository.
+  const loadJob = () =>
+    scanJobId
+      ? prisma.scanJob.findFirst({
+          where: { id: scanJobId, userId, ...(repositoryId ? { repositoryId } : {}) },
+        })
+      : prisma.scanJob.findFirst({
+          where: { repositoryId: repositoryId!, userId },
+          orderBy: { startedAt: "desc" },
+        });
+
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
     async start(controller) {
       let isClosed = false;
+      let interval: ReturnType<typeof setInterval> | null = null;
 
-      const sendEvent = (event: string, data: any) => {
+      const safeClose = () => {
         if (isClosed) return;
+        isClosed = true;
+        if (interval) {
+          clearInterval(interval);
+          interval = null;
+        }
         try {
-          const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-          controller.enqueue(encoder.encode(payload));
+          controller.close();
         } catch {
-          isClosed = true;
+          // ignore already closed
         }
       };
+
+      const sendEvent = (event: string, data: Record<string, unknown>) => {
+        if (isClosed) return;
+        try {
+          const payload = `event: ${event}\ndata: ${JSON.stringify({ ...data, serverNow: Date.now() })}\n\n`;
+          controller.enqueue(encoder.encode(payload));
+        } catch {
+          safeClose();
+        }
+      };
+
+      req.signal.addEventListener("abort", safeClose);
 
       // 1. Send initial state immediately
       let lastUpdatedStr = "";
       try {
-        let initialJob = scanJobId
-          ? await prisma.scanJob.findUnique({ where: { id: scanJobId } })
-          : await prisma.scanJob.findFirst({
-              where: { repositoryId: repositoryId!, userId: session.user.id },
-              orderBy: { startedAt: "desc" },
-            });
+        let initialJob = await loadJob();
 
-        // Auto-recover stale jobs stuck in RUNNING for > 3 minutes
-        if (initialJob && initialJob.status === "RUNNING") {
-          const ageMs = Date.now() - new Date(initialJob.startedAt).getTime();
-          if (ageMs > 3 * 60 * 1000) {
-            initialJob = await prisma.scanJob.update({
-              where: { id: initialJob.id },
-              data: {
-                status: "FAILED",
-                error: "Execution timeout exceeded. Sweep can be re-run.",
-              },
-            });
-          }
+        // Recover runs that have made no stage progress for 10 minutes
+        if (initialJob && isStaleRun(initialJob, Date.now())) {
+          initialJob = await prisma.scanJob.update({
+            where: { id: initialJob.id },
+            data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date() },
+          });
         }
 
-        if (initialJob) {
-          lastUpdatedStr = `${initialJob.id}-${initialJob.stage}-${initialJob.status}-${JSON.stringify(initialJob.stageLogs)}`;
-          sendEvent("message", { scanJob: initialJob });
-
-          // If already completed or failed, close right away
-          if (initialJob.status !== "RUNNING") {
-            sendEvent("done", { scanJob: initialJob });
-            isClosed = true;
-            controller.close();
-            return;
-          }
-        } else {
+        if (!initialJob) {
           sendEvent("message", { scanJob: null });
           sendEvent("done", { scanJob: null });
-          isClosed = true;
-          controller.close();
+          safeClose();
           return;
         }
-      } catch (err) {
-        console.warn("[SSE Stream] Initial fetch error:", err);
+
+        lastUpdatedStr = `${initialJob.id}-${initialJob.stage}-${initialJob.status}-${JSON.stringify(initialJob.stageLogs)}`;
+        sendEvent("message", { scanJob: initialJob });
+
+        if (isTerminalRunStatus(initialJob.status)) {
+          sendEvent("done", { scanJob: initialJob });
+          safeClose();
+          return;
+        }
+      } catch {
+        console.warn("[SSE Stream] Initial fetch failed.");
       }
 
-      // 2. Poll server-side every 400ms while running and stream updates to client
-      const interval = setInterval(async () => {
-        if (isClosed) {
-          clearInterval(interval);
-          return;
-        }
-
+      // 2. Poll server-side every 400ms while running and stream changed snapshots
+      interval = setInterval(async () => {
+        if (isClosed) return;
         try {
-          const job = scanJobId
-            ? await prisma.scanJob.findUnique({ where: { id: scanJobId } })
-            : await prisma.scanJob.findFirst({
-                where: { repositoryId: repositoryId!, userId: session.user.id },
-                orderBy: { startedAt: "desc" },
-              });
-
+          let job = await loadJob();
           if (!job) return;
+
+          if (isStaleRun(job, Date.now())) {
+            job = await prisma.scanJob.update({
+              where: { id: job.id },
+              data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date() },
+            });
+          }
 
           const currentSnapshot = `${job.id}-${job.stage}-${job.status}-${JSON.stringify(job.stageLogs)}`;
           if (currentSnapshot !== lastUpdatedStr) {
@@ -113,31 +131,14 @@ export async function GET(req: NextRequest) {
             sendEvent("message", { scanJob: job });
           }
 
-          if (job.status === "COMPLETED" || job.status === "FAILED") {
+          if (isTerminalRunStatus(job.status)) {
             sendEvent("done", { scanJob: job });
-            clearInterval(interval);
-            isClosed = true;
-            try {
-              controller.close();
-            } catch {
-              // ignore
-            }
+            safeClose();
           }
-        } catch (pollErr) {
-          console.warn("[SSE Stream] Polling error:", pollErr);
+        } catch {
+          console.warn("[SSE Stream] Polling read failed.");
         }
       }, 400);
-
-      // Handle client disconnect
-      req.signal.addEventListener("abort", () => {
-        isClosed = true;
-        clearInterval(interval);
-        try {
-          controller.close();
-        } catch {
-          // ignore
-        }
-      });
     },
   });
 
@@ -149,4 +150,3 @@ export async function GET(req: NextRequest) {
     },
   });
 }
-

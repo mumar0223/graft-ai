@@ -25,6 +25,7 @@ export async function POST(req: Request) {
       prBody,
       commitMessage,
       files,
+      source: "REVIEW",
     });
 
     if (!result.ok) {

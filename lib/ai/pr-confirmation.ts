@@ -381,6 +381,7 @@ export async function executePrConfirmation(opts: {
       files: plan.usesStagedPatches
         ? undefined
         : plan.files.map((f) => ({ path: f.path, content: f.content ?? "" })),
+      source: "AGENT_STUDIO",
     });
     if (res.ok) {
       return {

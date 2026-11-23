@@ -1,4 +1,14 @@
 import { prisma } from "@/lib/prisma";
+import {
+  getStageDurationMs,
+  isStaleRun,
+  isSuccessfulRunStatus,
+  readStageEntry,
+  STALE_RUN_ERROR,
+} from "@/lib/automation/pipeline-stages";
+import type { DashboardActivityEvents } from "@/lib/dashboard/timeline";
+
+export type { DashboardTimelinePoint } from "@/lib/dashboard/timeline";
 
 export interface DashboardRepoSummary {
   id: string;
@@ -18,19 +28,14 @@ export interface DashboardRepoSummary {
   activeFindingCount: number;
   patchedFindingCount: number;
   prOpenedCount: number;
+  pullRequestCount: number;
   graphNodeCount: number;
   graphEdgeCount: number;
   lastScanAt: string | null;
   nextScanAt: string | null;
-}
-
-export interface DashboardTimelinePoint {
-  dateKey: string;
-  label: string;
-  sweepsCompleted: number;
-  sweepsFailed: number;
-  findingsFlagged: number;
-  findingsResolved: number;
+  lastRunId: string | null;
+  lastRunStatus: string | null;
+  lastRunAt: string | null;
 }
 
 export interface DashboardRepoComparisonPoint {
@@ -116,6 +121,42 @@ export interface DashboardSecurityAtRiskRepo {
   scannedAt: string | null;
 }
 
+export type PullRequestSourceKey = "PIPELINE" | "REVIEW" | "AGENT_STUDIO" | "SECURITY" | "EARLIER";
+
+export interface DashboardPullRequestItem {
+  id: string;
+  repositoryId: string;
+  repoName: string;
+  number: number;
+  url: string;
+  title: string;
+  source: string;
+  filesChanged: number;
+  createdAt: string;
+}
+
+export interface DashboardStageTiming {
+  stageId: number;
+  avgMs: number | null;
+  maxMs: number | null;
+  samples: number;
+}
+
+export interface DashboardAwaitingReviewItem {
+  jobId: string;
+  repositoryId: string;
+  repoName: string;
+  repoFullName: string;
+  stagedAt: string;
+  patchCount: number;
+}
+
+export interface DashboardNextRun {
+  repositoryId: string;
+  repoName: string;
+  at: string;
+}
+
 export interface DashboardCockpitData {
   serverTimestamp: number;
   metrics: {
@@ -123,6 +164,7 @@ export interface DashboardCockpitData {
     scannedReposCount: number;
     unscannedReposCount: number;
     cronEnabledCount: number;
+    onPushReposCount: number;
     globalHealthScore: number | null;
     totalFindings: number;
     pendingFindings: number;
@@ -133,14 +175,35 @@ export interface DashboardCockpitData {
     totalGraphEdges: number;
     totalScanJobs: number;
     runningScanJobs: number;
+    /** Successful runs: COMPLETED (PR opened) plus STAGED (verified, awaiting review). */
     completedScanJobs: number;
+    prOpenedScanJobs: number;
+    stagedScanJobs: number;
     failedScanJobs: number;
     sweepSuccessRate: number | null;
     studioConversations: number;
     sidebarConversations: number;
     unreadNotifications: number;
-    nextScheduleSummary: string;
+    nextRun: DashboardNextRun | null;
   };
+  pullRequests: {
+    total: number;
+    bySource: Record<PullRequestSourceKey, number>;
+    recent: DashboardPullRequestItem[];
+  };
+  sweepTriggers: Record<string, number>;
+  runTiming: {
+    avgRunMs: number | null;
+    samples: number;
+    stages: DashboardStageTiming[];
+  };
+  verification: {
+    e2bRuns: number;
+    staticRuns: number;
+    selfHealedRuns: number;
+    failedRuns: number;
+  };
+  awaitingReview: DashboardAwaitingReviewItem[];
   securitySummary: {
     auditedRepos: number;
     runningScans: number;
@@ -155,7 +218,8 @@ export interface DashboardCockpitData {
     atRiskRepos: DashboardSecurityAtRiskRepo[];
   };
   repositories: DashboardRepoSummary[];
-  timelineData: DashboardTimelinePoint[];
+  /** Raw 14-day event timestamps. The browser buckets them by its local day. */
+  activity: DashboardActivityEvents;
   repoComparisonData: DashboardRepoComparisonPoint[];
   stackBreakdown: DashboardStackBreakdownItem[];
   recentFindings: DashboardFindingItem[];
@@ -163,14 +227,9 @@ export interface DashboardCockpitData {
   recentNotifications: DashboardNotificationItem[];
 }
 
-const STACK_COLORS = [
-  "#FF2A5F",
-  "#10B981",
-  "#38BDF8",
-  "#F59E0B",
-  "#A855F7",
-  "#F43F5E",
-];
+const STACK_COLORS = ["#FF2A5F", "#10B981", "#38BDF8", "#F59E0B", "#A855F7", "#F43F5E"];
+
+const PR_URL_PATTERN = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#].*)?$/;
 
 function extractGraphCounts(architectureGraph: unknown): { nodes: number; edges: number } {
   if (!architectureGraph || typeof architectureGraph !== "object") {
@@ -182,75 +241,116 @@ function extractGraphCounts(architectureGraph: unknown): { nodes: number; edges:
   return { nodes, edges };
 }
 
-function formatScheduleLabel(repo: {
-  scanEnabled: boolean;
-  scanFrequency: string;
-  scanHour: number;
-  scanMinute: number;
-  scanAmPm: string;
-}): string {
-  const hh = String(repo.scanHour ?? 12).padStart(2, "0");
-  const mm = String(repo.scanMinute ?? 0).padStart(2, "0");
-  const freq =
-    repo.scanFrequency === "weekly"
-      ? "Weekly"
-      : repo.scanFrequency === "webhook"
-      ? "On Push"
-      : "Nightly";
-  return `${freq} • ${hh}:${mm} ${repo.scanAmPm || "AM"}`;
-}
-
 function classifyFindingEcosystem(filePath: string, repoLang: string): string {
   const lower = (filePath || "").toLowerCase();
-  if (lower.endsWith("package.json") || lower.endsWith("package-lock.json")) {
-    return "Package Manifests";
-  }
+  if (lower.endsWith("package.json") || lower.endsWith("package-lock.json")) return "Package Manifests";
   if (lower.endsWith("requirements.txt") || lower.endsWith("pyproject.toml") || lower.endsWith(".py")) {
     return "Python Runtime";
   }
-  if (lower.endsWith(".tsx") || lower.endsWith(".jsx")) {
-    return "React / JSX Views";
-  }
-  if (lower.endsWith(".ts") || lower.endsWith(".mts") || lower.endsWith(".cts")) {
-    return "TypeScript Modules";
-  }
-  if (lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs")) {
-    return "JavaScript Modules";
-  }
-  if (lower.endsWith("prisma") || lower.endsWith(".sql")) {
-    return "Database & Prisma";
-  }
-  if (lower.endsWith(".go") || lower.endsWith("go.mod")) {
-    return "Go Modules";
-  }
+  if (lower.endsWith(".tsx") || lower.endsWith(".jsx")) return "React / JSX Views";
+  if (lower.endsWith(".ts") || lower.endsWith(".mts") || lower.endsWith(".cts")) return "TypeScript Modules";
+  if (lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs")) return "JavaScript Modules";
+  if (lower.endsWith("prisma") || lower.endsWith(".sql")) return "Database & Prisma";
+  if (lower.endsWith(".go") || lower.endsWith("go.mod")) return "Go Modules";
+  if (lower.endsWith("cargo.toml") || lower.endsWith(".rs")) return "Rust Crates";
   return repoLang || "Source Modules";
+}
+
+const backfilledUsers = new Set<string>();
+
+/**
+ * One-time import of PRs opened before PR records existed. Every PR the shared
+ * engine opened left a "Pull Request Created" notification holding its GitHub link,
+ * and pipeline PRs left a completion notification. Runs once per user per process;
+ * the unique (repositoryId, number) key makes repeats harmless.
+ */
+async function backfillPullRequestsFromNotifications(
+  userId: string,
+  repos: Array<{ id: string; fullName: string }>
+): Promise<void> {
+  if (backfilledUsers.has(userId)) return;
+  backfilledUsers.add(userId);
+  try {
+    const notifications = await prisma.notification.findMany({
+      where: {
+        userId,
+        actionUrl: { startsWith: "https://github.com/" },
+        OR: [
+          { title: { startsWith: "Pull Request Created" } },
+          { title: { startsWith: "Modernization Sweep Completed" } },
+        ],
+      },
+      select: { actionUrl: true, details: true, createdAt: true },
+      take: 500,
+    });
+    const repoByName = new Map(repos.map((r) => [r.fullName.toLowerCase(), r.id]));
+    const rows: Array<{
+      userId: string;
+      repositoryId: string;
+      number: number;
+      url: string;
+      title: string;
+      branchName: string;
+      source: string;
+      createdAt: Date;
+    }> = [];
+    for (const n of notifications) {
+      const match = n.actionUrl ? PR_URL_PATTERN.exec(n.actionUrl) : null;
+      if (!match) continue;
+      const repositoryId = repoByName.get(match[1].toLowerCase());
+      const number = Number(match[2]);
+      if (!repositoryId || !Number.isFinite(number) || number <= 0) continue;
+      const branch = /Branch:\s*([^\s|.]+)/.exec(n.details || "")?.[1] || "";
+      rows.push({
+        userId,
+        repositoryId,
+        number,
+        url: n.actionUrl as string,
+        title: `Pull request #${number}`,
+        branchName: branch.slice(0, 200),
+        source: "EARLIER",
+        createdAt: n.createdAt,
+      });
+    }
+    if (rows.length > 0) {
+      await prisma.pullRequest.createMany({ data: rows, skipDuplicates: true });
+    }
+  } catch {
+    // Retry on the next process start; the dashboard still loads.
+    backfilledUsers.delete(userId);
+  }
 }
 
 /**
  * Loads complete, real, strictly user-scoped telemetry from PostgreSQL for the Dashboard cockpit.
  */
 export async function getDashboardCockpitData(userId: string): Promise<DashboardCockpitData> {
-  const fourteenDaysAgo = new Date();
-  fourteenDaysAgo.setHours(0, 0, 0, 0);
-  fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 13);
-
   const serverTimestamp = Date.now();
-  const staleThreshold = serverTimestamp - 3 * 60 * 1000;
+  // 15 days so every browser timezone can fill 14 local days.
+  const activitySince = new Date(serverTimestamp - 15 * 24 * 60 * 60 * 1000);
+
+  const rawRepos = await prisma.repository.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+  });
+  await backfillPullRequestsFromNotifications(
+    userId,
+    rawRepos.map((r) => ({ id: r.id, fullName: r.fullName }))
+  );
 
   const [
-    rawRepos,
     rawFindings,
     rawJobs,
+    statusCounts,
+    triggerCounts,
+    activityJobs,
+    rawPullRequests,
     rawNotifications,
     unreadNotifications,
     studioConversations,
     sidebarConversations,
     rawVulnReports,
   ] = await Promise.all([
-    prisma.repository.findMany({
-      where: { userId },
-      orderBy: { updatedAt: "desc" },
-    }),
     prisma.deprecationFinding.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
@@ -268,60 +368,70 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
         },
       },
     }),
+    prisma.scanJob.groupBy({ by: ["status"], where: { userId }, _count: { _all: true } }),
+    prisma.scanJob.groupBy({ by: ["triggeredBy"], where: { userId }, _count: { _all: true } }),
+    prisma.scanJob.findMany({
+      where: { userId, startedAt: { gte: activitySince } },
+      select: { status: true, startedAt: true, completedAt: true },
+    }),
+    prisma.pullRequest.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      include: { repository: { select: { name: true } } },
+    }),
     prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
       take: 8,
     }),
-    prisma.notification.count({
-      where: { userId, read: false },
-    }),
+    prisma.notification.count({ where: { userId, read: false } }),
     prisma.agentStudioConversation.count({ where: { userId } }),
     prisma.conversation.count({ where: { userId } }),
     prisma.vulnerabilityReport.findMany({
       where: { userId },
-      include: {
-        repository: { select: { id: true, name: true, fullName: true } },
-      },
+      include: { repository: { select: { id: true, name: true, fullName: true } } },
       orderBy: { riskScore: "desc" },
     }),
   ]);
 
-  // Auto-recover stale active scan jobs (> 3 mins) consistently during SSR
+  // Recover runs that have made no stage progress for 10 minutes
   const staleJobIds: string[] = [];
+  const staleOriginalStatuses: string[] = [];
   for (const job of rawJobs) {
-    if (
-      (job.status === "RUNNING" || job.status === "QUEUED") &&
-      job.startedAt.getTime() < staleThreshold
-    ) {
+    if (isStaleRun(job, serverTimestamp)) {
       staleJobIds.push(job.id);
+      staleOriginalStatuses.push(job.status);
       job.status = "FAILED";
-      job.error = job.error || "Execution timeout exceeded. Sweep can be re-run.";
+      job.error = job.error || STALE_RUN_ERROR;
     }
   }
   if (staleJobIds.length > 0) {
     await prisma.scanJob
       .updateMany({
-        where: { id: { in: staleJobIds } },
-        data: { status: "FAILED", error: "Execution timeout exceeded. Sweep can be re-run." },
+        where: { id: { in: staleJobIds }, userId },
+        data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date(serverTimestamp) },
       })
       .catch(() => {});
   }
 
-  const findingsByRepo = new Map<
-    string,
-    { pending: number; patched: number; prOpened: number }
-  >();
+  // Count each repository/file/package once. Older sweeps could save duplicates;
+  // the newest copy of each finding represents it.
+  const findings: typeof rawFindings = [];
+  const seenFindingKeys = new Set<string>();
+  for (const f of rawFindings) {
+    const key = `${f.repositoryId}::${f.filePath}::${f.symbolName}::${f.status === "PR_OPENED" ? "resolved" : "open"}`;
+    if (seenFindingKeys.has(key)) continue;
+    seenFindingKeys.add(key);
+    findings.push(f);
+  }
+
+  const findingsByRepo = new Map<string, { pending: number; patched: number; prOpened: number }>();
   let pendingFindings = 0;
   let patchedFindings = 0;
   let prOpenedFindings = 0;
-
-  for (const f of rawFindings) {
-    const bucket = findingsByRepo.get(f.repositoryId) ?? {
-      pending: 0,
-      patched: 0,
-      prOpened: 0,
-    };
+  for (const f of findings) {
+    const bucket = findingsByRepo.get(f.repositoryId) ?? { pending: 0, patched: 0, prOpened: 0 };
     if (f.status === "PR_OPENED") {
       prOpenedFindings++;
       bucket.prOpened++;
@@ -335,12 +445,25 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     findingsByRepo.set(f.repositoryId, bucket);
   }
 
+  const prCountByRepo = new Map<string, number>();
+  for (const pr of rawPullRequests) {
+    prCountByRepo.set(pr.repositoryId, (prCountByRepo.get(pr.repositoryId) ?? 0) + 1);
+  }
+
+  // Latest run per repository (rawJobs is newest first)
+  const latestJobByRepo = new Map<string, (typeof rawJobs)[number]>();
+  for (const job of rawJobs) {
+    if (!latestJobByRepo.has(job.repositoryId)) latestJobByRepo.set(job.repositoryId, job);
+  }
+
   let totalGraphNodes = 0;
   let totalGraphEdges = 0;
   let totalOutdatedDeps = 0;
   let scannedReposCount = 0;
   let healthSum = 0;
   let cronEnabledCount = 0;
+  let onPushReposCount = 0;
+  let nextRun: DashboardNextRun | null = null;
 
   const repositories: DashboardRepoSummary[] = rawRepos.map((repo) => {
     const graphCounts = extractGraphCounts(repo.architectureGraph);
@@ -353,9 +476,17 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       scannedReposCount++;
       healthSum += repo.healthScore;
     }
-    if (repo.scanEnabled) cronEnabledCount++;
+    if (repo.scanEnabled) {
+      cronEnabledCount++;
+      if (repo.scanFrequency === "webhook") {
+        onPushReposCount++;
+      } else if (repo.nextScanAt && (!nextRun || repo.nextScanAt.toISOString() < nextRun.at)) {
+        nextRun = { repositoryId: repo.id, repoName: repo.name, at: repo.nextScanAt.toISOString() };
+      }
+    }
 
     const counts = findingsByRepo.get(repo.id) ?? { pending: 0, patched: 0, prOpened: 0 };
+    const lastJob = latestJobByRepo.get(repo.id);
 
     return {
       id: repo.id,
@@ -375,71 +506,138 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       activeFindingCount: counts.pending + counts.patched,
       patchedFindingCount: counts.patched,
       prOpenedCount: counts.prOpened,
+      pullRequestCount: prCountByRepo.get(repo.id) ?? 0,
       graphNodeCount: graphCounts.nodes,
       graphEdgeCount: graphCounts.edges,
       lastScanAt: repo.lastScanAt ? repo.lastScanAt.toISOString() : null,
       nextScanAt: repo.nextScanAt ? repo.nextScanAt.toISOString() : null,
+      lastRunId: lastJob?.id ?? null,
+      lastRunStatus: lastJob?.status ?? null,
+      lastRunAt: lastJob ? (lastJob.completedAt ?? lastJob.startedAt).toISOString() : null,
     };
   });
 
-  const globalHealthScore =
-    scannedReposCount > 0 ? Math.round(healthSum / scannedReposCount) : null;
+  const globalHealthScore = scannedReposCount > 0 ? Math.round(healthSum / scannedReposCount) : null;
 
-  let runningScanJobs = 0;
-  let completedScanJobs = 0;
-  let failedScanJobs = 0;
-  for (const job of rawJobs) {
-    if (job.status === "RUNNING" || job.status === "QUEUED") runningScanJobs++;
-    else if (job.status === "COMPLETED") completedScanJobs++;
-    else if (job.status === "FAILED") failedScanJobs++;
+  // All-time run counts straight from the database (stale recoveries applied above)
+  const statusTotals = new Map<string, number>();
+  for (const row of statusCounts) statusTotals.set(row.status, row._count._all);
+  // groupBy ran before recovery; move recovered runs from their active status to FAILED.
+  for (const original of staleOriginalStatuses) {
+    statusTotals.set(original, Math.max(0, (statusTotals.get(original) ?? 0) - 1));
+    statusTotals.set("FAILED", (statusTotals.get("FAILED") ?? 0) + 1);
   }
-
+  const prOpenedScanJobs = statusTotals.get("COMPLETED") ?? 0;
+  const stagedScanJobs = statusTotals.get("STAGED") ?? 0;
+  const failedScanJobs = statusTotals.get("FAILED") ?? 0;
+  const runningScanJobs = (statusTotals.get("RUNNING") ?? 0) + (statusTotals.get("QUEUED") ?? 0);
+  const completedScanJobs = prOpenedScanJobs + stagedScanJobs;
+  const totalScanJobs = Array.from(statusTotals.values()).reduce((a, b) => a + b, 0);
   const finishedCount = completedScanJobs + failedScanJobs;
-  const sweepSuccessRate =
-    finishedCount > 0 ? Math.round((completedScanJobs / finishedCount) * 100) : null;
+  const sweepSuccessRate = finishedCount > 0 ? Math.round((completedScanJobs / finishedCount) * 100) : null;
 
-  const firstEnabledRepo = rawRepos.find((r) => r.scanEnabled);
-  const nextScheduleSummary =
-    rawRepos.length === 0
-      ? "No connected repositories"
-      : firstEnabledRepo
-      ? formatScheduleLabel(firstEnabledRepo)
-      : "All schedules paused";
+  const sweepTriggers: Record<string, number> = {};
+  for (const row of triggerCounts) sweepTriggers[row.triggeredBy] = row._count._all;
 
-  // Build 14 real daily buckets (local UTC/date string normalized)
-  const timelineMap = new Map<string, DashboardTimelinePoint>();
-  for (let i = 0; i < 14; i++) {
-    const d = new Date(fourteenDaysAgo);
-    d.setDate(fourteenDaysAgo.getDate() + i);
-    const dateKey = d.toISOString().slice(0, 10);
-    const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    timelineMap.set(dateKey, {
-      dateKey,
-      label,
-      sweepsCompleted: 0,
-      sweepsFailed: 0,
-      findingsFlagged: 0,
-      findingsResolved: 0,
-    });
-  }
+  // Run and stage timing from the latest 100 runs
+  let runMsSum = 0;
+  let runSamples = 0;
+  const stageSums = [0, 0, 0, 0, 0];
+  const stageMax = [0, 0, 0, 0, 0];
+  const stageSamples = [0, 0, 0, 0, 0];
+  let e2bRuns = 0;
+  let staticRuns = 0;
+  let selfHealedRuns = 0;
+  let failedVerificationRuns = 0;
 
   for (const job of rawJobs) {
-    const key = job.startedAt.toISOString().slice(0, 10);
-    const point = timelineMap.get(key);
-    if (!point) continue;
-    if (job.status === "COMPLETED") point.sweepsCompleted++;
-    else if (job.status === "FAILED") point.sweepsFailed++;
-  }
-
-  for (const f of rawFindings) {
-    const key = f.createdAt.toISOString().slice(0, 10);
-    const point = timelineMap.get(key);
-    if (!point) continue;
-    point.findingsFlagged++;
-    if (f.status === "PATCHED" || f.status === "PR_OPENED") {
-      point.findingsResolved++;
+    if (isSuccessfulRunStatus(job.status) && job.completedAt) {
+      runMsSum += Math.max(0, job.completedAt.getTime() - job.startedAt.getTime());
+      runSamples++;
+    }
+    for (let stageId = 1; stageId <= 5; stageId++) {
+      const entry = readStageEntry(job.stageLogs, stageId);
+      if (!entry || (entry.status !== "completed" && entry.status !== "staged")) continue;
+      const ms = getStageDurationMs(entry);
+      if (ms === null) continue;
+      stageSums[stageId - 1] += ms;
+      stageSamples[stageId - 1]++;
+      stageMax[stageId - 1] = Math.max(stageMax[stageId - 1], ms);
+    }
+    const step4 = readStageEntry(job.stageLogs, 4);
+    if (step4 && (step4.status === "completed" || step4.status === "failed")) {
+      const tools = Array.isArray(step4.toolCalls) ? step4.toolCalls : [];
+      const mode = step4.verificationMode ?? (tools.includes("e2b_cloud_sandbox") ? "e2b" : "static_ast");
+      if (mode === "e2b") e2bRuns++;
+      else staticRuns++;
+      if ((step4.attempts ?? 1) > 1 || tools.includes("ai_self_healing_fixer")) selfHealedRuns++;
+      if (step4.status === "failed") failedVerificationRuns++;
     }
   }
+
+  const stages: DashboardStageTiming[] = stageSums.map((sum, i) => ({
+    stageId: i + 1,
+    avgMs: stageSamples[i] > 0 ? Math.round(sum / stageSamples[i]) : null,
+    maxMs: stageSamples[i] > 0 ? stageMax[i] : null,
+    samples: stageSamples[i],
+  }));
+
+  // Staged runs that are still each repository's latest run and still awaiting review
+  const awaitingReview: DashboardAwaitingReviewItem[] = [];
+  for (const job of latestJobByRepo.values()) {
+    if (job.status !== "STAGED") continue;
+    awaitingReview.push({
+      jobId: job.id,
+      repositoryId: job.repositoryId,
+      repoName: job.repository?.name || "Unknown",
+      repoFullName: job.repository?.fullName || "Unknown",
+      stagedAt: (job.completedAt ?? job.startedAt).toISOString(),
+      patchCount: findingsByRepo.get(job.repositoryId)?.patched ?? 0,
+    });
+  }
+  awaitingReview.sort((a, b) => (a.stagedAt < b.stagedAt ? 1 : -1));
+
+  // Pull requests
+  const bySource: Record<PullRequestSourceKey, number> = {
+    PIPELINE: 0,
+    REVIEW: 0,
+    AGENT_STUDIO: 0,
+    SECURITY: 0,
+    EARLIER: 0,
+  };
+  for (const pr of rawPullRequests) {
+    const key = (pr.source in bySource ? pr.source : "EARLIER") as PullRequestSourceKey;
+    bySource[key]++;
+  }
+  const recentPullRequests: DashboardPullRequestItem[] = rawPullRequests.slice(0, 6).map((pr) => ({
+    id: pr.id,
+    repositoryId: pr.repositoryId,
+    repoName: pr.repository?.name || "Unknown",
+    number: pr.number,
+    url: pr.url,
+    title: pr.title,
+    source: pr.source,
+    filesChanged: pr.filesChanged,
+    createdAt: pr.createdAt.toISOString(),
+  }));
+
+  // Raw activity for the browser's local-day timeline
+  const sinceMs = activitySince.getTime();
+  const activity: DashboardActivityEvents = {
+    sweeps: activityJobs
+      .filter((j) => isSuccessfulRunStatus(j.status) || j.status === "FAILED")
+      .map((j) => ({
+        t: (j.completedAt ?? j.startedAt).getTime(),
+        outcome: isSuccessfulRunStatus(j.status) ? ("success" as const) : ("failed" as const),
+      })),
+    flagged: findings.filter((f) => f.createdAt.getTime() >= sinceMs).map((f) => f.createdAt.getTime()),
+    resolved: findings
+      .filter((f) => f.status === "PR_OPENED" && f.resolvedAt && f.resolvedAt.getTime() >= sinceMs)
+      .map((f) => (f.resolvedAt as Date).getTime()),
+    prs: rawPullRequests
+      .filter((pr) => pr.createdAt.getTime() >= sinceMs)
+      .map((pr) => pr.createdAt.getTime()),
+  };
 
   const repoComparisonData: DashboardRepoComparisonPoint[] = repositories.map((repo) => {
     const counts = findingsByRepo.get(repo.id) ?? { pending: 0, patched: 0, prOpened: 0 };
@@ -458,10 +656,10 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     };
   });
 
-  // Compute real ecosystem/stack breakdown strictly from actual findings or connected repo languages
+  // Ecosystem breakdown from real findings, or connected repo languages when there are none
   const ecosystemCounts = new Map<string, number>();
-  if (rawFindings.length > 0) {
-    for (const f of rawFindings) {
+  if (findings.length > 0) {
+    for (const f of findings) {
       const cat = classifyFindingEcosystem(f.filePath, f.repository?.language || "TypeScript");
       ecosystemCounts.set(cat, (ecosystemCounts.get(cat) ?? 0) + 1);
     }
@@ -471,7 +669,6 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       ecosystemCounts.set(lang, (ecosystemCounts.get(lang) ?? 0) + 1);
     }
   }
-
   const totalBreakdownCount = Array.from(ecosystemCounts.values()).reduce((a, b) => a + b, 0);
   const stackBreakdown: DashboardStackBreakdownItem[] = Array.from(ecosystemCounts.entries())
     .sort((a, b) => b[1] - a[1])
@@ -483,7 +680,7 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       color: STACK_COLORS[idx % STACK_COLORS.length],
     }));
 
-  const recentFindings: DashboardFindingItem[] = rawFindings.slice(0, 20).map((f) => ({
+  const recentFindings: DashboardFindingItem[] = findings.slice(0, 20).map((f) => ({
     id: f.id,
     repositoryId: f.repositoryId,
     repoName: f.repository?.name || "Unknown",
@@ -510,9 +707,7 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     stage: j.stage,
     currentStageName: j.currentStageName,
     stageLogs:
-      j.stageLogs && typeof j.stageLogs === "object"
-        ? (j.stageLogs as Record<string, unknown>)
-        : null,
+      j.stageLogs && typeof j.stageLogs === "object" ? (j.stageLogs as Record<string, unknown>) : null,
     toolCalls: Array.isArray(j.toolCalls) ? (j.toolCalls as string[]) : [],
     error: j.error,
     triggeredBy: j.triggeredBy,
@@ -585,24 +780,45 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       scannedReposCount,
       unscannedReposCount: rawRepos.length - scannedReposCount,
       cronEnabledCount,
+      onPushReposCount,
       globalHealthScore,
-      totalFindings: rawFindings.length,
+      totalFindings: findings.length,
       pendingFindings,
       patchedFindings,
       prOpenedFindings,
       totalOutdatedDeps,
       totalGraphNodes,
       totalGraphEdges,
-      totalScanJobs: rawJobs.length,
+      totalScanJobs,
       runningScanJobs,
       completedScanJobs,
+      prOpenedScanJobs,
+      stagedScanJobs,
       failedScanJobs,
       sweepSuccessRate,
       studioConversations,
       sidebarConversations,
       unreadNotifications,
-      nextScheduleSummary,
+      nextRun,
     },
+    pullRequests: {
+      total: rawPullRequests.length,
+      bySource,
+      recent: recentPullRequests,
+    },
+    sweepTriggers,
+    runTiming: {
+      avgRunMs: runSamples > 0 ? Math.round(runMsSum / runSamples) : null,
+      samples: runSamples,
+      stages,
+    },
+    verification: {
+      e2bRuns,
+      staticRuns,
+      selfHealedRuns,
+      failedRuns: failedVerificationRuns,
+    },
+    awaitingReview: awaitingReview.slice(0, 6),
     securitySummary: {
       auditedRepos: secAuditedRepos,
       runningScans: secRunningScans,
@@ -617,7 +833,7 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       atRiskRepos: atRiskRepos.slice(0, 4),
     },
     repositories,
-    timelineData: Array.from(timelineMap.values()),
+    activity,
     repoComparisonData,
     stackBreakdown,
     recentFindings,
@@ -625,4 +841,3 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     recentNotifications,
   };
 }
-

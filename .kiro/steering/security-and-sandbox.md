@@ -159,3 +159,11 @@ inclusion: always
 - A `repository/scheduled.sweep` event runs only if `Repository.nextScanAt` still equals its `scheduledFor`, so edited, paused, or deleted schedules cannot be triggered by old events. Schedule input is validated (hour 1–12, minute and second 0–59, known frequency, future one-time date) before it is saved.
 - The UTC offset is accepted only as an integer between -840 and 720 and is never stored.
 - "On Push" sweeps start only from a signed webhook delivery for an enabled repository, only for a push to its default branch with a valid 40-character commit SHA. A fixed ScanJob ID and event ID per commit make GitHub redeliveries no-ops.
+
+## Pipeline Stream and PR Record Ownership
+
+- `/api/modernize/stream` looks up a targeted run with `{ id: scanJobId, userId }` (plus `repositoryId` when supplied). A scan-job ID alone never returns another user's run. `/dashboard/automations/pipeline?job=<id>` passes a run to the client only after the same ownership check.
+- The PR engine updates a run only after finding it with `{ id, userId, repositoryId }`, and updates findings only inside the authenticated user's repository.
+- `PullRequest` rows are written only by the shared PR engine and the one-time notification import, always with the verified `userId` and an owned `repositoryId`. Imported links must match `https://github.com/<owner>/<repo>/pull/<n>` for a repository the user owns.
+- Stale-run recovery writes only `FAILED` with a fixed, non-sensitive message. It never marks a run COMPLETED.
+- Stage 5 automatic PRs use the shared engine, so they inherit the token-scope check, fork fallback, pre-push sandbox gate, and redacted errors. A failed engine call stores only its sanitized message.

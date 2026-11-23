@@ -24,8 +24,10 @@ import {
   Bot,
 } from "lucide-react";
 import type { DashboardCockpitData, DashboardRepoSummary } from "@/lib/dashboard/cockpit-data";
+import { parseScanFrequency } from "@/lib/automation/schedule";
 import { LivePipelineCarousel } from "./live-pipeline-carousel";
 import { DashboardAnalyticsGrid } from "./dashboard-analytics-grid";
+import { DashboardOperationsPanels } from "./dashboard-operations-panels";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 
 interface DashboardCockpitProps {
@@ -49,17 +51,54 @@ function getHealthGrade(score: number | null): { label: string; colorClass: stri
   return { label: "Needs Refactor", colorClass: "text-[#FF2A5F]" };
 }
 
+function formatFrequencyLabel(frequency: string): string {
+  const parsed = parseScanFrequency(frequency);
+  if (!parsed) return "Custom";
+  switch (parsed.kind) {
+    case "daily":
+      return "Daily";
+    case "weekly":
+      return "Weekly";
+    case "monthly":
+      return "Monthly";
+    case "every_n_days":
+      return `Every ${parsed.days}d`;
+    case "one_time":
+      return "One-time";
+    case "webhook":
+      return "On Push";
+  }
+}
+
 function formatRepoSchedule(repo: DashboardRepoSummary): string {
+  const freq = formatFrequencyLabel(repo.scanFrequency);
+  if (repo.scanFrequency === "webhook") return freq;
   const hh = String(repo.scanHour ?? 12).padStart(2, "0");
   const mm = String(repo.scanMinute ?? 0).padStart(2, "0");
-  const freq =
-    repo.scanFrequency === "weekly"
-      ? "Weekly"
-      : repo.scanFrequency === "webhook"
-      ? "On Push"
-      : "Nightly";
   return `${freq} ${hh}:${mm} ${repo.scanAmPm || "AM"}`;
 }
+
+/** Local wall-clock time. Only call after mount, so server and client render the same HTML. */
+function formatLocalDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+const RUN_STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  RUNNING: { label: "Running", className: "border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF6B8E]" },
+  QUEUED: { label: "Queued", className: "border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF6B8E]" },
+  COMPLETED: { label: "PR Opened", className: "border-emerald-500/35 bg-emerald-950/40 text-emerald-400" },
+  STAGED: { label: "Staged", className: "border-amber-500/35 bg-amber-950/40 text-amber-400" },
+  FAILED: { label: "Failed", className: "border-rose-500/35 bg-rose-950/40 text-rose-400" },
+};
 
 function formatRelativeTime(iso: string | null, referenceMs: number): string {
   if (!iso) return "Unscanned";
@@ -73,6 +112,7 @@ function formatRelativeTime(iso: string | null, referenceMs: number): string {
 export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
   const [data, setData] = React.useState<DashboardCockpitData>(initialData);
   const [nowMs, setNowMs] = React.useState<number>(initialData.serverTimestamp);
+  const [hasMounted, setHasMounted] = React.useState(false);
   const [repoSearch, setRepoSearch] = React.useState("");
   const [findingFilter, setFindingFilter] = React.useState<string>("ALL");
   const [togglingRepoId, setTogglingRepoId] = React.useState<string | null>(null);
@@ -82,7 +122,10 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
   const [toast, setToast] = React.useState<FloatingToastState | null>(null);
 
   React.useEffect(() => {
-    const timer = setTimeout(() => setNowMs(Date.now()), 0);
+    const timer = setTimeout(() => {
+      setNowMs(Date.now());
+      setHasMounted(true);
+    }, 0);
     return () => clearTimeout(timer);
   }, []);
 
@@ -245,6 +288,17 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
 
   const { metrics } = data;
   const grade = getHealthGrade(metrics.globalHealthScore);
+  const activeDeprecations = metrics.pendingFindings + metrics.patchedFindings;
+
+  const nextRunLabel = metrics.nextRun
+    ? `${metrics.nextRun.repoName} ${formatRelativeTime(metrics.nextRun.at, nowMs)}${
+        hasMounted ? ` (${formatLocalDateTime(metrics.nextRun.at)})` : ""
+      }`
+    : metrics.onPushReposCount > 0
+    ? "on the next push to a default branch"
+    : metrics.totalRepos === 0
+    ? "no connected repositories"
+    : "all schedules paused";
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent">
@@ -291,9 +345,9 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                     <>
                       <strong className="text-foreground">{metrics.totalRepos}</strong> connected{" "}
                       {metrics.totalRepos === 1 ? "repository awaiting" : "repositories awaiting"}{" "}
-                      their first AST scan. Active schedule:{" "}
+                      their first AST scan. Next run:{" "}
                       <strong className="text-foreground font-mono">
-                        {metrics.nextScheduleSummary}
+                        {nextRunLabel}
                       </strong>
                       .
                     </>
@@ -307,9 +361,9 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                       <strong className="text-foreground">
                         {metrics.scannedReposCount}/{metrics.totalRepos}
                       </strong>{" "}
-                      scanned repositories. Next schedule:{" "}
+                      scanned repositories. Next run:{" "}
                       <strong className="text-foreground font-mono">
-                        {metrics.nextScheduleSummary}
+                        {nextRunLabel}
                       </strong>
                       .
                     </>
@@ -388,26 +442,34 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                 {metrics.totalRepos}{" "}
                 <span className="text-xs font-normal text-muted-foreground">Repos</span>
               </div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-muted-foreground">
                 <span className="text-emerald-400">{metrics.scannedReposCount} Scanned</span>
                 <span>•</span>
-                <span>{metrics.cronEnabledCount} Scheduled</span>
+                <span>{metrics.cronEnabledCount - metrics.onPushReposCount} Scheduled</span>
+                {metrics.onPushReposCount > 0 && (
+                  <>
+                    <span>•</span>
+                    <span>{metrics.onPushReposCount} On Push</span>
+                  </>
+                )}
               </div>
             </div>
 
             <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 transition-all hover:border-crimson/50">
               <div className="flex items-center justify-between text-muted-foreground mb-2.5">
-                <span className="text-xs font-medium">Deprecation Findings</span>
+                <span className="text-xs font-medium">Active Deprecations</span>
                 <AlertTriangle className="h-4 w-4 text-amber-400" />
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
-                {metrics.totalFindings}{" "}
-                <span className="text-xs font-normal text-muted-foreground">Indexed</span>
+                {activeDeprecations}{" "}
+                <span className="text-xs font-normal text-muted-foreground">Open</span>
               </div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-muted-foreground">
+                <span className="text-[#FF6B8E]">{metrics.patchedFindings} Patch Ready</span>
+                <span>•</span>
                 <span className="text-amber-400">{metrics.pendingFindings} Pending</span>
                 <span>•</span>
-                <span className="text-[#FF6B8E]">{metrics.patchedFindings} Patched</span>
+                <span className="text-emerald-400">{metrics.prOpenedFindings} Resolved</span>
               </div>
             </div>
 
@@ -418,10 +480,10 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
                 {metrics.totalScanJobs}{" "}
-                <span className="text-xs font-normal text-muted-foreground">Jobs</span>
+                <span className="text-xs font-normal text-muted-foreground">Runs</span>
               </div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
-                <span className="text-emerald-400">{metrics.completedScanJobs} Done</span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-muted-foreground">
+                <span className="text-emerald-400">{metrics.completedScanJobs} Passed</span>
                 <span>•</span>
                 <span className="text-rose-400">{metrics.failedScanJobs} Failed</span>
                 {metrics.sweepSuccessRate !== null && (
@@ -435,17 +497,17 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
 
             <div className="rounded-xl border border-border/70 bg-card/75 backdrop-blur-xl p-5 transition-all hover:border-crimson/50">
               <div className="flex items-center justify-between text-muted-foreground mb-2.5">
-                <span className="text-xs font-medium">PRs &amp; Codebase Map</span>
+                <span className="text-xs font-medium">Verified PRs</span>
                 <GitPullRequest className="h-4 w-4 text-emerald-400" />
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
-                {metrics.prOpenedFindings}{" "}
+                {data.pullRequests.total}{" "}
                 <span className="text-xs font-normal text-muted-foreground">PRs Opened</span>
               </div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
-                <span className="text-sky-400">{metrics.totalGraphNodes} AST Nodes</span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-muted-foreground">
+                <span className="text-amber-400">{data.awaitingReview.length} Awaiting Review</span>
                 <span>•</span>
-                <span>{metrics.totalOutdatedDeps} Outdated Deps</span>
+                <span className="text-sky-400">{metrics.totalGraphNodes} AST Nodes</span>
               </div>
             </div>
           </div>
@@ -493,6 +555,9 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
               <span className="font-bold text-foreground">{metrics.unreadNotifications}</span>
             </Link>
           </div>
+
+          {/* 3A. PIPELINE OPERATIONS: timing, outcomes, verification, review queue, PRs */}
+          <DashboardOperationsPanels data={data} nowMs={nowMs} />
 
           {/* 3B. INSTANT SECURITY REPORT & CVE ADVISORY WATCH CARD */}
           <div className="rounded-2xl border border-[#28192D] bg-card/80 backdrop-blur-xl p-5 shadow-lg space-y-4">
@@ -638,7 +703,8 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
 
           {/* 4. INTERACTIVE RECHARTS ANALYTICS SUITE */}
           <DashboardAnalyticsGrid
-            timelineData={data.timelineData}
+            activity={data.activity}
+            serverTimestamp={data.serverTimestamp}
             repoComparisonData={data.repoComparisonData}
             stackBreakdown={data.stackBreakdown}
             findingTotals={{
@@ -694,7 +760,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                       <th className="py-3 px-3 font-semibold">Flags / PRs</th>
                       <th className="py-3 px-3 font-semibold">AST Nodes</th>
                       <th className="py-3 px-3 font-semibold">Schedule</th>
-                      <th className="py-3 px-3 font-semibold">Last Sweep</th>
+                      <th className="py-3 px-3 font-semibold">Last Run</th>
                       <th className="py-3 px-5 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
@@ -741,7 +807,9 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                             {repo.activeFindingCount}
                           </span>
                           <span className="text-zinc-500"> / </span>
-                          <span className="text-emerald-400">{repo.prOpenedCount} PR</span>
+                          <span className="text-emerald-400">
+                            {repo.pullRequestCount} PR{repo.pullRequestCount === 1 ? "" : "s"}
+                          </span>
                         </td>
                         <td className="py-3.5 px-3 font-mono text-[11px] text-sky-400">
                           {repo.graphNodeCount > 0 ? repo.graphNodeCount : "—"}
@@ -759,9 +827,32 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                           >
                             {repo.scanEnabled ? `● ${formatRepoSchedule(repo)}` : "○ Paused"}
                           </button>
+                          {repo.scanEnabled && repo.nextScanAt && repo.scanFrequency !== "webhook" && (
+                            <div className="mt-1 pl-1 text-[10px] font-mono text-muted-foreground">
+                              Next {formatRelativeTime(repo.nextScanAt, nowMs)}
+                            </div>
+                          )}
                         </td>
-                        <td className="py-3.5 px-3 font-mono text-muted-foreground text-[11px]">
-                          {formatRelativeTime(repo.lastScanAt, nowMs)}
+                        <td className="py-3.5 px-3 font-mono text-[11px]">
+                          {repo.lastRunStatus && repo.lastRunId ? (
+                            <Link
+                              href={`/dashboard/automations/pipeline?repo=${repo.id}&job=${repo.lastRunId}`}
+                              className="inline-flex flex-col gap-0.5 hover:opacity-90"
+                            >
+                              <span
+                                className={`inline-flex w-fit items-center rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                                  (RUN_STATUS_BADGE[repo.lastRunStatus] ?? RUN_STATUS_BADGE.FAILED).className
+                                }`}
+                              >
+                                {(RUN_STATUS_BADGE[repo.lastRunStatus] ?? { label: repo.lastRunStatus }).label}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground">
+                                {formatRelativeTime(repo.lastRunAt, nowMs)}
+                              </span>
+                            </Link>
+                          ) : (
+                            <span className="text-muted-foreground">Never run</span>
+                          )}
                         </td>
                         <td className="py-3.5 px-5 text-right">
                           <div className="inline-flex items-center gap-2.5">
@@ -817,7 +908,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {status.replace("_", " ")}
+                      {status === "PATCHED" ? "PATCH READY" : status.replace("_", " ")}
                     </button>
                   ))}
                 </div>
@@ -869,7 +960,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                           </td>
                           <td className="py-3 px-4 text-right">
                             <Link
-                              href={`/dashboard/migration-studio/review?repo=${flag.repositoryId}`}
+                              href={`/dashboard/migration-studio/review?repo=${flag.repositoryId}&file=${encodeURIComponent(flag.filePath)}`}
                               className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border ${
                                 flag.status === "PR_OPENED"
                                   ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-400"
@@ -878,7 +969,13 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                                   : "border-amber-500/40 bg-amber-950/40 text-amber-400"
                               }`}
                             >
-                              <span>{flag.status}</span>
+                              <span>
+                                {flag.status === "PATCHED"
+                                  ? "PATCH READY"
+                                  : flag.status === "PR_OPENED"
+                                  ? "PR OPENED"
+                                  : flag.status}
+                              </span>
                               <ArrowUpRight className="h-2.5 w-2.5" />
                             </Link>
                           </td>

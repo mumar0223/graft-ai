@@ -18,7 +18,7 @@ import {
   FolderGit2,
   FolderOpen,
   GitBranch,
-  RotateCcw,
+  RotateCw,
   Rows,
   Search,
   ShieldCheck,
@@ -1404,7 +1404,7 @@ export function MigrationDiffShowcase() {
                   >
                     {pushState === "pushing" ? (
                       <>
-                        <RotateCcw className="h-3 w-3 animate-spin" />
+                        <RotateCw className="h-3 w-3 animate-spin" />
                         <span>Pushing PR...</span>
                       </>
                     ) : (
