@@ -4,9 +4,20 @@
 
 Code Migration coordinates Graft's implemented user-facing modernization shell and Inngest workflow boundaries, including repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification. The current product also includes dual-layer sessions, Prisma 7 user relations, the protected cockpit, and the Hyper Crimson landing experience. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
 
+## Glossary
+
+- **ScanJob**: One user-owned run of the five-stage modernization pipeline, with per-stage records in `stageLogs`.
+- **Stage record**: A `stageLogs.stepN` entry holding that stage's status, logs, tool calls, `startedAt`, `completedAt`, and `durationMs`.
+- **STAGED**: A run that passed verification but opened no pull request (Auto-Open PRs off, or the PR open failed); its diff waits for review.
+- **Pre-push gate**: Stage 4 and the shared PR engine's verification (E2B micro-VM, or the weaker static AST fallback) that must pass before any GitHub write.
+- **Shared PR engine**: `pushGitHubMigrationPr()`, the only code path that creates branches, commits, and pull requests.
+- **PullRequest record**: A user-owned row for every pull request Graft opens, tagged with its source (Pipeline, Review, Agent Studio, Security, or Earlier).
+- **Approval card**: An in-chat `pr_confirmation` card; a GitHub write happens only after the user clicks Approve on it.
+- **Verified session**: The result of `getVerifiedSession()`, required on every protected page and API route.
+
 ## Requirements
 
-### Requirement 1
+### Requirement 1: Deterministic AST Codemod Patches
 **User Story:** As a repository owner, I want an approved finding transformed into a minimal reviewable patch, so that obsolete code can be modernized safely.
 
 #### Acceptance Criteria
@@ -14,7 +25,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN a codemod completes THE SYSTEM SHALL generate a deterministic unified diff limited to the approved finding and repository revision.
 3. WHEN a generated patch contains unsupported or ambiguous syntax THE SYSTEM SHALL leave the target unchanged and mark the migration for review.
 
-### Requirement 2
+### Requirement 2: Scheduled Sweeps and Retry-Safe Orchestration
 **User Story:** As an operator, I want nightly scans and migration verification to fan out safely, so that active repositories are processed without duplicate work.
 
 #### Acceptance Criteria
@@ -22,7 +33,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN a migration job is retried THE SYSTEM SHALL reconcile existing state rather than create duplicate branches, commits, or pull requests.
 3. WHEN a user requests migration status THE SYSTEM SHALL return only jobs, patches, and pull requests belonging to the verified session user.
 
-### Requirement 3
+### Requirement 3: Pre-Pull-Request Verification Gate
 **User Story:** As a maintainer, I want the generated branch checked before a pull request is opened, so that failed patches never reach review.
 
 #### Acceptance Criteria
@@ -30,7 +41,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN any required validation fails THE SYSTEM SHALL stop branch publication and persist safe failure diagnostics.
 3. WHEN all required verification gates pass THE SYSTEM SHALL push only to an authorized repository branch and create or reconcile the corresponding pull request.
 
-### Requirement 4
+### Requirement 4: Reviewable and Reversible Pull Requests
 **User Story:** As a reviewer, I want a pull request to explain the migration, so that I can evaluate and reverse it when necessary.
 
 #### Acceptance Criteria
@@ -38,7 +49,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN a migration is completed THE SYSTEM SHALL retain the source revision, patch identity, branch reference, and verification result.
 3. WHEN a rollback is requested THE SYSTEM SHALL expose the patch and branch metadata required to reverse the migration.
 
-### Requirement 5
+### Requirement 5: Session-Aware Product Entry
 **User Story:** As an authenticated product user, I want the modernization workflow and cockpit to be accessible through a coherent session-aware interface, so that I can move from landing to dashboard safely.
 
 #### Acceptance Criteria
@@ -46,7 +57,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 2. WHEN the nightly modernization cron is registered THE SYSTEM SHALL expose the `nightlyModernizationCron` workflow at `0 0 * * *`.
 3. WHEN a pull-request verification event is received THE SYSTEM SHALL route it to the registered `verifyPullRequest` workflow.
 
-### Requirement 6
+### Requirement 6: Safe Auth and Database Failure Handling
 **User Story:** As an operator, I want auth and database runtime failures handled predictably, so that migration entry points remain understandable and do not expose credentials.
 
 #### Acceptance Criteria
@@ -55,7 +66,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 3. WHEN a valid session is present in the five-minute Layer 1 cache THE SYSTEM SHALL complete `getVerifiedSession()` through the immediate cache fast path.
 4. WHEN a client session consumer mounts or regains focus THE SYSTEM SHALL revalidate `/api/auth/session` and expose a callable `mutate()` refresh operation.
 
-### Requirement 7
+### Requirement 7: Operations Sidebar and Command Header
 **User Story:** As a migration operator, I want a persistent operations sidebar and clean command header, so that I can move between current modernization workflows without losing telemetry context.
 
 #### Acceptance Criteria
@@ -64,7 +75,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 3. WHEN the dashboard header renders THE SYSTEM SHALL show command search, connected repository count, notifications, and the current primary repository action in the 64px frosted navbar.
 4. WHEN a user opens Profile or Settings THE SYSTEM SHALL keep the view inside the authenticated two-panel cockpit and preserve the permanent dark Hyper Crimson theme.
 
-### Requirement 8
+### Requirement 8: Durable Five-Stage Pipeline with Live Progress
 **User Story:** As a modernization operator, I want a durable five-stage pipeline with live progress, so that I can follow dependency auditing through PR preparation without client polling loops.
 
 #### Acceptance Criteria
@@ -76,7 +87,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 6. WHEN the full pipeline view is opened THE SYSTEM SHALL provide stage diagnostics, tool calls, terminal logs, stage-specific durations, and stable user-selected stage navigation.
 7. WHEN the portal dropdown opens THE SYSTEM SHALL position a searchable or non-searchable menu relative to its trigger without stretching or clipping its parent card.
 
-### Requirement 9
+### Requirement 9: Migration Studio and PR Diff Review
 **User Story:** As a maintainer, I want a protected Migration Studio and reviewable PR diff, so that I can inspect staged changes before pushing them to GitHub.
 
 #### Acceptance Criteria
@@ -86,7 +97,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 4. WHEN the changed-files explorer is open THE SYSTEM SHALL provide a collapsible hierarchical tree with horizontal/vertical overflow and Repository/Branch footer metadata.
 5. WHEN an approved migration is pushed THE SYSTEM SHALL call the authenticated GitHub API, update findings to `PR_OPENED`, update the ScanJob summary, and create a user-owned SUCCESS notification.
 
-### Requirement 10
+### Requirement 10: Pipeline Outcome Notifications
 **User Story:** As an operator, I want pipeline completions and failures surfaced without notification polling, so that I receive actionable status at the moment a run ends.
 
 #### Acceptance Criteria
@@ -95,7 +106,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 3. WHEN the navbar notification popover mounts THE SYSTEM SHALL fetch once and refresh only on `graft:fetch-notifications`, never on an interval.
 4. WHEN a notification is read, deleted, or cleared THE SYSTEM SHALL mutate only notifications owned by the verified session user.
 
-### Requirement 11
+### Requirement 11: Coherent Migration Studio Routes
 **User Story:** As a maintainer, I want the renamed Migration Studio routes and related cockpit APIs to stay coherent, so that review links and navigation never target retired paths.
 
 #### Acceptance Criteria
@@ -104,7 +115,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 3. WHEN the dashboard navigation or command search lists Migration Studio THE SYSTEM SHALL link to `/dashboard/migration-studio`.
 4. WHEN legacy migration route files are absent THE SYSTEM SHALL not generate links to them from notifications, map handoffs, automation toasts, or review actions.
 
-### Requirement 12
+### Requirement 12: Profile, Settings, Search, and Uploads
 **User Story:** As a developer, I want my profile, settings, search, and uploads to work inside the dark cockpit, so that operational controls stay consistent and user-scoped.
 
 #### Acceptance Criteria
@@ -117,7 +128,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 
 The Developer role is an editable profile field, while email and OAuth-bound GitHub identity remain read-only.
 
-### Requirement 13
+### Requirement 13: Agent Studio Swarm
 **User Story:** As a modernization lead, I want a persistent Agent Studio swarm, so that I can orchestrate repository audits and migration work through streaming sub-agents without losing conversation state.
 
 #### Acceptance Criteria
@@ -129,7 +140,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 6. WHEN no tool calls exist THE SYSTEM SHALL hide ThinkingAccordion; WHEN tool calls exist THE SYSTEM SHALL show only tool action logs and never raw reasoning paragraphs.
 7. WHEN a stream or chat load fails THE SYSTEM SHALL show an in-place dark-rose retryable error card and keep the textarea available for new input.
 
-### Requirement 14
+### Requirement 14: Durable Agent Studio Confirmations and Streaming
 **User Story:** As an Agent Studio user, I want tool confirmations, streamed swarm output, and notification presentation to survive reloads cleanly, so that the conversational modernization workflow remains coherent during long-running analysis.
 
 #### Acceptance Criteria
@@ -142,7 +153,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 7. WHEN a notification is cleared from the navbar popover THE SYSTEM SHALL preserve its database row and filter it locally using the cutoff and dismissed-ID presentation state.
 8. WHEN the notification popover clears items THE SYSTEM SHALL persist presentation state with `graft_popover_cleared_at` and `graft_popover_dismissed_ids` without deleting PostgreSQL history.
 
-### Requirement 15
+### Requirement 15: Shared Grounded Tools and Safe AI Write Boundaries
 **User Story:** As a modernization lead, I want shared grounded repository tools and safe AI write boundaries, so that both Agent Studio and Sidebar Archaeologist inspect real code consistently without accidental GitHub writes.
 
 #### Acceptance Criteria
@@ -152,7 +163,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 4. WHEN a GitHub PR push is requested THE SYSTEM SHALL require an explicit user instruction and route the write through the shared push engine.
 5. WHEN Inngest dispatch, GitHub, Exa, SerpApi, or AI providers fail THE SYSTEM SHALL clean up orphaned jobs where applicable and return sanitized retry-safe errors.
 
-### Requirement 16
+### Requirement 16: Direct Migration Studio Handoffs
 **User Story:** As a modernization operator, I want direct handoffs from repository intelligence and notifications to the current Migration Studio, so that review context opens without legacy route fallbacks.
 
 #### Acceptance Criteria
@@ -164,7 +175,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 5. WHEN any current product surface emits a migration handoff THE SYSTEM SHALL not use `/dashboard/map`, `/dashboard/migrations`, or `/dashboard/migrations/review` and SHALL not add a fallback shim.
 
 
-### Requirement 17
+### Requirement 17: Focused Landing Page
 **User Story:** As a visitor, I want a focused landing page with consistent capability cards and a clear next step, so that I can understand Graft's workflows without repeated diff content or broken navigation.
 
 #### Acceptance Criteria

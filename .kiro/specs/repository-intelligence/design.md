@@ -2,7 +2,26 @@
 
 ## Overview
 
-Repository Intelligence is the user-scoped ingestion foundation for Graft. The current codebase implements the user-relational Prisma schema, protected dashboard queries, repository and scan metadata, and registered Inngest ingestion and deprecation workflows. The public product shell is a four-section session-aware landing page with Hyper Crimson typography and navigation. Revision-pinned cloning, file indexing, AST fingerprints, and durable health-score computation remain the next implementation layer.
+Repository Intelligence is the user-scoped ingestion foundation for Graft. The current codebase implements the user-relational Prisma schema, protected dashboard queries, repository and scan metadata, and registered Inngest ingestion and deprecation workflows. The public product shell is a four-section session-aware landing page with Hyper Crimson typography and navigation. GitHub OAuth and import, whitelisted source-tree scanning through the GitHub API, Codebase Doctor health scores, the 3D architecture map, and automatic webhooks are implemented. Revision-pinned cloning and per-file AST fingerprints remain future work.
+
+## Architecture
+
+A user connects GitHub through OAuth and imports repositories they own. Import registers the Graft webhook and saves the default 12:00 AM local schedule. The scanner reads the source tree through the GitHub API with a strict source whitelist, and the Codebase Doctor computes the health score and saves the 3D architecture graph and file tree on the repository. The Codebase Map, AI Archaeologist, and dashboard telemetry read those records through user-scoped routes.
+
+```mermaid
+flowchart LR
+    OA["GitHub OAuth (3-tier identity resolution)"] --> IMP["Repository import"]
+    IMP --> WH["Webhook registration"]
+    IMP --> SCH["Default schedule"]
+    IMP --> SC["Whitelisted tree scan"] --> DOC["Codebase Doctor"]
+    DOC --> REPO[("Repository: health, graph, file tree")]
+    REPO -->|"/api/repositories/[id]/map with isOldMock check"| MAP["Codebase Map and AI Archaeologist"]
+    REPO --> DASH["Dashboard telemetry"]
+```
+
+- Graph nodes come only from whitelisted repository paths; synthetic nodes are never created.
+- Repository lists load only the fields they show; a graph and file tree load only for the opened repository.
+- An unscanned repository never shows a fabricated health score or counts.
 
 ## Components and Interfaces
 
@@ -56,12 +75,41 @@ LandingNavigationState {
 
 ## Correctness Properties
 
-- Every repository, scan job, and finding returned to a user has a `userId` equal to the verified session user.
-- An unauthorized repository cannot reach clone, parse, or persistence steps.
-- Reprocessing the same repository revision produces equivalent scan metadata and fingerprints.
-- The health score is deterministic for identical metric inputs.
-- A parse failure for one file does not discard successful metadata for unrelated eligible files.
-- Landing navigation scrolls without adding a hash fragment to the browser URL.
+### Property 1: User-Scoped Results
+
+Every repository, scan job, and finding returned to a user has a `userId` equal to the verified session user.
+
+**Validates: Requirements 1.6**
+
+### Property 2: Unauthorized Repositories Are Never Processed
+
+An unauthorized repository cannot reach clone, parse, or persistence steps.
+
+**Validates: Requirements 1.6, 2.1**
+
+### Property 3: Reproducible Scan Metadata
+
+Reprocessing the same repository revision produces equivalent scan metadata and fingerprints.
+
+**Validates: Requirements 2.3, 3.1**
+
+### Property 4: Deterministic Health Score
+
+The health score is deterministic for identical metric inputs.
+
+**Validates: Requirements 4.3**
+
+### Property 5: Isolated Parse Failures
+
+A parse failure for one file does not discard successful metadata for unrelated eligible files.
+
+**Validates: Requirements 3.2**
+
+### Property 6: Hashless Landing Navigation
+
+Landing navigation scrolls without adding a hash fragment to the browser URL.
+
+**Validates: Requirements 5.2**
 
 ## Error Handling
 

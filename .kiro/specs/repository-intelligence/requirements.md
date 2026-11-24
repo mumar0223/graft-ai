@@ -4,9 +4,20 @@
 
 Repository Intelligence is the user-scoped foundation for Graft's modernization engine. The current product includes the protected dashboard, user-relational Prisma models, Inngest ingestion and deprecation workflow registrations, repository scan counters, and health-score fields. Repository authorization, remote tree ingestion, and durable source indexing remain governed implementation requirements.
 
+## Glossary
+
+- **Repository**: A GitHub repository the user imported; every read and write is scoped to its owner's `userId`.
+- **Source whitelist**: The scanner rule that admits only real `.ts`, `.tsx`, `.js`, `.py`, `.prisma`, and `package.json` files into graphs and file trees.
+- **Codebase Doctor**: The scan step that computes the health score and rebuilds the architecture graph and file tree.
+- **Architecture graph**: The saved 3D node/edge graph; every node maps to a whitelisted path and has `x`, `y`, and `z` coordinates.
+- **Unscanned**: A repository with `lastScanAt === null`; it never shows a health score or finding counts.
+- **Map cache invalidation**: The `isOldMock` check that discards graphs with old mock names, fewer than 15 nodes, or missing `z`.
+- **Webhook lifecycle**: Automatic registration, sync, and removal of the Graft GitHub webhook as repositories are imported, deleted, or disconnected.
+- **Verified session**: The result of `getVerifiedSession()`; clients receive only the sanitized `toClientSession()` snapshot.
+
 ## Requirements
 
-### Requirement 1
+### Requirement 1: GitHub Connection and Repository Import
 **User Story:** As an authenticated user, I want to connect my GitHub account and import authorized repositories via dedicated sub-pages, so that Graft monitors only repositories I own.
 
 #### Acceptance Criteria
@@ -17,7 +28,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 5. WHEN a user toggles repository monitoring THE SYSTEM SHALL update `scanEnabled` through optimistic UI and persist the change to PostgreSQL.
 6. WHEN a user requests repository data or mutation THE SYSTEM SHALL restrict the operation to records whose `userId` matches the verified session user.
 
-### Requirement 2
+### Requirement 2: Revision-Pinned Repository Tree
 **User Story:** As a maintainer, I want a revision-pinned repository tree, so that scan results are reproducible.
 
 #### Acceptance Criteria
@@ -25,7 +36,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 2. WHEN a repository tree is ingested THE SYSTEM SHALL index eligible file paths and exclude secrets, dependency caches, generated output, and files outside the configured scan policy.
 3. WHEN the same repository revision is ingested more than once THE SYSTEM SHALL reconcile equivalent scan state without creating duplicate user-scoped records.
 
-### Requirement 3
+### Requirement 3: Source Metadata and Fingerprints
 **User Story:** As a modernization worker, I want source metadata and fingerprints, so that unchanged files can be skipped safely.
 
 #### Acceptance Criteria
@@ -33,7 +44,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 2. WHEN a scan encounters an unreadable or unsupported file THE SYSTEM SHALL record a bounded non-secret diagnostic and continue processing other eligible files.
 3. WHEN ingestion finishes THE SYSTEM SHALL persist a ScanJob status, counts, timestamps, and retry-safe failure information.
 
-### Requirement 4
+### Requirement 4: Deterministic Repository Health Score
 **User Story:** As a dashboard user, I want a repository health score, so that I can prioritize modernization work.
 
 #### Acceptance Criteria
@@ -41,7 +52,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 2. WHEN a health score is calculated THE SYSTEM SHALL persist it on the user-owned repository with the scan timestamp.
 3. WHEN the same scan input is evaluated again THE SYSTEM SHALL produce the same health score.
 
-### Requirement 5
+### Requirement 5: Session-Aware Entry Point
 **User Story:** As a product user, I want a polished session-aware entry point, so that I can move from the public landing page into my cockpit.
 
 #### Acceptance Criteria
@@ -49,7 +60,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 2. WHEN the visitor scrolls beyond 20 pixels THE SYSTEM SHALL render the smaller frosted landing navbar without changing the browser URL.
 3. WHEN an authenticated visitor selects the primary CTA THE SYSTEM SHALL route to `/dashboard`, and WHEN a guest selects it THE SYSTEM SHALL route to `/signup`.
 
-### Requirement 6
+### Requirement 6: Fast Session Hydration
 **User Story:** As a returning user, I want session-aware repository navigation to hydrate quickly, so that the landing page and dashboard remain responsive while authentication stays server-authoritative.
 
 #### Acceptance Criteria
@@ -58,7 +69,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 3. WHEN a valid Layer 1 session cache entry exists THE SYSTEM SHALL return it immediately without a redundant PostgreSQL query.
 4. WHEN the Layer 1 entry is missing or expired THE SYSTEM SHALL verify the `graft_session_token` against the PostgreSQL `Session` table.
 
-### Requirement 7
+### Requirement 7: Full-Width Repository Telemetry Cockpit
 **User Story:** As an engineering operator, I want a full-width repository telemetry cockpit, so that I can understand codebase health without an AI chat surface consuming workspace space.
 
 #### Acceptance Criteria
@@ -67,7 +78,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 3. WHEN a user views the repository table THE SYSTEM SHALL show branch, health score, flags, nightly cron state, last sweep, and available actions.
 4. WHEN a dashboard route is accessed without a verified session THE SYSTEM SHALL redirect the user to `/login`.
 
-### Requirement 8
+### Requirement 8: Codebase Map and AI Archaeologist
 **User Story:** As an authenticated repository maintainer, I want to explore a codebase architecture map and ask a grounded AI archaeologist questions, so that I can understand deprecated dependencies before starting migration work.
 
 #### Acceptance Criteria
@@ -79,7 +90,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 6. WHEN the AI Archaeologist sidebar streams a response THE SYSTEM SHALL preserve accumulated text through the done event, persist conversation state, and show multi-agent tabs only when multiple sub-agents execute concurrently.
 7. WHEN Markdown content renders in the AI explorer THE SYSTEM SHALL avoid invalid paragraph/pre nesting and support react-markdown v10 code-node behavior without hydration errors.
 
-### Requirement 9
+### Requirement 9: Real-Code 3D Architecture Graph
 **User Story:** As a repository maintainer, I want a real-code 3D architecture graph and safe scan status, so that the map reflects source code without stale mocks or fabricated health metrics.
 
 #### Acceptance Criteria
@@ -89,7 +100,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 4. WHEN a repository has `lastScanAt === null` THE SYSTEM SHALL display `Unscanned`, `Pending First AST Scan`, `Scan Queued`, or `—` instead of default health, flag, fixed, or timestamp values.
 5. WHEN login or signup encounters Prisma `P1000`, `P1001`, `P1002`, `P1003`, or a database-reachability error THE SYSTEM SHALL return a human-friendly sanitized response without internal traces, paths, hostnames, or raw credentials.
 
-### Requirement 10
+### Requirement 10: Stable Route Namespaces and Account Controls
 **User Story:** As a dashboard developer, I want stable route namespaces and account controls, so that repository intelligence remains reachable through the current cockpit architecture.
 
 #### Acceptance Criteria
@@ -99,7 +110,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 4. WHEN the command search returns navigation results THE SYSTEM SHALL include current cockpit paths and user-scoped repository/finding results only.
 5. WHEN the root application renders THE SYSTEM SHALL use permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and standardized dashboard bottom padding.
 
-### Requirement 11
+### Requirement 11: Live Security and Pipeline Telemetry
 **User Story:** As an engineering operator, I want live dashboard security and pipeline telemetry, so that I can act on vulnerable repositories without stale or fabricated status.
 
 #### Acceptance Criteria
@@ -111,7 +122,7 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 
 Security Watch persistence is represented by the `VulnerabilityReport` model and user-scoped `/api/vulnerabilities` routes. The hydrated dashboard source is `/api/dashboard`, and active pipeline progress is exposed through `/api/modernize/stream/active`.
 
-### Requirement 20
+### Requirement 20: Stable GitHub Identity and Webhook Lifecycle
 **User Story:** As a developer with existing connected repositories, I need GitHub login and sign-up to reliably resolve to my existing account even if my GitHub handle or email changes, and I need repository webhooks to be automatically installed and cleaned up across all account lifecycles.
 
 #### Acceptance Criteria

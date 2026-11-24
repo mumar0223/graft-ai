@@ -2,7 +2,28 @@
 
 ## Overview
 
-Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, registered `scanAstDeprecations` workflow, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Full parser visitors and dependency resolution remain future implementation layers.
+Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, registered `scanAstDeprecations` workflow, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Multi-ecosystem dependency auditing against live registries, OSV vulnerability analysis in Security Watch, and verified remediation pull requests are implemented. Source-level findings currently come from manifest drift and the Codebase Doctor scan.
+
+## Architecture
+
+Dependency work starts in Stage 1 of the pipeline or in a Security Watch scan. The scanner discovers supported manifests, audits declared versions against the matching live registry in batches of 15, and checks each package against OSV. Results persist as user-owned findings and one `VulnerabilityReport` per repository. Security Watch and the AI vulnerability gate read those records. A remediation runs the live pre-check, then the E2B pre-push gate, then the shared PR engine.
+
+```mermaid
+flowchart LR
+    M["Manifests: package.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod"] --> A["Registry drift audit (npm, PyPI, crates.io, Go Proxy)"]
+    A --> O["OSV.dev advisory check"] --> VR[("VulnerabilityReport")]
+    A --> F[("DeprecationFinding")]
+    VR --> SW["Security Watch pages"]
+    VR --> AI["AI pre-code vulnerability gate"]
+    SW -->|"Apply fixes"| PC["Live pre-check"]
+    AI -->|"Approval card click"| PC
+    WH["Signed GitHub webhook"] -->|"after()"| A
+    PC --> E2B["E2B pre-push gate"] --> ENG["Shared PR engine"] --> GH["GitHub PR"]
+```
+
+- Registry, OSV, and news responses are untrusted; they are bounded, normalized, and sanitized before storage.
+- The Security Watch overview loads only counts and up to 10 unique news cards; package lists load only on the detail page.
+- Webhook remediation writes to GitHub only when the owner's `autoOpenPRs` setting is exactly `true`.
 
 ## Components and Interfaces
 
@@ -81,13 +102,47 @@ Finding identity combines user, repository, source revision, rule ID, file path,
 
 ## Correctness Properties
 
-- Visitors match syntax-tree structure rather than formatting or regular-expression replacement.
-- Every persisted finding belongs to the verified scan user and repository.
-- Every finding contains enough source location and rule evidence to reproduce the detection.
-- Repeating a scan over the same revision produces stable finding identities.
-- Detection never changes source files; only an approved migration recipe may transform them.
-- Unsupported or ambiguous syntax cannot produce an automatic patch.
-- The landing-page modernization preview keeps original and proposed code visually distinct.
+### Property 1: Syntax-Tree Matching
+
+Visitors match syntax-tree structure rather than formatting or regular-expression replacement.
+
+**Validates: Requirements 4.1**
+
+### Property 2: User-Owned Findings
+
+Every persisted finding belongs to the verified scan user and repository.
+
+**Validates: Requirements 1.3**
+
+### Property 3: Reproducible Evidence
+
+Every finding contains enough source location and rule evidence to reproduce the detection.
+
+**Validates: Requirements 4.2**
+
+### Property 4: Stable Finding Identity
+
+Repeating a scan over the same revision produces stable finding identities.
+
+**Validates: Requirements 4.1**
+
+### Property 5: Detection Never Mutates Source
+
+Detection never changes source files; only an approved migration recipe may transform them.
+
+**Validates: Requirements 4.3**
+
+### Property 6: No Automatic Patch for Ambiguous Syntax
+
+Unsupported or ambiguous syntax cannot produce an automatic patch.
+
+**Validates: Requirements 4.3**
+
+### Property 7: Distinct Original and Proposed Code
+
+The landing-page modernization preview keeps original and proposed code visually distinct.
+
+**Validates: Requirements 5.3**
 
 ## Error Handling
 

@@ -1,5 +1,11 @@
 # Implementation Plan
 
+## Overview
+
+Implementation plan for repository intelligence: GitHub OAuth and import, whitelisted source scanning, Codebase Doctor health scores, the 3D architecture map with the AI Archaeologist, and live dashboard telemetry. Every task below is complete.
+
+## Tasks
+
 - [x] 1. Implement the user-relational persistence boundary.
   - [x] 1.1 Relate `User`, `Session`, `Repository`, `ScanJob`, and `DeprecationFinding` through required `userId` ownership.
   - [x] 1.2 Configure cascade cleanup and repository health metadata.
@@ -111,3 +117,207 @@
   - [x] 20.5 Wire webhook cleanup into single-repository deletion and full account disconnection.
   - [x] 20.6 Add the instant fixed Quick Navigation and Quick Actions list to Command Search, with dynamic search only after user input.
   - [x] 20.7 Add dynamic GitHub connection state to `DashboardNavbar`, toggling between `Connect GitHub` and the connected-repository count pill.
+- [x] 21. Load map and dashboard data on demand.
+  - [x] 21.1 Load the graph and file tree only for the opened repository and count findings and graph nodes in Postgres.
+  - [x] 21.2 Show accurate dashboard telemetry: deduplicated findings, real pull-request counts, uncapped run totals, local-day timeline, and the real next run.
+
+## Notes
+
+- All tasks are complete; the plan is kept as an implementation record.
+- The dependency graph runs one wave per top-level task: its sub-tasks are independent, and each top-level task follows the previous one.
+- The steering files in `.kiro/steering/` are the source of truth for current behavior; update them in the same change as any task here.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    {
+      "id": 0,
+      "tasks": [
+        "1.1",
+        "1.2"
+      ]
+    },
+    {
+      "id": 1,
+      "tasks": [
+        "2.1",
+        "2.2"
+      ]
+    },
+    {
+      "id": 2,
+      "tasks": [
+        "3.1",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": 3,
+      "tasks": [
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4"
+      ]
+    },
+    {
+      "id": 4,
+      "tasks": [
+        "5.1",
+        "5.2"
+      ]
+    },
+    {
+      "id": 5,
+      "tasks": [
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4"
+      ]
+    },
+    {
+      "id": 6,
+      "tasks": [
+        "7.1",
+        "7.2"
+      ]
+    },
+    {
+      "id": 7,
+      "tasks": [
+        "8.1",
+        "8.2"
+      ]
+    },
+    {
+      "id": 8,
+      "tasks": [
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5"
+      ]
+    },
+    {
+      "id": 9,
+      "tasks": [
+        "10.1",
+        "10.2",
+        "10.3",
+        "10.4",
+        "10.5"
+      ]
+    },
+    {
+      "id": 10,
+      "tasks": [
+        "11.1",
+        "11.2",
+        "11.3",
+        "11.4",
+        "11.5"
+      ]
+    },
+    {
+      "id": 11,
+      "tasks": [
+        "12.1",
+        "12.2",
+        "12.3",
+        "12.4",
+        "12.5",
+        "12.6",
+        "12.7"
+      ]
+    },
+    {
+      "id": 12,
+      "tasks": [
+        "13.1",
+        "13.2",
+        "13.3",
+        "13.4",
+        "13.5",
+        "13.6"
+      ]
+    },
+    {
+      "id": 13,
+      "tasks": [
+        "14.1",
+        "14.2",
+        "14.3",
+        "14.4"
+      ]
+    },
+    {
+      "id": 14,
+      "tasks": [
+        "15.1",
+        "15.2",
+        "15.3"
+      ]
+    },
+    {
+      "id": 15,
+      "tasks": [
+        "16.1",
+        "16.2",
+        "16.3",
+        "16.4",
+        "16.5"
+      ]
+    },
+    {
+      "id": 16,
+      "tasks": [
+        "17.1",
+        "17.2",
+        "17.3"
+      ]
+    },
+    {
+      "id": 17,
+      "tasks": [
+        "18.1",
+        "18.2",
+        "18.3"
+      ]
+    },
+    {
+      "id": 18,
+      "tasks": [
+        "19.1",
+        "19.2",
+        "19.3",
+        "19.4",
+        "19.5"
+      ]
+    },
+    {
+      "id": 19,
+      "tasks": [
+        "20.1",
+        "20.2",
+        "20.3",
+        "20.4",
+        "20.5",
+        "20.6",
+        "20.7"
+      ]
+    },
+    {
+      "id": 20,
+      "tasks": [
+        "21.1",
+        "21.2"
+      ]
+    }
+  ]
+}
+```

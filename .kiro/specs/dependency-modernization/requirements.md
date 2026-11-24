@@ -4,9 +4,20 @@
 
 Dependency Modernization detects obsolete dependencies and source patterns across Pages Router code, React 19 hook usage, Next.js 16 migrations, and Prisma 7 syntax. The current product includes the user-relational `DeprecationFinding` model, reviewable original/proposed code fields, the registered Inngest scan workflow, repository counters, an AST-themed capability card, four alternating landing capability showcases, and an upgraded CTA/footer surface. Full source visitors and dependency resolution remain implementation requirements.
 
+## Glossary
+
+- **DeprecationFinding**: A user-owned record of one outdated or deprecated package or symbol, with `originalCode` and `proposedCode` for review.
+- **Manifest**: A dependency file the scanner reads: `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml`, or `go.mod`.
+- **Drift**: The major, minor, or patch gap between a declared version and the latest registry release.
+- **OSV**: The OSV.dev vulnerability database used to find known CVEs for each package version.
+- **VulnerabilityReport**: The one-per-repository, user-owned record of the latest Security Watch audit.
+- **Pre-check**: `applySecurityFixesWithPreCheck()`, which re-reads live GitHub state so already-patched packages and duplicate security PRs are skipped.
+- **Pre-push gate**: `verifyAndSelfHealWithE2B()`, which must pass before any remediation branch or commit is written.
+- **NEWS / RELEASE_ADVISORY card**: Live security news versus package-specific release advisories; they are stored and rendered separately.
+
 ## Requirements
 
-### Requirement 1
+### Requirement 1: Pages Router API Detection
 **User Story:** As a maintainer, I want Pages Router APIs detected, so that legacy Next.js code has a clear migration path.
 
 #### Acceptance Criteria
@@ -14,7 +25,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN a Pages Router finding is created THE SYSTEM SHALL assign the matching rule identity, severity, and migration guidance.
 3. WHEN a user requests a Pages Router finding THE SYSTEM SHALL return it only if its `userId` matches the verified session user.
 
-### Requirement 2
+### Requirement 2: React 19 Hook Rule Checks
 **User Story:** As a React developer, I want hook usage checked against React 19 rules, so that breaking behavior is identified before upgrade.
 
 #### Acceptance Criteria
@@ -22,7 +33,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN a React hook pattern is unsupported or ambiguous THE SYSTEM SHALL create a review-required result and SHALL NOT propose an automatic transformation.
 3. WHEN the same source revision is scanned repeatedly THE SYSTEM SHALL reconcile equivalent React findings instead of duplicating active findings.
 
-### Requirement 3
+### Requirement 3: Prisma 7 Syntax Detection
 **User Story:** As a database developer, I want Prisma 7 syntax changes detected, so that schema and client migrations have precise source evidence.
 
 #### Acceptance Criteria
@@ -30,7 +41,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN a Prisma finding is created THE SYSTEM SHALL persist `originalCode` and `proposedCode` on `DeprecationFinding` without modifying source files.
 3. WHEN a manifest or lockfile contains an incompatible Prisma dependency THE SYSTEM SHALL report the package, current resolution, target baseline, and reconciliation status.
 
-### Requirement 4
+### Requirement 4: Stable and Complete Findings
 **User Story:** As a reviewer, I want stable and complete findings, so that every proposed modernization can be evaluated safely.
 
 #### Acceptance Criteria
@@ -38,7 +49,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN a finding is persisted THE SYSTEM SHALL include bounded source evidence, file location, and the applicable migration rule.
 3. WHEN syntax is unsupported or ambiguous THE SYSTEM SHALL preserve the source unchanged and mark the finding for review.
 
-### Requirement 5
+### Requirement 5: Modernization Pipeline Preview
 **User Story:** As a product user, I want to understand the modernization pipeline before scanning, so that I can evaluate the proposed transformation.
 
 #### Acceptance Criteria
@@ -46,7 +57,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN a scan workflow is registered THE SYSTEM SHALL expose the `scanAstDeprecations` Inngest function with bounded concurrency.
 3. WHEN a finding is shown for migration review THE SYSTEM SHALL retain its `originalCode` and `proposedCode` values.
 
-### Requirement 6
+### Requirement 6: Real-Time Session State in Review UI
 **User Story:** As a user reviewing modernization findings, I want the client UI to reflect session changes in real time, so that migration actions always use the current authentication state.
 
 #### Acceptance Criteria
@@ -55,7 +66,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 3. WHEN the database pool encounters an idle client error THE SYSTEM SHALL route the error through the registered pool listener without an unhandled process rejection.
 4. WHEN a Neon connection string is configured THE SYSTEM SHALL create the Prisma PostgreSQL pool with the configured Neon SSL option and bounded lifecycle settings.
 
-### Requirement 7
+### Requirement 7: Deprecation Analytics Cockpit
 **User Story:** As a modernization reviewer, I want deprecation analytics and audit rows in one cockpit, so that I can prioritize flagged syntax and replacement targets.
 
 #### Acceptance Criteria
@@ -64,7 +75,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 3. WHEN a discovered deprecation is displayed THE SYSTEM SHALL show its file and line, deprecated syntax, modern target, severity, and PR status.
 4. WHEN the dashboard renders infrastructure status THE SYSTEM SHALL omit AI chat controls, model badges, and `NEON CONNECTED` or `INNGEST RUNNING` badges.
 
-### Requirement 10
+### Requirement 10: Multi-Ecosystem Dependency Audit
 **User Story:** As a maintainer of a polyglot repository, I want dependencies audited across supported ecosystems, so that version drift and registry deprecations are visible before modernization work begins.
 
 #### Acceptance Criteria
@@ -74,7 +85,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN an audit completes THE SYSTEM SHALL report dependency totals, outdated and major counts, deprecation counts, logs, tool calls, duration milliseconds, and formatted duration.
 5. WHEN no supported manifest is present THE SYSTEM SHALL return a completed empty audit with an explicit no-manifest log rather than fabricate dependencies.
 
-### Requirement 11
+### Requirement 11: OSV Vulnerability Intelligence
 **User Story:** As a repository maintainer, I want OSV-backed vulnerability intelligence with safe version and source-impact recommendations, so that security updates do not blindly break application code.
 
 #### Acceptance Criteria
@@ -85,7 +96,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 5. WHEN a user explicitly applies a safe security fix THE SYSTEM SHALL route the manifest/source changes through the shared GitHub PR engine and create a user-owned success notification.
 6. WHEN a GitHub Dependabot, vulnerability-alert, push, or ping webhook is received THE SYSTEM SHALL verify the configured HMAC signature and schedule an after-based user-owned audit; a push to the default branch of a repository in "On Push" mode SHALL instead dispatch exactly one full 5-stage sweep per commit.
 
-### Requirement 12
+### Requirement 12: Permission-Resilient Remediation Pull Requests
 **User Story:** As a security-conscious maintainer, I want remediation PRs to survive GitHub permission differences, so that safe fixes work for both directly writable repositories and read-only upstream repositories.
 
 #### Acceptance Criteria
@@ -95,7 +106,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN a security fix is requested THE SYSTEM SHALL re-check the live manifest and open Pull Requests before writing, and SHALL skip an already-patched target or duplicate security PR.
 5. WHEN a security write is requested through an AI tool THE SYSTEM SHALL show a pending PR approval card and write to GitHub only after the user's server-verified Approve click; scans, audits, recommendations, and generated diffs SHALL NOT write to GitHub.
 
-### Requirement 13
+### Requirement 13: Zero-Layout-Shift Operation Feedback
 **User Story:** As a user running scans, I want operation feedback that does not move the interface, so that Security Watch errors and remediation outcomes remain easy to act on.
 
 #### Acceptance Criteria
@@ -104,7 +115,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 3. WHEN an action link is external THE SYSTEM SHALL allow only HTTP(S) URLs and render `target="_blank" rel="noopener noreferrer"`.
 4. WHEN a toast contains a sanitized action URL THE SYSTEM SHALL preserve it long enough for the user to follow it, then auto-dismiss using the operation-aware timeout.
 
-### Requirement 14
+### Requirement 14: Security News and Release Advisories
 **User Story:** As a maintainer, I want current security news separated from release advisories, so that I can distinguish ecosystem context from package-specific remediation.
 
 #### Acceptance Criteria
@@ -114,7 +125,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN a card has a safe external URL THE SYSTEM SHALL open it in a new tab with opener protection; unsafe URLs SHALL be omitted.
 5. WHEN an advisory is package-specific THE SYSTEM SHALL preserve severity, avoid versions, recommended target, action, source, and code-impact context separately from live news metadata.
 
-### Requirement 15
+### Requirement 15: Ecosystem-Disambiguated News and Safe Images
 **User Story:** As a polyglot maintainer, I want security news searches disambiguated by ecosystem and images upgraded safely, so that results are relevant and readable.
 
 #### Acceptance Criteria
@@ -124,7 +135,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN neither cover nor thumbnail is usable THE SYSTEM SHALL render a local editorial badge and SHALL NOT request an unbounded image source.
 5. WHEN the AI agent audits or edits repository code THE SYSTEM SHALL run the live vulnerability check first and SHALL require explicit confirmation before `apply_security_fix_pr` or `push_to_github_pr`.
 
-### Requirement 16
+### Requirement 16: Universal Pre-Push Verification
 **User Story:** As a maintainer, I want every generated code change verified before it reaches GitHub, so that compiler failures cannot become pull requests.
 
 #### Acceptance Criteria
@@ -134,7 +145,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN verification succeeds THE SYSTEM SHALL destroy the E2B session immediately and pass only the verified or repaired candidate files to the write engine.
 5. WHEN E2B is unavailable THE SYSTEM SHALL run and label the in-memory TypeScript AST fallback without representing it as a full compiler, test, or runtime verification.
 
-### Requirement 17
+### Requirement 17: Automatic GitHub Security Webhooks
 **User Story:** As a repository owner, I want GitHub security webhooks connected automatically, so that vulnerability changes trigger timely audits without manual repository configuration.
 
 #### Acceptance Criteria
@@ -144,7 +155,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 4. WHEN webhook registration, authentication, ownership, or remediation fails THE SYSTEM SHALL stop safely and return or persist redacted diagnostics.
 5. WHEN production requires a webhook secret but it is absent THE SYSTEM SHALL fail closed rather than accept unsigned webhook requests.
 
-### Requirement 18
+### Requirement 18: Developer-Native Iconography
 **User Story:** As a developer using the operations cockpit, I want iconography that communicates engineering workflows, so that the interface does not look like a generic consumer-AI product.
 
 #### Acceptance Criteria

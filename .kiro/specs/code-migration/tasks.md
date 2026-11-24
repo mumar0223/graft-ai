@@ -1,5 +1,11 @@
 # Implementation Plan
 
+## Overview
+
+Implementation plan for Graft's modernization workflow: durable Inngest orchestration, the five-stage pipeline, Migration Studio review, Agent Studio, and the shared pull-request engine. Every task below is complete.
+
+## Tasks
+
 - [x] 1. Implement the user-scoped migration workflow boundary.
   - [x] 1.1 Link modernization events and findings to the user and repository models.
   - [x] 1.2 Keep migration review metadata available through `originalCode` and `proposedCode`.
@@ -109,3 +115,213 @@
   - [x] 18.2 Execute approved cards on the server with outdated-file detection, the E2B gate, and the shared PR engine, then continue the same assistant bubble with a server-written result.
   - [x] 18.3 Clear answered cards from carried tool calls, persist receipts immediately, reject replays with HTTP 409, and redact file contents from client payloads.
   - [x] 18.4 Fix the repo-selector continuation filter so the answered selector's tool row is actually removed.
+- [x] 19. Track pipeline state per stage with server-anchored timers and pull-request records.
+  - [x] 19.1 Read each stage's status from its own `stageLogs` record and show STAGED with a See Code Diff link to the review page.
+  - [x] 19.2 Save each stage's `startedAt` and `durationMs` on the server and count every live timer from that saved start time.
+  - [x] 19.3 Isolate runs per repository in `use-pipeline-run`, close the stream on `done`, and cache runs in memory per browser tab.
+  - [x] 19.4 Record every opened pull request in `PullRequest` and route Stage 5 auto-PRs through the shared PR engine.
+- [x] 20. Harden data loading and browser-facing data.
+  - [x] 20.1 Load only displayed fields on the dashboard, connect, map, migration, and Security Watch pages, with matching loading skeletons.
+  - [x] 20.2 Send only `toClientSession()` and `toClientSafeUser()` data to the browser; never the session row or GitHub token.
+  - [x] 20.3 Return fixed error messages from API routes and log only the error class and code.
+
+## Notes
+
+- All tasks are complete; the plan is kept as an implementation record.
+- The dependency graph runs one wave per top-level task: its sub-tasks are independent, and each top-level task follows the previous one.
+- The steering files in `.kiro/steering/` are the source of truth for current behavior; update them in the same change as any task here.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    {
+      "id": 0,
+      "tasks": [
+        "1.1",
+        "1.2"
+      ]
+    },
+    {
+      "id": 1,
+      "tasks": [
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4"
+      ]
+    },
+    {
+      "id": 2,
+      "tasks": [
+        "3.1",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": 3,
+      "tasks": [
+        "4.1",
+        "4.2",
+        "4.3"
+      ]
+    },
+    {
+      "id": 4,
+      "tasks": [
+        "5.1",
+        "5.2"
+      ]
+    },
+    {
+      "id": 5,
+      "tasks": [
+        "6.1",
+        "6.2"
+      ]
+    },
+    {
+      "id": 6,
+      "tasks": [
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4"
+      ]
+    },
+    {
+      "id": 7,
+      "tasks": [
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4"
+      ]
+    },
+    {
+      "id": 8,
+      "tasks": [
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4"
+      ]
+    },
+    {
+      "id": 9,
+      "tasks": [
+        "10.1",
+        "10.2",
+        "10.3",
+        "10.4",
+        "10.5"
+      ]
+    },
+    {
+      "id": 10,
+      "tasks": [
+        "11.1",
+        "11.2",
+        "11.3",
+        "11.4",
+        "11.5"
+      ]
+    },
+    {
+      "id": 11,
+      "tasks": [
+        "12.1",
+        "12.2",
+        "12.3",
+        "12.4",
+        "12.5",
+        "12.6"
+      ]
+    },
+    {
+      "id": 12,
+      "tasks": [
+        "13.1",
+        "13.2",
+        "13.3",
+        "13.4",
+        "13.5",
+        "13.6",
+        "13.7",
+        "13.8"
+      ]
+    },
+    {
+      "id": 13,
+      "tasks": [
+        "14.1",
+        "14.2",
+        "14.3",
+        "14.4",
+        "14.5",
+        "14.6",
+        "14.7"
+      ]
+    },
+    {
+      "id": 14,
+      "tasks": [
+        "15.1",
+        "15.2",
+        "15.3",
+        "15.4",
+        "15.5",
+        "15.6"
+      ]
+    },
+    {
+      "id": 15,
+      "tasks": [
+        "16.1",
+        "16.2",
+        "16.3",
+        "16.4",
+        "16.5",
+        "16.6"
+      ]
+    },
+    {
+      "id": 16,
+      "tasks": [
+        "17.1",
+        "17.2",
+        "17.3",
+        "17.4"
+      ]
+    },
+    {
+      "id": 17,
+      "tasks": [
+        "18.1",
+        "18.2",
+        "18.3",
+        "18.4"
+      ]
+    },
+    {
+      "id": 18,
+      "tasks": [
+        "19.1",
+        "19.2",
+        "19.3",
+        "19.4"
+      ]
+    },
+    {
+      "id": 19,
+      "tasks": [
+        "20.1",
+        "20.2",
+        "20.3"
+      ]
+    }
+  ]
+}
+```

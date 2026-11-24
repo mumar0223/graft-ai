@@ -2,7 +2,29 @@
 
 ## Overview
 
-Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification in Inngest. It also provides dual-layer sessions, Prisma 7 user relations, the protected dashboard cockpit, and a focused three-part Hyper Crimson landing experience: the flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA card with the multi-column dark footer. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
+Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification in Inngest. It also provides dual-layer sessions, Prisma 7 user relations, the protected dashboard cockpit, and a focused three-part Hyper Crimson landing experience: the flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA card with the multi-column dark footer. The durable five-stage pipeline (dependency audit, source and AST scan, Vertex AI diff synthesis, E2B or static AST verification, and PR generation), staged review in Migration Studio, and authorized pull requests through the shared PR engine are implemented.
+
+## Architecture
+
+Graft is a Next.js 16 App Router application with server-side session verification, a Prisma 7 PostgreSQL data layer, and Inngest durable workflows. A sweep starts from a repository's own delayed schedule event, a signed default-branch push webhook, a manual trigger, or Agent Studio. It runs the five-stage pipeline, and each stage writes its own record on the user-owned `ScanJob`. Progress reaches the cockpit over SSE. GitHub writes go only through the shared PR engine after the pre-push gate passes.
+
+```mermaid
+flowchart LR
+    T["Schedule event / push webhook / manual / Agent Studio"] --> ING["Inngest modernizeRepository"]
+    ING --> S1["1. Dependency Sentinel"] --> S2["2. AST Archaeologist and Doctor"] --> S3["3. Codemod Synthesizer"] --> S4["4. Sandbox Verification"] --> S5["5. PR Generation"]
+    S5 -->|"Auto-Open PRs on"| ENG["Shared PR engine"]
+    S5 -->|"Auto-Open PRs off"| STG["STAGED for review"]
+    STG --> MS["Migration Studio review"] -->|"Approve and Push"| ENG
+    ENG --> GH["GitHub branch and PR"]
+    ENG --> PR[("PullRequest records")]
+    ING --> DB[("ScanJob stage records")]
+    DB -->|"SSE /api/modernize/stream"| UI["Automations and dashboard views"]
+```
+
+- Every query is scoped to the verified `userId`; a scan job ID alone never returns another user's run.
+- A failed Stage 4 or engine verification blocks every branch, commit, and pull request.
+- Secrets stay on the server; clients receive only `toClientSession()` and `toClientSafeUser()` data.
+- Errors are stored and shown as fixed messages; logs record only the error class and code.
 
 ## Components and Interfaces
 
@@ -71,13 +93,47 @@ ValidationResult {
 
 ## Correctness Properties
 
-- A product CTA routes authenticated users to `/dashboard` and guests to `/signup`.
-- Landing navigation scrolls programmatically without adding a hash fragment to the browser URL.
-- A patch changes only files and findings approved for the migration job.
-- Applying a migration to the same revision with the same rule and tool version produces the same patch identity and unified diff.
-- A failed validation gate cannot create or update a branch or pull request.
-- Every branch and pull-request write is authorized for the verified user and target repository.
-- Retrying a migration reconciles the same job, branch, commit, and pull request instead of duplicating them.
+### Property 1: Session-Aware CTA Routing
+
+A product CTA routes authenticated users to `/dashboard` and guests to `/signup`.
+
+**Validates: Requirements 5.1**
+
+### Property 2: Hashless Landing Navigation
+
+Landing navigation scrolls programmatically without adding a hash fragment to the browser URL.
+
+**Validates: Requirements 5.1**
+
+### Property 3: Approved Patch Scope
+
+A patch changes only files and findings approved for the migration job.
+
+**Validates: Requirements 1.2**
+
+### Property 4: Deterministic Patch Identity
+
+Applying a migration to the same revision with the same rule and tool version produces the same patch identity and unified diff.
+
+**Validates: Requirements 1.2**
+
+### Property 5: Failed Gate Blocks GitHub Writes
+
+A failed validation gate cannot create or update a branch or pull request.
+
+**Validates: Requirements 3.2**
+
+### Property 6: Authorized Writes Only
+
+Every branch and pull-request write is authorized for the verified user and target repository.
+
+**Validates: Requirements 2.3, 3.3**
+
+### Property 7: Retry Reconciliation
+
+Retrying a migration reconciles the same job, branch, commit, and pull request instead of duplicating them.
+
+**Validates: Requirements 2.2**
 
 ## Error Handling
 
