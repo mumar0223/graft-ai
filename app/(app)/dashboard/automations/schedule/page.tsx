@@ -33,8 +33,6 @@ export default async function AutomationsSchedulePage({ searchParams }: Schedule
       scanDayOfWeek: true,
       scanDayOfMonth: true,
       autoPauseAfterRun: true,
-      healthScore: true,
-      lastScanAt: true,
       nextScanAt: true,
     },
     orderBy: { updatedAt: "desc" },
@@ -59,8 +57,6 @@ export default async function AutomationsSchedulePage({ searchParams }: Schedule
     scanDayOfWeek: r.scanDayOfWeek || "Sunday",
     scanDayOfMonth: r.scanDayOfMonth ?? 1,
     autoPauseAfterRun: r.autoPauseAfterRun ?? false,
-    healthScore: r.healthScore,
-    lastScanAt: r.lastScanAt ? r.lastScanAt.toISOString() : null,
     nextScanAt: r.nextScanAt ? r.nextScanAt.toISOString() : null,
   }));
 

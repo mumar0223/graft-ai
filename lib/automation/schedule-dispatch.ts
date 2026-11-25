@@ -119,6 +119,7 @@ export async function syncRepositorySchedule(opts: {
   await prisma.repository.update({
     where: { id: repo.id },
     data: { nextScanAt: next },
+    select: { id: true },
   });
 
   if (!next) {

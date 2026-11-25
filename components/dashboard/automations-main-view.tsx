@@ -13,6 +13,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { PipelineStagesCard } from "./pipeline-stages-card";
+import { LastRunLine } from "./last-run-line";
+import { pickNewerRun, type LastRunSummary } from "@/lib/automation/last-run";
 
 export interface RepositoryOption {
   id: string;
@@ -21,26 +23,47 @@ export interface RepositoryOption {
   defaultBranch: string;
   language?: string | null;
   scanEnabled: boolean;
-  scanFrequency: string;
-  scanHour: number;
   healthScore?: number | null;
-  lastScanAt?: string | null;
-  nextScanAt?: string | null;
+  /** The repository's newest run, or null when it has never run. */
+  lastRun: LastRunSummary | null;
 }
 
 interface AutomationsMainViewProps {
   repositories: RepositoryOption[];
   initialRepoId?: string;
+  /** Server clock at render time, for hydration-safe relative times. */
+  serverNowMs: number;
 }
 
 export function AutomationsMainView({
   repositories,
   initialRepoId,
+  serverNowMs,
 }: AutomationsMainViewProps) {
   const [selectedRepoId, setSelectedRepoId] = React.useState<string>(
     initialRepoId || repositories[0]?.id || ""
   );
   const [searchQuery, setSearchQuery] = React.useState("");
+  // Runs reported live by the pipeline card, keyed by repository.
+  const [liveRuns, setLiveRuns] = React.useState<Record<string, LastRunSummary | null>>({});
+
+  const handleRunChange = React.useCallback((repositoryId: string, run: LastRunSummary | null) => {
+    setLiveRuns((prev) => {
+      const current = prev[repositoryId];
+      if (
+        current === run ||
+        (current &&
+          run &&
+          current.id === run.id &&
+          current.status === run.status &&
+          current.startedAt === run.startedAt &&
+          current.triggeredBy === run.triggeredBy)
+      ) {
+        return prev;
+      }
+      return { ...prev, [repositoryId]: run };
+    });
+  }, []);
 
   const selectedRepo =
     repositories.find((r) => r.id === selectedRepoId) || repositories[0];
@@ -110,6 +133,7 @@ export function AutomationsMainView({
               ) : (
                 filteredRepos.map((repo) => {
                   const isSelected = repo.id === selectedRepoId;
+                  const lastRun = pickNewerRun(repo.lastRun, liveRuns[repo.id] ?? null);
 
                   return (
                     <div
@@ -170,6 +194,14 @@ export function AutomationsMainView({
                             </span>
                           )}
                         </div>
+
+                        {lastRun && (
+                          <LastRunLine
+                            run={lastRun}
+                            repositoryId={repo.id}
+                            serverNowMs={serverNowMs}
+                          />
+                        )}
                       </div>
 
                       {/* Action Button: Configure Schedule */}
@@ -200,6 +232,7 @@ export function AutomationsMainView({
                 key={selectedRepo.id}
                 selectedRepo={selectedRepo}
                 fullPageViewUrl={`/dashboard/automations/pipeline?repo=${selectedRepo.id}`}
+                onRunChange={handleRunChange}
               />
             )}
           </div>

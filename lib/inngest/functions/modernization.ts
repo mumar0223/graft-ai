@@ -694,169 +694,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 );
 
 /**
- * 2. Repository Ingestion Workflow
- */
-export const ingestRepository = inngest.createFunction(
-  {
-    id: "ingest-repository",
-    name: "Repository Ingestion Pipeline",
-    retries: 2,
-    triggers: [{ event: "repository/ingest" }],
-  },
-  async ({ event, step }) => {
-    const { repositoryId, owner, repoName, defaultBranch = "main" } = event.data;
-    const fullName = `${owner}/${repoName}`;
-
-    const repo = await step.run("fetch-or-register-repo", async () => {
-      let existingRepo = await prisma.repository.findUnique({
-        where: { fullName },
-      });
-
-      if (!existingRepo) {
-        const defaultUser = await prisma.user.findFirst();
-        if (!defaultUser) {
-          throw new Error("No active user found to associate with repository.");
-        }
-
-        existingRepo = await prisma.repository.create({
-          data: {
-            id: repositoryId,
-            userId: defaultUser.id,
-            name: repoName,
-            fullName,
-            defaultBranch,
-            scanEnabled: true,
-          },
-        });
-      }
-
-      return existingRepo;
-    });
-
-    const scanJob = await step.run("initialize-scan-job", async () => {
-      return await prisma.scanJob.create({
-        data: {
-          userId: repo.userId,
-          repositoryId: repo.id,
-          status: "RUNNING",
-          triggeredBy: "MANUAL",
-          summary: "Repository AST Ingestion Scan",
-        },
-      });
-    });
-
-    await step.sendEvent("trigger-ast-scan", {
-      name: "ast/scan.trigger",
-      data: {
-        repositoryId: repo.id,
-        scanRunId: scanJob.id,
-        fullAstScan: true,
-      },
-    });
-
-    return {
-      status: "INGESTED",
-      repositoryId: repo.id,
-      scanJobId: scanJob.id,
-    };
-  }
-);
-
-/**
- * 3. AST Deprecation Detection Engine
- */
-export const scanAstDeprecations = inngest.createFunction(
-  {
-    id: "scan-ast-deprecations",
-    name: "AST Deprecation Scanner",
-    concurrency: {
-      limit: 5,
-    },
-    triggers: [{ event: "ast/scan.trigger" }],
-  },
-  async ({ event, step }) => {
-    const { repositoryId, scanRunId } = event.data;
-
-    const repo = await step.run("fetch-repo-context", async () => {
-      return await prisma.repository.findUnique({
-        where: { id: repositoryId },
-      });
-    });
-
-    if (!repo) {
-      throw new Error(`Repository with ID ${repositoryId} not found.`);
-    }
-
-    const results = await step.run("ast-static-analysis", async () => {
-      const detectedDeprecations = [
-        {
-          filePath: "app/legacy-route.ts",
-          lineNumber: 14,
-          symbolName: "getInitialProps",
-          deprecatedInVersion: "Next.js 13+",
-          replacementSymbol: "async Server Component",
-          originalCode: "export async function getInitialProps(ctx) { ... }",
-          proposedCode: "export default async function Page() { ... }",
-          status: "PENDING",
-        },
-        {
-          filePath: "prisma/schema.prisma",
-          lineNumber: 7,
-          symbolName: "datasource.url in schema.prisma",
-          deprecatedInVersion: "Prisma 7.0+",
-          replacementSymbol: "prisma.config.ts -> defineConfig",
-          originalCode: 'datasource db { provider = "postgresql" url = env("DATABASE_URL") }',
-          proposedCode: 'defineConfig({ schema: "prisma/schema.prisma", datasource: { url: env("DATABASE_URL") } })',
-          status: "PATCHED",
-        },
-      ];
-
-      return {
-        deprecationsFound: detectedDeprecations.length,
-        items: detectedDeprecations,
-      };
-    });
-
-    if (scanRunId) {
-      await step.run("persist-scan-results", async () => {
-        await prisma.scanJob.update({
-          where: { id: scanRunId },
-          data: {
-            status: "COMPLETED",
-            completedAt: new Date(),
-            summary: `Found ${results.deprecationsFound} deprecation issues via AST traversal.`,
-          },
-        });
-
-        for (const item of results.items) {
-          await prisma.deprecationFinding.create({
-            data: {
-              userId: repo.userId,
-              repositoryId: repo.id,
-              scanJobId: scanRunId,
-              filePath: item.filePath,
-              lineNumber: item.lineNumber,
-              symbolName: item.symbolName,
-              deprecatedInVersion: item.deprecatedInVersion,
-              replacementSymbol: item.replacementSymbol,
-              originalCode: item.originalCode,
-              proposedCode: item.proposedCode,
-              status: item.status,
-            },
-          });
-        }
-      });
-    }
-
-    return {
-      repositoryId,
-      deprecationsFound: results.deprecationsFound,
-    };
-  }
-);
-
-/**
- * 4. Nightly Schedule Keeper
+ * 2. Nightly Schedule Keeper
  * Every repository has exactly one schedule and its own delayed event, so this
  * cron never starts a scan itself. Once a day it re-sends the next 24 hours of
  * alarms (duplicates are harmless: each occurrence can be claimed only once) and
@@ -919,7 +757,7 @@ export const nightlyModernizationCron = inngest.createFunction(
 );
 
 /**
- * 5. Automated Pull Request Verification Engine
+ * 3. Automated Pull Request Verification Engine
  */
 export const verifyPullRequest = inngest.createFunction(
   {
@@ -967,7 +805,7 @@ export const verifyPullRequest = inngest.createFunction(
 );
 
 /**
- * 6. Per-Repository Scheduled Sweep
+ * 4. Per-Repository Scheduled Sweep
  * Started by a delayed `repository/scheduled.sweep` event that Inngest holds
  * until the repository's chosen UTC time. Each run queues the next occurrence
  * before dispatching the pipeline, so a pipeline failure never ends the chain.
@@ -1117,8 +955,6 @@ export const scheduledRepositorySweep = inngest.createFunction(
 
 export const modernizationFunctions = [
   modernizeRepository,
-  ingestRepository,
-  scanAstDeprecations,
   nightlyModernizationCron,
   verifyPullRequest,
   scheduledRepositorySweep,

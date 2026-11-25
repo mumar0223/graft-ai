@@ -13,8 +13,8 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 2.1 Require verified sessions for dashboard access.
   - [x] 2.2 Scope repository queries to the verified user.
 - [x] 3. Implement the repository ingestion workflow boundary.
-  - [x] 3.1 Register `ingestRepository` and initialize user-owned `ScanJob` records.
-  - [x] 3.2 Register `scanAstDeprecations` and persist `DeprecationFinding` review fields.
+  - [x] 3.1 Register `ingestRepository` and initialize user-owned `ScanJob` records. (Retired: removed because nothing sent its event; the Connect Repos import creates repositories.)
+  - [x] 3.2 Register `scanAstDeprecations` and persist `DeprecationFinding` review fields. (Retired: Stage 2 of the pipeline persists findings.)
   - [x] 3.3 Register `nightlyModernizationCron` at `0 0 * * *`.
 - [x] 4. Implement the public product shell and session-aware navigation.
   - [x] 4.1 Keep the focused three-part landing page with the Agent Studio hero, four alternating capability cards, upgraded CTA, and dark footer.

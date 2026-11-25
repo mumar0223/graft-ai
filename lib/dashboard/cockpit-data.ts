@@ -7,6 +7,10 @@ import {
   STALE_RUN_ERROR,
 } from "@/lib/automation/pipeline-stages";
 import type { DashboardActivityEvents } from "@/lib/dashboard/timeline";
+import { loadLatestRunsByRepository } from "@/lib/automation/last-run-queries";
+
+/** Recent runs used for the live carousel (first 12) and the timing/verification panels. */
+const RECENT_RUN_LIMIT = 25;
 
 export type { DashboardTimelinePoint } from "@/lib/dashboard/timeline";
 
@@ -84,7 +88,6 @@ export interface DashboardScanJobItem {
   stage: number;
   currentStageName: string | null;
   stageLogs: Record<string, unknown> | null;
-  toolCalls: string[];
   error: string | null;
   triggeredBy: string;
   summary: string | null;
@@ -331,10 +334,14 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     graphCounts,
     rawFindings,
     rawJobs,
+    latestRunByRepo,
     statusCounts,
     triggerCounts,
     activityJobs,
-    rawPullRequests,
+    prSourceCounts,
+    prRepoCounts,
+    recentPrDates,
+    rawRecentPullRequests,
     rawNotifications,
     unreadNotifications,
     studioConversations,
@@ -391,32 +398,73 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
         repository: { select: { name: true, fullName: true, language: true } },
       },
     }),
+    // Recent runs: the carousel shows 12, the timing and verification panels use them all.
     prisma.scanJob.findMany({
       where: { userId },
       orderBy: { startedAt: "desc" },
-      take: 100,
-      include: {
+      take: RECENT_RUN_LIMIT,
+      select: {
+        id: true,
+        repositoryId: true,
+        status: true,
+        stage: true,
+        currentStageName: true,
+        stageLogs: true,
+        error: true,
+        triggeredBy: true,
+        summary: true,
+        startedAt: true,
+        completedAt: true,
         repository: {
-          select: { id: true, name: true, fullName: true, defaultBranch: true, language: true },
+          select: { name: true, fullName: true, defaultBranch: true, language: true },
         },
       },
     }),
+    // Newest run of every repository, one small row each, for the table and review queue.
+    loadLatestRunsByRepository(userId),
     prisma.scanJob.groupBy({ by: ["status"], where: { userId }, _count: { _all: true } }),
     prisma.scanJob.groupBy({ by: ["triggeredBy"], where: { userId }, _count: { _all: true } }),
     prisma.scanJob.findMany({
       where: { userId, startedAt: { gte: activitySince } },
       select: { status: true, startedAt: true, completedAt: true },
     }),
+    // Pull request counts come from the database; only the 6 shown rows are loaded.
+    prisma.pullRequest.groupBy({ by: ["source"], where: { userId }, _count: { _all: true } }),
+    prisma.pullRequest.groupBy({ by: ["repositoryId"], where: { userId }, _count: { _all: true } }),
+    prisma.pullRequest.findMany({
+      where: { userId, createdAt: { gte: activitySince } },
+      select: { createdAt: true },
+    }),
     prisma.pullRequest.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      take: 500,
-      include: { repository: { select: { name: true } } },
+      take: 6,
+      select: {
+        id: true,
+        repositoryId: true,
+        number: true,
+        url: true,
+        title: true,
+        source: true,
+        filesChanged: true,
+        createdAt: true,
+        repository: { select: { name: true } },
+      },
     }),
     prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
       take: 8,
+      select: {
+        id: true,
+        title: true,
+        message: true,
+        type: true,
+        read: true,
+        actionUrl: true,
+        actionLabel: true,
+        createdAt: true,
+      },
     }),
     prisma.notification.count({ where: { userId, read: false } }),
     prisma.agentStudioConversation.count({ where: { userId } }),
@@ -498,15 +546,15 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
   }
 
   const prCountByRepo = new Map<string, number>();
-  for (const pr of rawPullRequests) {
-    prCountByRepo.set(pr.repositoryId, (prCountByRepo.get(pr.repositoryId) ?? 0) + 1);
-  }
+  for (const row of prRepoCounts) prCountByRepo.set(row.repositoryId, row._count._all);
 
-  // Latest run per repository (rawJobs is newest first)
-  const latestJobByRepo = new Map<string, (typeof rawJobs)[number]>();
-  for (const job of rawJobs) {
-    if (!latestJobByRepo.has(job.repositoryId)) latestJobByRepo.set(job.repositoryId, job);
+  // Latest run per repository. A run recovered as stale above carries its new status.
+  const recoveredStatus = new Set(staleJobIds);
+  const latestJobByRepo = latestRunByRepo;
+  for (const job of latestJobByRepo.values()) {
+    if (recoveredStatus.has(job.id)) job.status = "FAILED";
   }
+  const repoNameById = new Map(rawRepos.map((r) => [r.id, { name: r.name, fullName: r.fullName }]));
 
   let totalGraphNodes = 0;
   let totalGraphEdges = 0;
@@ -592,7 +640,7 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
   const sweepTriggers: Record<string, number> = {};
   for (const row of triggerCounts) sweepTriggers[row.triggeredBy] = row._count._all;
 
-  // Run and stage timing from the latest 100 runs
+  // Run and stage timing from the most recent RECENT_RUN_LIMIT runs
   let runMsSum = 0;
   let runSamples = 0;
   const stageSums = [0, 0, 0, 0, 0];
@@ -639,11 +687,12 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
   const awaitingReview: DashboardAwaitingReviewItem[] = [];
   for (const job of latestJobByRepo.values()) {
     if (job.status !== "STAGED") continue;
+    const repoNames = repoNameById.get(job.repositoryId);
     awaitingReview.push({
       jobId: job.id,
       repositoryId: job.repositoryId,
-      repoName: job.repository?.name || "Unknown",
-      repoFullName: job.repository?.fullName || "Unknown",
+      repoName: repoNames?.name || "Unknown",
+      repoFullName: repoNames?.fullName || "Unknown",
       stagedAt: (job.completedAt ?? job.startedAt).toISOString(),
       patchCount: findingsByRepo.get(job.repositoryId)?.patched ?? 0,
     });
@@ -658,11 +707,13 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     SECURITY: 0,
     EARLIER: 0,
   };
-  for (const pr of rawPullRequests) {
-    const key = (pr.source in bySource ? pr.source : "EARLIER") as PullRequestSourceKey;
-    bySource[key]++;
+  let totalPullRequests = 0;
+  for (const row of prSourceCounts) {
+    const key = (row.source in bySource ? row.source : "EARLIER") as PullRequestSourceKey;
+    bySource[key] += row._count._all;
+    totalPullRequests += row._count._all;
   }
-  const recentPullRequests: DashboardPullRequestItem[] = rawPullRequests.slice(0, 6).map((pr) => ({
+  const recentPullRequests: DashboardPullRequestItem[] = rawRecentPullRequests.map((pr) => ({
     id: pr.id,
     repositoryId: pr.repositoryId,
     repoName: pr.repository?.name || "Unknown",
@@ -687,7 +738,7 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     resolved: findings
       .filter((f) => f.status === "PR_OPENED" && f.resolvedAt && f.resolvedAt.getTime() >= sinceMs)
       .map((f) => (f.resolvedAt as Date).getTime()),
-    prs: rawPullRequests
+    prs: recentPrDates
       .filter((pr) => pr.createdAt.getTime() >= sinceMs)
       .map((pr) => pr.createdAt.getTime()),
   };
@@ -759,7 +810,6 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
     currentStageName: j.currentStageName,
     stageLogs:
       j.stageLogs && typeof j.stageLogs === "object" ? (j.stageLogs as Record<string, unknown>) : null,
-    toolCalls: Array.isArray(j.toolCalls) ? (j.toolCalls as string[]) : [],
     error: j.error,
     triggeredBy: j.triggeredBy,
     summary: j.summary,
@@ -853,7 +903,7 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       nextRun,
     },
     pullRequests: {
-      total: rawPullRequests.length,
+      total: totalPullRequests,
       bySource,
       recent: recentPullRequests,
     },

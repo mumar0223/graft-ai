@@ -234,6 +234,7 @@ export function getStudioTools(ctx: StudioToolContext) {
                 { fullName: { contains: repositoryName, mode: "insensitive" } },
               ],
             },
+            select: { id: true, fullName: true },
           });
 
           if (!repo) {
@@ -364,6 +365,7 @@ export function getStudioTools(ctx: StudioToolContext) {
                 { fullName: { contains: repositoryName, mode: "insensitive" } },
               ],
             },
+            select: { id: true, fullName: true },
           });
 
           if (!repo) {
@@ -486,6 +488,7 @@ export function getStudioTools(ctx: StudioToolContext) {
                 { fullName: { contains: repositoryName, mode: "insensitive" } },
               ],
             },
+            select: { id: true, fullName: true, scanDayOfWeek: true },
           });
 
           if (!repo) {
@@ -598,10 +601,21 @@ export function getStudioTools(ctx: StudioToolContext) {
                 { fullName: { contains: repositoryName, mode: "insensitive" } },
               ],
             },
-            include: {
+            select: {
+              fullName: true,
               findings: {
                 where: { status: "PENDING" },
                 take: 20,
+                select: {
+                  id: true,
+                  filePath: true,
+                  lineNumber: true,
+                  symbolName: true,
+                  deprecatedInVersion: true,
+                  replacementSymbol: true,
+                  originalCode: true,
+                  proposedCode: true,
+                },
               },
             },
           });
@@ -708,7 +722,12 @@ export function getStudioTools(ctx: StudioToolContext) {
                 { fullName: { contains: repositoryName, mode: "insensitive" } },
               ],
             },
-            include: {
+            select: {
+              id: true,
+              name: true,
+              fullName: true,
+              language: true,
+              defaultBranch: true,
               user: {
                 select: { githubAccessToken: true },
               },

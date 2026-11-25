@@ -29,13 +29,11 @@ flowchart LR
 
 The dashboard and repository actions call `getVerifiedSession()` from `lib/auth/session.ts`. The verified user ID is required for every repository lookup and Inngest event. Authorization must complete before GitHub access.
 
-### Repository Ingestion Function
+### Repository Registration and Scanning
 
-The registered `ingestRepository` Inngest function accepts repository identity, owner, repository name, and default branch. It creates or reconciles a `Repository`, creates a user-owned `ScanJob`, and dispatches the AST scan event.
+Repositories are created only by the authenticated Connect Repos import (`POST /api/repositories`), which sets the verified owner. Scanning runs in Stage 2 of the five-stage `modernizeRepository` pipeline: it reads the real repository structure, persists user-owned `DeprecationFinding` records with original and proposed code, and updates the health score and architecture graph through Codebase Doctor.
 
-### AST Deprecation Workflow
-
-The registered `scanAstDeprecations` function reads the repository context, persists `DeprecationFinding` records with original and proposed code, marks the scan job complete, and updates repository deprecation counters. Full source-tree AST traversal remains a future implementation task.
+The earlier `ingestRepository` and `scanAstDeprecations` Inngest functions were removed. Nothing in the app sent their events, and they assigned unknown repositories to an arbitrary user and saved hardcoded sample findings.
 
 ### Landing and Session-Aware Navigation
 

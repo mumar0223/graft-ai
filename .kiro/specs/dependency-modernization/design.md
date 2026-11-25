@@ -2,7 +2,7 @@
 
 ## Overview
 
-Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, registered `scanAstDeprecations` workflow, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Multi-ecosystem dependency auditing against live registries, OSV vulnerability analysis in Security Watch, and verified remediation pull requests are implemented. Source-level findings currently come from manifest drift and the Codebase Doctor scan.
+Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, Stage 2 finding persistence in the five-stage pipeline, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Multi-ecosystem dependency auditing against live registries, OSV vulnerability analysis in Security Watch, and verified remediation pull requests are implemented. Source-level findings currently come from manifest drift and the Codebase Doctor scan.
 
 ## Architecture
 
@@ -35,9 +35,9 @@ The planned resolver reads package manifests and lockfiles, normalizes requested
 
 The planned registry maps a stable rule ID to a parser mode, visitor, severity policy, and migration reference. Visitors use Babel or the TypeScript Compiler API and match semantic nodes instead of formatted source text.
 
-### Registered Scan Workflow
+### Scan Workflow
 
-The current `scanAstDeprecations` Inngest function receives a repository scan event with bounded concurrency, loads the repository context, persists reviewable findings, completes the scan job, and updates repository deprecation counters. Replacing the sample analysis with real visitors remains a roadmap task.
+Findings are produced by Stage 2 (Deep AST Archaeologist) of the `modernizeRepository` pipeline, which runs with per-repository concurrency. It turns Stage 1's outdated packages into one open finding per repository, file, and package, refreshes an existing open finding instead of duplicating it, and updates health and the architecture graph through Codebase Doctor. The earlier standalone `scanAstDeprecations` function saved hardcoded sample findings, was never triggered, and has been removed.
 
 ### Finding Writer
 

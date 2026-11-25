@@ -10,8 +10,8 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 1.1 Link modernization events and findings to the user and repository models.
   - [x] 1.2 Keep migration review metadata available through `originalCode` and `proposedCode`.
 - [x] 2. Register the Inngest orchestration workflows.
-  - [x] 2.1 Register `ingestRepository` for repository ingestion.
-  - [x] 2.2 Register `scanAstDeprecations` for deprecation findings.
+  - [x] 2.1 Register `ingestRepository` for repository ingestion. (Retired in 21.1.)
+  - [x] 2.2 Register `scanAstDeprecations` for deprecation findings. (Retired in 21.1.)
   - [x] 2.3 Register `nightlyModernizationCron` at `0 0 * * *`.
   - [x] 2.4 Register `verifyPullRequest` for PR verification events.
 - [x] 3. Implement the user-facing modernization experience.
@@ -124,6 +124,12 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 20.1 Load only displayed fields on the dashboard, connect, map, migration, and Security Watch pages, with matching loading skeletons.
   - [x] 20.2 Send only `toClientSession()` and `toClientSafeUser()` data to the browser; never the session row or GitHub token.
   - [x] 20.3 Return fixed error messages from API routes and log only the error class and code.
+- [x] 21. Remove dead workflows, add the "Last run" line, and load only used columns.
+  - [x] 21.1 Remove `ingestRepository`, `scanAstDeprecations`, and their `repository/ingest` and `ast/scan.trigger` events. Nothing sent them; Stage 2 of the pipeline produces findings.
+  - [x] 21.2 Show each repository's newest run (start time, age, trigger, status) on the automations overview and pipeline pages, hydration-safe and live for the repository on screen.
+  - [x] 21.3 Replace bare Prisma reads with explicit selects across pages, SSE streams, API routes, AI tools, and the PR and security engines; never load `architectureGraph`/`fileTree` where they are not rendered.
+  - [x] 21.4 Load 25 recent runs on the dashboard, read each repository's newest run with `DISTINCT ON`, and count pull requests with `groupBy`.
+  - [x] 21.5 Cache `getVerifiedSession()` per render, close the run stream when its row disappears, and skip overlapping poll ticks.
 
 ## Notes
 
@@ -320,6 +326,16 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
         "20.1",
         "20.2",
         "20.3"
+      ]
+    },
+    {
+      "id": 20,
+      "tasks": [
+        "21.1",
+        "21.2",
+        "21.3",
+        "21.4",
+        "21.5"
       ]
     }
   ]

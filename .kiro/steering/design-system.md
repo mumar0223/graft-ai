@@ -221,3 +221,10 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - Pending cards list packages (current → target, severity) or files (new/modified, size), state that nothing is written until approval, and show a crimson `Approve & Open PR` button plus a neutral `Cancel`. Buttons lock on the first click and show a spinner while processing.
 - Answered cards show only a receipt: emerald for an opened PR with a `View PR #N` link, neutral for declined, amber for no longer needed or outdated, and rose for failed. ThinkingAccordion shimmers only for a pending repo selector, never for a pending PR card.
 - The automation schedule view shows the server's saved state below the calculated preview: the next run in local time, or `Sweeps on every push to the default branch` for "On Push" repositories. Time pickers default to 12:00:00 AM, matching the connect-time default.
+
+## Automation "Last Run" Line
+
+- Repository cards on `/dashboard/automations` show the line under the `ARMED & ACTIVE` and Health badges. The pipeline page shows it in the repository identity card under the branch and language row.
+- Format: crimson `History` icon, `Last run`, local start time, `·` age (`just now`, `3h ago`), `·` trigger label, then a status chip: crimson Running, emerald PR Opened, amber Staged, rose Failed. Text uses `text-[10.5px] font-mono text-muted-foreground`.
+- The line links to `/dashboard/automations/pipeline?repo=<id>&job=<id>` and stops click propagation inside selectable cards. A repository with no runs shows no line.
+- The local time shows a fixed-width `animate-pulse rounded bg-white/[0.06]` placeholder until mount. The automations and pipeline skeletons include a matching `h-3.5 w-72` bar.

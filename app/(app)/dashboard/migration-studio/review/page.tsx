@@ -19,11 +19,13 @@ export default async function MigrationReviewPage({
 
   const { repo: repoId, file: initialFile, job: jobId } = await searchParams;
 
+  const userId = session.user.id;
+
   // If no repository specified, pick the user's first repository
   let targetRepoId = repoId;
   if (!targetRepoId) {
     const first = await prisma.repository.findFirst({
-      where: { userId: session.user.id },
+      where: { userId },
       orderBy: { updatedAt: "desc" },
       select: { id: true },
     });
@@ -33,27 +35,56 @@ export default async function MigrationReviewPage({
     targetRepoId = first.id;
   }
 
-  const repo = await prisma.repository.findFirst({
-    where: { id: targetRepoId, userId: session.user.id },
-    select: {
-      id: true,
-      name: true,
-      fullName: true,
-      defaultBranch: true,
-      language: true,
-      healthScore: true,
-    },
-  });
+  // Every query is scoped by the verified user, so all three run in parallel.
+  // Findings and runs of a repository the user doesn't own come back empty, and
+  // the missing repository redirects below.
+  const [repo, findingsRaw, jobsRaw] = await Promise.all([
+    prisma.repository.findFirst({
+      where: { id: targetRepoId, userId },
+      select: {
+        id: true,
+        name: true,
+        fullName: true,
+        defaultBranch: true,
+        language: true,
+        healthScore: true,
+      },
+    }),
+    // Staged deprecation findings with the code needed for the diff
+    prisma.deprecationFinding.findMany({
+      where: { repositoryId: targetRepoId, userId },
+      orderBy: { lineNumber: "asc" },
+      select: {
+        id: true,
+        filePath: true,
+        lineNumber: true,
+        symbolName: true,
+        deprecatedInVersion: true,
+        replacementSymbol: true,
+        originalCode: true,
+        proposedCode: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
+    // Recent runs for this repository (no stage logs)
+    prisma.scanJob.findMany({
+      where: { repositoryId: targetRepoId, userId },
+      orderBy: { startedAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        status: true,
+        stage: true,
+        startedAt: true,
+        summary: true,
+      },
+    }),
+  ]);
 
   if (!repo) {
     redirect("/dashboard/migration-studio");
   }
-
-  // Fetch real staged deprecation findings from Neon PostgreSQL
-  const findingsRaw = await prisma.deprecationFinding.findMany({
-    where: { repositoryId: repo.id, userId: session.user.id },
-    orderBy: { lineNumber: "asc" },
-  });
 
   const findings: DeprecationFindingItem[] = findingsRaw.map((f) => ({
     id: f.id,
@@ -67,20 +98,6 @@ export default async function MigrationReviewPage({
     status: f.status,
     createdAt: f.createdAt.toISOString(),
   }));
-
-  // Fetch historical scan jobs for this repository
-  const jobsRaw = await prisma.scanJob.findMany({
-    where: { repositoryId: repo.id, userId: session.user.id },
-    orderBy: { startedAt: "desc" },
-    take: 10,
-    select: {
-      id: true,
-      status: true,
-      stage: true,
-      startedAt: true,
-      summary: true,
-    },
-  });
 
   const historicalJobs: ReviewScanJob[] = jobsRaw.map((j) => ({
     id: j.id,

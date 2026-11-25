@@ -53,6 +53,8 @@ export async function beginPipelineStage(
         },
       } as unknown as Prisma.InputJsonValue,
     },
+    // The written stage logs are not needed back.
+    select: { id: true },
   });
   return startMs;
 }
@@ -96,6 +98,7 @@ export async function finishPipelineStage(
         },
       } as unknown as Prisma.InputJsonValue,
     },
+    select: { id: true },
   });
   return { durationMs, duration };
 }

@@ -16,7 +16,7 @@ import {
   Lock,
   FileDiff,
 } from "lucide-react";
-import { usePipelineRun, useServerNow } from "@/hooks/use-pipeline-run";
+import { snapshotToLastRun, usePipelineRun, useServerNow } from "@/hooks/use-pipeline-run";
 import {
   PIPELINE_STAGE_DEFINITIONS,
   STAGE_BADGE_CLASS,
@@ -26,6 +26,8 @@ import {
   getStageView,
 } from "./pipeline-stage-parts";
 import { PipelineFullGridSkeleton } from "./pipeline-skeletons";
+import { LastRunLine } from "./last-run-line";
+import { pickNewerRun, type LastRunSummary } from "@/lib/automation/last-run";
 
 interface AutomationsPipelineViewProps {
   repository: {
@@ -36,6 +38,10 @@ interface AutomationsPipelineViewProps {
     language?: string | null;
   };
   initialJobId?: string;
+  /** The repository's newest run at render time, or null when it has never run. */
+  initialLastRun: LastRunSummary | null;
+  /** Server clock at render time, for hydration-safe relative times. */
+  serverNowMs: number;
 }
 
 const STATUS_TEXT_CLASS = {
@@ -49,6 +55,8 @@ const STATUS_TEXT_CLASS = {
 export function AutomationsPipelineView({
   repository,
   initialJobId,
+  initialLastRun,
+  serverNowMs,
 }: AutomationsPipelineViewProps) {
   const {
     run,
@@ -69,6 +77,13 @@ export function AutomationsPipelineView({
 
   const serverNow = useServerNow(isRunning, serverOffsetMs);
   const currentRunningStage = run?.stage || 0;
+
+  // The newest run wins: an older run opened with ?job= never replaces it, while a
+  // sweep started on this page shows up immediately.
+  const lastRun = pickNewerRun(
+    initialLastRun,
+    run && run.repositoryId === repository.id ? snapshotToLastRun(run) : null
+  );
 
   const selectedStageDef =
     PIPELINE_STAGE_DEFINITIONS.find((s) => s.id === selectedStageId) || PIPELINE_STAGE_DEFINITIONS[0];
@@ -194,6 +209,14 @@ export function AutomationsPipelineView({
                 <span>•</span>
                 <span>{repository.language || "TypeScript"}</span>
               </div>
+              {lastRun && (
+                <LastRunLine
+                  run={lastRun}
+                  repositoryId={repository.id}
+                  serverNowMs={serverNowMs}
+                  className="pt-1"
+                />
+              )}
             </div>
           </div>
 

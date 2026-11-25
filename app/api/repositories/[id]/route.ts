@@ -39,8 +39,19 @@ export async function PATCH(
     } = body;
 
     // Strict user-centric verification: only update if repository belongs to session user
+    // Ownership check plus the schedule fields a partial save merges with.
     const existing = await prisma.repository.findFirst({
       where: { id, userId: session.user.id },
+      select: {
+        id: true,
+        scanFrequency: true,
+        scanHour: true,
+        scanMinute: true,
+        scanSecond: true,
+        scanAmPm: true,
+        scanDayOfWeek: true,
+        scanDayOfMonth: true,
+      },
     });
 
     if (!existing) {
@@ -100,6 +111,20 @@ export async function PATCH(
         ...(typeof scanDayOfMonth === "number" ? { scanDayOfMonth } : {}),
         ...(typeof autoPauseAfterRun === "boolean" ? { autoPauseAfterRun } : {}),
       },
+      // Return only schedule state; the saved graph and file tree never reach the browser.
+      select: {
+        id: true,
+        scanEnabled: true,
+        scanFrequency: true,
+        scanHour: true,
+        scanMinute: true,
+        scanSecond: true,
+        scanAmPm: true,
+        scanDayOfWeek: true,
+        scanDayOfMonth: true,
+        autoPauseAfterRun: true,
+        nextScanAt: true,
+      },
     });
 
     const schedule = await syncRepositorySchedule({
@@ -142,6 +167,7 @@ export async function DELETE(
   try {
     const existing = await prisma.repository.findFirst({
       where: { id, userId: session.user.id },
+      select: { id: true, fullName: true },
     });
 
     if (!existing) {
@@ -169,6 +195,7 @@ export async function DELETE(
 
     await prisma.repository.delete({
       where: { id: existing.id },
+      select: { id: true },
     });
 
     return NextResponse.json({ success: true });

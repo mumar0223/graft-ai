@@ -54,7 +54,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 
 #### Acceptance Criteria
 1. WHEN the landing page renders THE SYSTEM SHALL show the flagship Agent Studio hero, four alternating capability showcases, the upgraded CTA card, and the multi-column dark footer with trust verification badges.
-2. WHEN a scan workflow is registered THE SYSTEM SHALL expose the `scanAstDeprecations` Inngest function with bounded concurrency.
+2. WHEN a repository is swept THE SYSTEM SHALL persist findings from Stage 2 of the `modernizeRepository` pipeline with per-repository concurrency.
 3. WHEN a finding is shown for migration review THE SYSTEM SHALL retain its `originalCode` and `proposedCode` values.
 
 ### Requirement 6: Real-Time Session State in Review UI

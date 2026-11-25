@@ -24,6 +24,7 @@ import {
   getStageView,
 } from "./pipeline-stage-parts";
 import type { StageStatus } from "@/lib/automation/pipeline-stages";
+import type { LastRunSummary } from "@/lib/automation/last-run";
 import { PipelineCardStageRowsSkeleton } from "./pipeline-skeletons";
 
 interface PipelineStagesCardProps {
@@ -35,6 +36,8 @@ interface PipelineStagesCardProps {
     language?: string | null;
   };
   fullPageViewUrl: string;
+  /** Reports the run shown in this card so the repository list can update its "Last run" line. */
+  onRunChange?: (repositoryId: string, run: LastRunSummary | null) => void;
 }
 
 const INSPECTOR_LABEL: Record<StageStatus, { text: string; className: string }> = {
@@ -48,6 +51,7 @@ const INSPECTOR_LABEL: Record<StageStatus, { text: string; className: string }> 
 export function PipelineStagesCard({
   selectedRepo,
   fullPageViewUrl,
+  onRunChange,
 }: PipelineStagesCardProps) {
   const {
     run,
@@ -61,6 +65,31 @@ export function PipelineStagesCard({
     selectedStageId,
     selectStage,
   } = usePipelineRun({ repositoryId: selectedRepo.id, repositoryName: selectedRepo.name });
+
+  // Report the live run (or a restored one after a failed trigger) to the repository list.
+  const onRunChangeRef = React.useRef(onRunChange);
+  React.useEffect(() => {
+    onRunChangeRef.current = onRunChange;
+  }, [onRunChange]);
+  const liveRunId = run?.id ?? null;
+  const liveRunStatus = run?.status ?? null;
+  const liveRunStartedAt = run?.startedAt ?? null;
+  const liveRunTrigger = run?.triggeredBy ?? null;
+  const liveRunRepoId = run?.repositoryId ?? null;
+  React.useEffect(() => {
+    if (loading) return;
+    if (liveRunRepoId !== null && liveRunRepoId !== selectedRepo.id) return;
+    const summary: LastRunSummary | null =
+      liveRunId !== null && liveRunStatus && liveRunStartedAt
+        ? {
+            id: liveRunId,
+            status: liveRunStatus,
+            triggeredBy: liveRunTrigger || "MANUAL",
+            startedAt: liveRunStartedAt,
+          }
+        : null;
+    onRunChangeRef.current?.(selectedRepo.id, summary);
+  }, [loading, liveRunId, liveRunStatus, liveRunStartedAt, liveRunTrigger, liveRunRepoId, selectedRepo.id]);
 
   const serverNow = useServerNow(isRunning, serverOffsetMs);
   const currentRunningStage = run?.stage || 0;

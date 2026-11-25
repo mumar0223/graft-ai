@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import crypto from "crypto";
@@ -179,7 +180,15 @@ export type VerifiedSessionResult =
       session?: null;
     };
 
-export async function getVerifiedSession(): Promise<VerifiedSessionResult> {
+/**
+ * Verified session for the current request. Wrapped in React `cache()` so the
+ * dashboard layout and page share one lookup per server render instead of each
+ * querying the session. Outside a React server render (route handlers) it runs
+ * on every call.
+ */
+export const getVerifiedSession: () => Promise<VerifiedSessionResult> = cache(verifySession);
+
+async function verifySession(): Promise<VerifiedSessionResult> {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;

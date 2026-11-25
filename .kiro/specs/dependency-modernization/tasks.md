@@ -13,7 +13,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [x] 2.1 Cover Pages Router, React 19, Next.js 16, and Prisma 7 rule families.
   - [x] 2.2 Define severity, source evidence, and finding reconciliation fields.
 - [x] 3. Register the Inngest deprecation-scan workflow.
-  - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency.
+  - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency. (Retired: Stage 2 of the pipeline now persists findings.)
   - [x] 3.2 Persist user-related findings and update repository scan counters.
   - [x] 3.3 Keep `originalCode` and `proposedCode` available for migration review.
 - [x] 4. Implement the focused modernization-facing landing UI baseline.

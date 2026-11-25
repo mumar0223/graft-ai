@@ -34,10 +34,11 @@ Every repository has exactly one schedule (default: daily at 12:00 AM in the use
 
 ### Registered Workflow Functions
 
-- `ingestRepository` creates or finds a repository, initializes a user-owned `ScanJob`, and dispatches the AST scan event.
-- `scanAstDeprecations` persists deprecation findings with `originalCode` and `proposedCode`, completes the scan job, and updates repository counters.
-- `nightlyModernizationCron` fans out scan events for active repositories.
-- `verifyPullRequest` is registered for `pr/verify` events and returns the verification result shape used by the current workflow boundary.
+- `modernizeRepository` runs the five-stage pipeline for `repo/modernize.requested`. Stage 2 scans the real repository structure and persists user-owned deprecation findings with `originalCode` and `proposedCode`.
+- `nightlyModernizationCron` re-arms the next 24 hours of schedule alarms and re-queues overdue ones. It starts no scans itself.
+- `scheduledRepositorySweep` runs one repository's scheduled occurrence from its delayed `repository/scheduled.sweep` event.
+- `verifyPullRequest` is registered for `pr/verify` events and reports the persisted Stage 4 receipt.
+- The earlier `ingestRepository` and `scanAstDeprecations` functions were removed. Nothing in the app sent their `repository/ingest` event, `scanAstDeprecations` saved two hardcoded sample findings, and `ingestRepository` assigned unknown repositories to an arbitrary user. Stage 2 of the pipeline is the only finding producer.
 
 ### AST Recipe Registry
 
@@ -59,8 +60,8 @@ The public landing page passes `getVerifiedSession()` into `LandingNavbar`, whic
 
 ```text
 ModernizationEvents {
-  repository/ingest
-  ast/scan.trigger
+  repo/modernize.requested
+  repository/scheduled.sweep
   modernization/patch.generate
   pr/verify
 }

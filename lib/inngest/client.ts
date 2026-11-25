@@ -8,21 +8,6 @@ export type InngestEvents = {
       scanJobId?: string;
     };
   };
-  "repository/ingest": {
-    data: {
-      repositoryId: string;
-      owner: string;
-      repoName: string;
-      defaultBranch?: string;
-    };
-  };
-  "ast/scan.trigger": {
-    data: {
-      repositoryId: string;
-      scanRunId?: string;
-      fullAstScan?: boolean;
-    };
-  };
   "modernization/patch.generate": {
     data: {
       repositoryId: string;

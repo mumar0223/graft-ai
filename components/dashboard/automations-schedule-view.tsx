@@ -34,8 +34,6 @@ export interface RepositoryOption {
   scanDayOfWeek?: string | null;
   scanDayOfMonth?: number | null;
   autoPauseAfterRun?: boolean;
-  healthScore?: number | null;
-  lastScanAt?: string | null;
   nextScanAt?: string | null;
 }
 

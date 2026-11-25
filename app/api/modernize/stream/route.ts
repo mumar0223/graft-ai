@@ -9,6 +9,21 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** The run fields the pipeline card and full pipeline page read. */
+const RUN_SNAPSHOT_SELECT = {
+  id: true,
+  repositoryId: true,
+  status: true,
+  stage: true,
+  currentStageName: true,
+  stageLogs: true,
+  summary: true,
+  error: true,
+  triggeredBy: true,
+  startedAt: true,
+  completedAt: true,
+} as const;
+
 /**
  * Server-Sent Events (SSE) Stream for Real-Time Pipeline Stage Updates
  * Completely eliminates client-side setInterval polling.
@@ -36,15 +51,25 @@ export async function GET(req: NextRequest) {
   }
 
   // A run is only visible to its owner, whether it is looked up by ID or by repository.
+  // Only the fields the pipeline views read; this runs every 400 ms.
   const loadJob = () =>
     scanJobId
       ? prisma.scanJob.findFirst({
           where: { id: scanJobId, userId, ...(repositoryId ? { repositoryId } : {}) },
+          select: RUN_SNAPSHOT_SELECT,
         })
       : prisma.scanJob.findFirst({
           where: { repositoryId: repositoryId!, userId },
           orderBy: { startedAt: "desc" },
+          select: RUN_SNAPSHOT_SELECT,
         });
+
+  const markStale = (id: string) =>
+    prisma.scanJob.update({
+      where: { id },
+      data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date() },
+      select: RUN_SNAPSHOT_SELECT,
+    });
 
   const encoder = new TextEncoder();
 
@@ -86,10 +111,7 @@ export async function GET(req: NextRequest) {
 
         // Recover runs that have made no stage progress for 10 minutes
         if (initialJob && isStaleRun(initialJob, Date.now())) {
-          initialJob = await prisma.scanJob.update({
-            where: { id: initialJob.id },
-            data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date() },
-          });
+          initialJob = await markStale(initialJob.id);
         }
 
         if (!initialJob) {
@@ -111,18 +133,26 @@ export async function GET(req: NextRequest) {
         console.warn("[SSE Stream] Initial fetch failed.");
       }
 
-      // 2. Poll server-side every 400ms while running and stream changed snapshots
+      // 2. Poll server-side every 400ms while running and stream changed snapshots.
+      //    A tick is skipped while the previous one is still waiting on the database.
+      let tickInFlight = false;
       interval = setInterval(async () => {
-        if (isClosed) return;
+        if (isClosed || tickInFlight) return;
+        tickInFlight = true;
         try {
           let job = await loadJob();
-          if (!job) return;
+          if (isClosed) return;
+
+          // The run row is gone (deleted repository or rolled-back run): end the stream
+          // with `done` so the browser closes it instead of reconnecting forever.
+          if (!job) {
+            sendEvent("done", { scanJob: null });
+            safeClose();
+            return;
+          }
 
           if (isStaleRun(job, Date.now())) {
-            job = await prisma.scanJob.update({
-              where: { id: job.id },
-              data: { status: "FAILED", error: STALE_RUN_ERROR, completedAt: new Date() },
-            });
+            job = await markStale(job.id);
           }
 
           const currentSnapshot = `${job.id}-${job.stage}-${job.status}-${JSON.stringify(job.stageLogs)}`;
@@ -137,6 +167,8 @@ export async function GET(req: NextRequest) {
           }
         } catch {
           console.warn("[SSE Stream] Polling read failed.");
+        } finally {
+          tickInFlight = false;
         }
       }, 400);
     },

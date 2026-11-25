@@ -95,6 +95,7 @@ async function recordOpenedPullRequest(opts: {
           },
         } as unknown as Prisma.InputJsonValue,
       },
+      select: { id: true },
     })
     .catch(() => {});
 }
@@ -406,10 +407,15 @@ export async function pushGitHubMigrationPr(
     return { ok: false, status: 401, error: "Unauthorized." };
   }
 
+  // Names for matching plus the token; never the saved graph or file tree.
   const repos = await prisma.repository.findMany({
     where: { userId },
     orderBy: { updatedAt: "desc" },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      fullName: true,
+      defaultBranch: true,
       user: { select: { githubAccessToken: true } },
     },
   });
@@ -500,6 +506,14 @@ export async function pushGitHubMigrationPr(
     },
     orderBy: [{ status: "asc" }, { lineNumber: "asc" }],
     take: 25,
+    select: {
+      id: true,
+      filePath: true,
+      lineNumber: true,
+      symbolName: true,
+      originalCode: true,
+      proposedCode: true,
+    },
   });
 
   const fileChangesMap = new Map<string, string>();

@@ -150,15 +150,55 @@ export async function resolveRepoContext(opts: {
   const { userId, repositoryId, repoName } = opts;
   if (!userId) return null;
 
-  const [userRecord, repos] = await Promise.all([
+  // 1. Pick the target repository using names only. A supplied repositoryId must
+  //    match one of the user's repositories; it never falls back to another one.
+  let targetId: string | null = null;
+  if (repositoryId) {
+    const owned = await prisma.repository.findFirst({
+      where: { id: repositoryId, userId },
+      select: { id: true },
+    });
+    if (!owned) return null;
+    targetId = owned.id;
+  } else {
+    const candidates = await prisma.repository.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, name: true, fullName: true },
+    });
+    if (candidates.length === 0) return null;
+    let picked = candidates[0];
+    if (repoName && repoName.trim().length > 0) {
+      const needle = repoName.trim().toLowerCase();
+      picked =
+        candidates.find((r) => r.fullName.toLowerCase() === needle) ??
+        candidates.find((r) => r.name.toLowerCase() === needle) ??
+        candidates.find((r) => r.fullName.toLowerCase().includes(needle)) ??
+        candidates.find((r) => r.name.toLowerCase().includes(needle)) ??
+        picked;
+    }
+    targetId = picked.id;
+  }
+
+  // 2. Load the saved graph, file tree, and findings for that one repository only.
+  const [userRecord, repo] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { githubAccessToken: true },
     }),
-    prisma.repository.findMany({
-      where: { userId },
-      orderBy: { updatedAt: "desc" },
-      include: {
+    prisma.repository.findFirst({
+      where: { id: targetId, userId },
+      select: {
+        id: true,
+        name: true,
+        fullName: true,
+        defaultBranch: true,
+        language: true,
+        healthScore: true,
+        outdatedDepsCount: true,
+        deprecatedApisCount: true,
+        architectureGraph: true,
+        fileTree: true,
         findings: {
           orderBy: { lineNumber: "asc" },
           take: 100,
@@ -175,24 +215,7 @@ export async function resolveRepoContext(opts: {
     }),
   ]);
 
-  if (!repos || repos.length === 0) return null;
-
-  let repo = repos[0];
-
-  if (repositoryId) {
-    const byId = repos.find((r) => r.id === repositoryId);
-    if (byId) repo = byId;
-  } else if (repoName && repoName.trim().length > 0) {
-    const needle = repoName.trim().toLowerCase();
-    const matched =
-      repos.find((r) => r.fullName.toLowerCase() === needle) ??
-      repos.find((r) => r.name.toLowerCase() === needle) ??
-      repos.find((r) => r.fullName.toLowerCase().includes(needle)) ??
-      repos.find((r) => r.name.toLowerCase().includes(needle));
-    if (matched) {
-      repo = matched;
-    }
-  }
+  if (!repo) return null;
 
   const { nodes, edges } = parseGraphData(repo.architectureGraph);
   const pathSet = new Set<string>([

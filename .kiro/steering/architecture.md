@@ -46,7 +46,7 @@ inclusion: always
 - User relations must use cascade deletion where specified so deleting that user's sessions and workspace data does not leave cross-tenant records.
 - `DeprecationFinding` records must retain `originalCode` and `proposedCode` for reviewable modernization decisions.
 - Keep Inngest functions, privileged GitHub operations, database clients, and secret access server-side.
-- Keep the registered workflows in `lib/inngest/functions/modernization.ts`: `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, `verifyPullRequest`, and `scheduledRepositorySweep`. The nightly cron remains `0 0 * * *`.
+- Keep the registered workflows in `lib/inngest/functions/modernization.ts`: `modernizeRepository`, `nightlyModernizationCron`, `verifyPullRequest`, and `scheduledRepositorySweep`. The nightly cron remains `0 0 * * *`. The retired `ingestRepository` and `scanAstDeprecations` functions and their `repository/ingest` and `ast/scan.trigger` events must not return: repositories are created only by the authenticated Connect Repos import, and Stage 2 of the pipeline is the only finding producer.
 
 ## TypeScript
 
@@ -114,7 +114,7 @@ inclusion: always
 - Keep the five durable stages in order: Dependency Sentinel; Deep AST Archaeologist and Codebase Doctor; Vertex AI Codemod Synthesizer; Isolated Sandbox Verification; Autonomous PR Generation.
 - Persist each stage's name, status, logs, tool calls, `startedAt`, `completedAt`, `durationMs`, and formatted `duration` on the user-owned `ScanJob` through `beginPipelineStage()` and `finishPipelineStage()` in `lib/automation/pipeline-stage-writer.ts`. Never reuse a total pipeline duration for individual stages.
 - Stage 2 must scan real source structure, persist user-owned deprecation findings, update the architecture graph, and save health state. Stage 3 must ground Vertex AI generation in the detected ecosystem and manifest. Stage 4 must parse synthesized patches with the TypeScript compiler API. Stage 5 must verify the default branch head through the authenticated GitHub API and produce branch/PR metadata.
-- Preserve the existing workflow boundaries for `ingestRepository`, `scanAstDeprecations`, `nightlyModernizationCron`, and `verifyPullRequest` alongside `modernizeRepository`.
+- Preserve the existing workflow boundaries for `nightlyModernizationCron`, `verifyPullRequest`, and `scheduledRepositorySweep` alongside `modernizeRepository`.
 - `nightlyModernizationCron` (`0 0 * * *`) is the Nightly Schedule Keeper. It starts no scans. It re-sends alarms for enabled repositories due in the next 24 hours (same event ID as the original, so Inngest drops it when the original still exists) and re-queues runs more than ten minutes overdue. Duplicate alarms are harmless because only one run can claim an occurrence.
 - `verifyPullRequest` reports the persisted Stage 4 receipt (`PASSED`, `FAILED`, or `UNVERIFIED`, plus `e2b` or `static_ast` mode) from the ScanJob. It must never return hardcoded pass values for typecheck, lint, or tests.
 
@@ -427,3 +427,19 @@ inclusion: always
 - It returns raw 14-day activity timestamps (`activity`); `buildTimeline()` in `lib/dashboard/timeline.ts` groups them by the browser's local day after mount. Resolved findings are dated by `resolvedAt`.
 - The next run is the soonest `nextScanAt` across enabled scheduled repositories, shown with its repository and local time. "On Push" repositories are counted separately.
 - Run timing, stage averages, verification mode counts, sweep triggers, and the awaiting-review queue come only from persisted ScanJob stage records.
+
+## Automation "Last Run" Line
+
+- `/dashboard/automations` and `/dashboard/automations/pipeline` show each repository's newest run (start time, age, trigger, status) through `components/dashboard/last-run-line.tsx`. The line renders only when the repository has at least one run. Any trigger counts: `MANUAL` (Manual), `CRON` (Scheduled), `WEBHOOK` (On Push), and `STUDIO_AI` (Agent Studio).
+- The overview loads one row per repository with `loadLatestRunsByRepository()` (`DISTINCT ON ("repositoryId")` over `scan_job`, scoped by `userId`). The pipeline page loads its repository's newest run with `loadLatestRun()`. Both live in `lib/automation/last-run-queries.ts` and select only `id`, `status`, `triggeredBy`, and `startedAt` (plus `completedAt` for the dashboard).
+- Hydration safety: the server passes `serverNowMs` from its data loader. The age text is computed from `startedAt` and that timestamp, so the server HTML and the first browser render match. The local date/time renders only after mount behind a fixed-width placeholder, and the browser clock takes over on a 60-second tick. Never call `Date.now()` or `toLocaleString()` during render.
+- The line updates live for the repository whose stages are on screen. `PipelineStagesCard` reports its streamed run through `onRunChange`, and the pipeline page reads `usePipelineRun()` directly. `pickNewerRun()` keeps the newest run, so a run opened with `?job=` never replaces it, and a failed trigger restores the previous value.
+
+## Query Hygiene (Load Only Used Columns)
+
+- Every Prisma read selects the fields its caller uses. A bare `findFirst`/`findMany`/`include` on `Repository` returns `architectureGraph` and `fileTree`; use it only where those columns are rendered or processed.
+- Writes whose result is unused return `select: { id: true }`, including `beginPipelineStage()`/`finishPipelineStage()`, `syncRepositorySchedule()`, and the PR engine's run update.
+- `resolveRepoContext()` resolves the target with a name-only query, then loads the graph, file tree, and up to 100 findings for that one repository. A supplied `repositoryId` that the user does not own returns `null`; it never falls back to another repository.
+- `getVerifiedSession()` is wrapped in React `cache()`, so the dashboard layout and page share one lookup per server render. Route handlers still verify on every call.
+- `/api/modernize/stream` polls every 400 ms with an explicit run select, skips a tick while the previous read is still running, and ends with `done` plus close when its run row disappears. `/api/modernize/stream/active` loads only RUNNING/QUEUED runs per tick and loads the 5 latest finished runs once when none remain.
+- `getDashboardCockpitData()` loads 25 recent runs (`RECENT_RUN_LIMIT`) for the carousel and timing/verification panels, reads each repository's newest run with `loadLatestRunsByRepository()`, counts pull requests with `groupBy` on `source` and `repositoryId`, loads 15 days of PR `createdAt` for the chart, and loads only the 6 recent PRs it shows.

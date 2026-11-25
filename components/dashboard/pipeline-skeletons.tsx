@@ -180,6 +180,7 @@ export function AutomationsMainSkeleton() {
                       <SkeletonBar className="h-4 w-28 rounded-full" />
                       <SkeletonBar className="h-4 w-20 rounded-md" />
                     </div>
+                    <SkeletonBar className="h-3.5 w-72 max-w-full" />
                   </div>
                   <div className="h-[34px] w-[190px] rounded-xl border border-border/70 bg-secondary/60 shrink-0" />
                 </div>
@@ -216,6 +217,7 @@ export function AutomationsPipelineSkeleton() {
             <div className="space-y-1.5">
               <SkeletonBar className="h-3.5 w-56" />
               <SkeletonBar className="h-3 w-32" />
+              <SkeletonBar className="h-3.5 w-72 max-w-full" />
             </div>
           </div>
           <SkeletonBar className="h-6 w-44 rounded-full" />

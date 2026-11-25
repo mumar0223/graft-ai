@@ -147,3 +147,14 @@ inclusion: always
 - Simulate a Prisma P1001 error in each API route and assert the response body and logs contain no hostname or raw message; assert pipeline failure notifications contain no stack trace.
 - Test that `getDashboardCockpitData()` node/edge counts match the saved graph lengths and that its queries never select `architectureGraph`, `fileTree`, `originalCode`, `proposedCode`, `packages`, or `advisoryNews`.
 - Test that the Connect Repos, Codebase Map grid, and Migration Studio queries never select `architectureGraph`, `fileTree`, finding rows, or `stageLogs`, that `?repo=<id>` still hydrates its saved graph, and that finding counts match `groupBy` totals.
+
+## Last Run Line and Query Hygiene Validation
+
+- Test `formatRunAge()` with fixed timestamps, `formatRunTrigger()` for all four trigger values, `getRunStatusChip()` for every run status, and `pickNewerRun()` for null, older, newer, and equal start times.
+- Test that the line is absent for repositories with no runs, that server HTML and the first client render match with no hydration warning, and that the local time appears only after mount.
+- Test live updates: Run Sweep shows `just now · Manual · Running` immediately, a finished run updates its chip, a failed trigger restores the previous line, and `?job=<older run>` does not replace the newest run.
+- Test `loadLatestRunsByRepository()` returns one row per repository for the user only, and that the dashboard repository table and Awaiting Review queue stay correct when a repository's newest run is older than the 25 recent runs.
+- Test that pull request totals, source chips, and per-repository counts stay exact above 500 PRs.
+- Test that `resolveRepoContext()` returns `null` for a foreign or invalid `repositoryId` and never loads another repository's graph.
+- Test that `/api/modernize/stream` ends with `done` when its run row is deleted and never runs two polling reads at once.
+- Assert that the pipeline page, vulnerability detail page, repository PATCH response, PR engine, security-fix paths, and Agent Studio tools never select `architectureGraph` or `fileTree`.

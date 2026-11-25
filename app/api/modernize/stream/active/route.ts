@@ -6,23 +6,38 @@ import { logSafeError } from "@/lib/http/safe-error";
 
 export const dynamic = "force-dynamic";
 
+/** The run fields the live pipeline carousel reads. */
+const CAROUSEL_JOB_SELECT = {
+  id: true,
+  repositoryId: true,
+  status: true,
+  stage: true,
+  currentStageName: true,
+  stageLogs: true,
+  error: true,
+  triggeredBy: true,
+  summary: true,
+  startedAt: true,
+  completedAt: true,
+  repository: {
+    select: { name: true, fullName: true, defaultBranch: true, language: true },
+  },
+} as const;
+
 async function loadUserJobsSnapshot(userId: string) {
   const now = Date.now();
 
-  const jobs = await prisma.scanJob.findMany({
-    where: { userId },
+  // Each tick loads only the active runs; finished runs are loaded once, when none remain.
+  const candidates = await prisma.scanJob.findMany({
+    where: { userId, status: { in: ["RUNNING", "QUEUED"] } },
     orderBy: { startedAt: "desc" },
     take: 10,
-    include: {
-      repository: {
-        select: { id: true, name: true, fullName: true, defaultBranch: true, language: true },
-      },
-    },
+    select: CAROUSEL_JOB_SELECT,
   });
 
   // Recover active runs that have made no stage progress for 10 minutes
   const staleIds: string[] = [];
-  for (const job of jobs) {
+  for (const job of candidates) {
     if (isStaleRun(job, now)) {
       staleIds.push(job.id);
       job.status = "FAILED";
@@ -39,8 +54,16 @@ async function loadUserJobsSnapshot(userId: string) {
       .catch(() => {});
   }
 
-  const activeJobs = jobs.filter((j) => j.status === "RUNNING" || j.status === "QUEUED");
-  const displayJobs = activeJobs.length > 0 ? activeJobs : jobs.slice(0, 5);
+  const activeJobs = candidates.filter((j) => j.status === "RUNNING" || j.status === "QUEUED");
+  const displayJobs =
+    activeJobs.length > 0
+      ? activeJobs
+      : await prisma.scanJob.findMany({
+          where: { userId },
+          orderBy: { startedAt: "desc" },
+          take: 5,
+          select: CAROUSEL_JOB_SELECT,
+        });
 
   const formatted = displayJobs.map((j) => ({
     id: j.id,
@@ -56,7 +79,6 @@ async function loadUserJobsSnapshot(userId: string) {
       j.stageLogs && typeof j.stageLogs === "object"
         ? (j.stageLogs as Record<string, unknown>)
         : null,
-    toolCalls: Array.isArray(j.toolCalls) ? (j.toolCalls as string[]) : [],
     error: j.error,
     triggeredBy: j.triggeredBy,
     summary: j.summary,

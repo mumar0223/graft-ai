@@ -5,6 +5,7 @@ import {
   isActiveRunStatus,
   isTerminalRunStatus,
 } from "@/lib/automation/pipeline-stages";
+import type { LastRunSummary } from "@/lib/automation/last-run";
 
 export interface PipelineRunSnapshot {
   id: string;
@@ -13,9 +14,10 @@ export interface PipelineRunSnapshot {
   stage: number;
   currentStageName: string | null;
   stageLogs: unknown;
-  toolCalls: unknown;
   summary: string | null;
   error: string | null;
+  /** MANUAL, CRON, WEBHOOK, or STUDIO_AI. */
+  triggeredBy?: string;
   startedAt: string;
   completedAt: string | null;
 }
@@ -57,6 +59,17 @@ function parseEventData(raw: string): { scanJob?: PipelineRunSnapshot | null; se
   } catch {
     return null;
   }
+}
+
+/** The "Last run" summary of a streamed run snapshot. */
+export function snapshotToLastRun(run: PipelineRunSnapshot | null): LastRunSummary | null {
+  if (!run || !run.startedAt) return null;
+  return {
+    id: run.id,
+    status: run.status,
+    triggeredBy: run.triggeredBy || "MANUAL",
+    startedAt: run.startedAt,
+  };
 }
 
 function clampStage(stage: number | null | undefined): number {
@@ -271,9 +284,9 @@ export function usePipelineRun({
             startedAt,
           },
         },
-        toolCalls: [],
         summary: null,
         error: null,
+        triggeredBy: "MANUAL",
         startedAt,
         completedAt: null,
       },
