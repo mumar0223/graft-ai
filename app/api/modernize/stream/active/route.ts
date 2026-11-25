@@ -159,8 +159,11 @@ export async function GET(req: NextRequest) {
         }
       };
 
+      // Listen for a disconnect before the first query, so leaving during it is not missed.
+      req.signal.addEventListener("abort", closeStream);
+
       const initialActive = await pushSnapshot();
-      if (initialActive === 0 || isClosed) {
+      if (initialActive === 0 || isClosed || req.signal.aborted) {
         closeStream();
         return;
       }
@@ -173,8 +176,6 @@ export async function GET(req: NextRequest) {
         }
         void pushSnapshot();
       }, 1500);
-
-      req.signal.addEventListener("abort", closeStream);
     },
   });
 
