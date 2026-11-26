@@ -95,7 +95,7 @@ export function LandingFooter({ initialSession }: LandingFooterProps) {
               </div>
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3.5 py-1 text-xs font-medium text-[#FF8FAB]">
                 <UserCheck className="h-3.5 w-3.5 text-[#FF2A5F]" />
-                <span>Human Approval Before Every PR</span>
+                <span>Human Approval by Default</span>
               </div>
             </div>
 

@@ -2,16 +2,17 @@
 
 ## Introduction
 
-Repository Intelligence is the user-scoped foundation for Graft's modernization engine. The current product includes the protected dashboard, user-relational Prisma models, Inngest ingestion and deprecation workflow registrations, repository scan counters, and health-score fields. Repository authorization, remote tree ingestion, and durable source indexing remain governed implementation requirements.
+Repository Intelligence is the user-scoped foundation for Graft's modernization engine. The current product includes the protected dashboard, user-relational Prisma models, the five-stage `modernizeRepository` pipeline whose Stage 2 parses real source files and writes repository scan counters and a deterministic health score, and the 3D architecture map. Revision-pinned isolated clones and durable source fingerprints remain planned requirements.
 
 ## Glossary
 
 - **Repository**: A GitHub repository the user imported; every read and write is scoped to its owner's `userId`.
-- **Source whitelist**: The scanner rule that admits only real `.ts`, `.tsx`, `.js`, `.py`, `.prisma`, and `package.json` files into graphs and file trees.
-- **Codebase Doctor**: The scan step that computes the health score and rebuilds the architecture graph and file tree.
+- **Source whitelist**: The `isStrictCode` rule that admits only real `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.py`, `.go`, `.rs`, `.prisma`, and `package.json` files into graphs and file trees.
+- **Codebase Doctor**: The helper (`lib/ai/codebase-doctor.ts`) that rebuilds the architecture graph and file tree from the real tree and reports the deterministic `computeHealthScore()` result; Gemini writes only a one-sentence summary.
+- **Health score**: `100 − 4×codeFindings − 5×deprecatedPackages − 3×majorUpgrades − 1×minorPatchUpgrades`, clamped to 0–100 (`lib/automation/health-score.ts`).
 - **Architecture graph**: The saved 3D node/edge graph; every node maps to a whitelisted path and has `x`, `y`, and `z` coordinates.
 - **Unscanned**: A repository with `lastScanAt === null`; it never shows a health score or finding counts.
-- **Map cache invalidation**: The `isOldMock` check that discards graphs with old mock names, fewer than 15 nodes, or missing `z`.
+- **Map cache invalidation**: The `isOldMock` check that discards empty graphs, graphs with old mock names, or nodes missing `z`.
 - **Webhook lifecycle**: Automatic registration, sync, and removal of the Graft GitHub webhook as repositories are imported, deleted, or disconnected.
 - **Verified session**: The result of `getVerifiedSession()`; clients receive only the sanitized `toClientSession()` snapshot.
 
@@ -31,13 +32,17 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 ### Requirement 2: Revision-Pinned Repository Tree
 **User Story:** As a maintainer, I want a revision-pinned repository tree, so that scan results are reproducible.
 
+Status: planned. Today Stage 2 reads the default-branch tree and file contents through the GitHub API and filters them with the source whitelist; it does not clone, pin a commit, or persist a commit identity. Criterion 2 is met by the whitelist.
+
 #### Acceptance Criteria
-1. WHEN a repository ingestion event is dispatched THE SYSTEM SHALL clone the requested revision in an isolated workspace and persist the resolved commit identity.
+1. WHEN a repository scan is dispatched THE SYSTEM SHALL clone the requested revision in an isolated workspace and persist the resolved commit identity.
 2. WHEN a repository tree is ingested THE SYSTEM SHALL index eligible file paths and exclude secrets, dependency caches, generated output, and files outside the configured scan policy.
 3. WHEN the same repository revision is ingested more than once THE SYSTEM SHALL reconcile equivalent scan state without creating duplicate user-scoped records.
 
 ### Requirement 3: Source Metadata and Fingerprints
 **User Story:** As a modernization worker, I want source metadata and fingerprints, so that unchanged files can be skipped safely.
+
+Status: partly built. Stage 2 parses supported JS/TS files with the TypeScript compiler API but stores no fingerprint (criterion 1 planned). Unreadable or oversized files are counted in the Stage 2 log and skipped (criterion 2). ScanJob status, stage logs, and timestamps are persisted (criterion 3).
 
 #### Acceptance Criteria
 1. WHEN a supported source file is encountered THE SYSTEM SHALL parse its syntax tree and persist a deterministic source fingerprint associated with the owning user and scan job.
@@ -51,12 +56,13 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 1. WHEN a repository scan completes THE SYSTEM SHALL calculate a health score from the configured dependency and deprecation metrics.
 2. WHEN a health score is calculated THE SYSTEM SHALL persist it on the user-owned repository with the scan timestamp.
 3. WHEN the same scan input is evaluated again THE SYSTEM SHALL produce the same health score.
+4. WHEN a scan could not read the repository's source tree THE SYSTEM SHALL leave `healthScore` and `lastScanAt` unchanged.
 
 ### Requirement 5: Session-Aware Entry Point
 **User Story:** As a product user, I want a polished session-aware entry point, so that I can move from the public landing page into my cockpit.
 
 #### Acceptance Criteria
-1. WHEN the public landing page renders THE SYSTEM SHALL present the four implemented sections: hero showcase, capability cards, modernization slider, and CTA footer.
+1. WHEN the public landing page renders THE SYSTEM SHALL present the three implemented sections: the Agent Studio hero showcase, the four alternating capability cards, and the CTA footer. The modernization slider is not rendered.
 2. WHEN the visitor scrolls beyond 20 pixels THE SYSTEM SHALL render the smaller frosted landing navbar without changing the browser URL.
 3. WHEN an authenticated visitor selects the primary CTA THE SYSTEM SHALL route to `/dashboard`, and WHEN a guest selects it THE SYSTEM SHALL route to `/signup`.
 
@@ -96,9 +102,12 @@ Repository Intelligence is the user-scoped foundation for Graft's modernization 
 #### Acceptance Criteria
 1. WHEN a repository map is generated THE SYSTEM SHALL use Three.js WebGL with transparent alpha rendering, OrbitControls, 3D spherical coordinates, and raycast hover/click interactions.
 2. WHEN repository paths are scanned THE SYSTEM SHALL discard dotfiles, secrets, lockfiles, build folders, Markdown, media, and non-whitelisted extensions before creating file-tree or graph nodes.
-3. WHEN a cached graph is absent, contains fewer than 15 nodes, contains `.gitignore` or `checkout.tsx`, or has a node without `z` THE SYSTEM SHALL invalidate the cache and regenerate the graph.
+3. WHEN a cached graph is absent, has no nodes, contains `.gitignore` or `checkout.tsx`, or has a node without `z` THE SYSTEM SHALL invalidate the cache and regenerate the graph.
 4. WHEN a repository has `lastScanAt === null` THE SYSTEM SHALL display `Unscanned`, `Pending First AST Scan`, `Scan Queued`, or `—` instead of default health, flag, fixed, or timestamp values.
 5. WHEN login or signup encounters Prisma `P1000`, `P1001`, `P1002`, `P1003`, or a database-reachability error THE SYSTEM SHALL return a human-friendly sanitized response without internal traces, paths, hostnames, or raw credentials.
+6. WHEN the GitHub tree cannot be read THE SYSTEM SHALL produce an empty graph rather than sample paths, and SHALL keep a previously saved graph.
+
+Known gap: graph edges are heuristic (community hubs and filename-based links), not real import edges.
 
 ### Requirement 10: Stable Route Namespaces and Account Controls
 **User Story:** As a dashboard developer, I want stable route namespaces and account controls, so that repository intelligence remains reachable through the current cockpit architecture.

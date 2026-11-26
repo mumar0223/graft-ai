@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { runCodebaseDoctor } from "@/lib/ai/codebase-doctor";
 import { logSafeError } from "@/lib/http/safe-error";
+
+interface SavedNode {
+  name?: string;
+  z?: unknown;
+}
 
 export async function GET(
   req: NextRequest,
@@ -17,18 +23,17 @@ export async function GET(
 
   try {
     const repository = await prisma.repository.findFirst({
-      where: {
-        id,
-        userId: session.user.id,
-      },
-      include: {
-        findings: {
-          select: {
-            filePath: true,
-            symbolName: true,
-            lineNumber: true,
-          },
-        },
+      where: { id, userId: session.user.id },
+      select: {
+        id: true,
+        name: true,
+        fullName: true,
+        language: true,
+        defaultBranch: true,
+        healthScore: true,
+        lastScanAt: true,
+        architectureGraph: true,
+        fileTree: true,
       },
     });
 
@@ -36,33 +41,42 @@ export async function GET(
       return NextResponse.json({ error: "Repository not found" }, { status: 404 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { githubAccessToken: true },
-    });
+    // Health is shown only after a sweep actually scanned the repository.
+    const healthScore = repository.lastScanAt ? repository.healthScore : null;
 
     const url = new URL(req.url);
     const forceRefresh = url.searchParams.get("refresh") === "true";
 
-    // Detect if previous data was the old static mock, hairball graph, or missing 3D coordinates
-    const savedNodes = (repository.architectureGraph as any)?.nodes;
+    // Regenerate graphs that are empty, from the old static mock, or missing 3D coordinates.
+    const graph = repository.architectureGraph as { nodes?: unknown } | null;
+    const savedNodes = Array.isArray(graph?.nodes) ? (graph.nodes as SavedNode[]) : null;
     const isOldMock =
       !savedNodes ||
-      !Array.isArray(savedNodes) ||
-      savedNodes.length < 15 ||
-      savedNodes.some((n: any) => n.name === ".gitignore" || n.name === "checkout.tsx" || n.z === undefined);
+      savedNodes.length === 0 ||
+      savedNodes.some((n) => n.name === ".gitignore" || n.name === "checkout.tsx" || n.z === undefined);
 
-    // 1. If already cached in PostgreSQL and not old mock, return saved JSON
+    // 1. Cached graph
     if (repository.architectureGraph && repository.fileTree && !forceRefresh && !isOldMock) {
       return NextResponse.json({
         graph: repository.architectureGraph,
         fileTree: repository.fileTree,
-        healthScore: repository.healthScore,
+        healthScore,
         cached: true,
       });
     }
 
-    // 2. Otherwise run authentic AI Codebase Doctor (GitHub API & Real Files)
+    // 2. Build the graph from the real GitHub tree
+    const [user, findings] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { githubAccessToken: true },
+      }),
+      prisma.deprecationFinding.findMany({
+        where: { repositoryId: repository.id, userId: session.user.id },
+        select: { filePath: true, symbolName: true, lineNumber: true },
+      }),
+    ]);
+
     const doctorResult = await runCodebaseDoctor({
       repositoryId: repository.id,
       repoName: repository.name,
@@ -70,26 +84,28 @@ export async function GET(
       language: repository.language || "TypeScript",
       defaultBranch: repository.defaultBranch,
       githubAccessToken: user?.githubAccessToken,
-      knownDeprecations: repository.findings.map((f) => ({
+      knownDeprecations: findings.map((f) => ({
         filePath: f.filePath,
         symbolName: f.symbolName,
         line: f.lineNumber,
       })),
     });
 
-    // 3. Persist real architecture data to PostgreSQL
-    await prisma.repository.update({
-      where: { id: repository.id },
-      data: {
-        architectureGraph: {
-          nodes: doctorResult.nodes,
-          edges: doctorResult.edges,
-        } as any,
-        fileTree: doctorResult.fileTree as any,
-        healthScore: doctorResult.healthScore,
-        lastScanAt: new Date(),
-      },
-    });
+    // 3. Save the graph only. Opening the map is not a scan, so health and
+    //    lastScanAt are left to the pipeline's Stage 2.
+    if (doctorResult.treeRead) {
+      await prisma.repository.update({
+        where: { id: repository.id },
+        data: {
+          architectureGraph: {
+            nodes: doctorResult.nodes,
+            edges: doctorResult.edges,
+          } as unknown as Prisma.InputJsonValue,
+          fileTree: doctorResult.fileTree as unknown as Prisma.InputJsonValue,
+        },
+        select: { id: true },
+      });
+    }
 
     return NextResponse.json({
       graph: {
@@ -97,7 +113,8 @@ export async function GET(
         edges: doctorResult.edges,
       },
       fileTree: doctorResult.fileTree,
-      healthScore: doctorResult.healthScore,
+      healthScore,
+      treeRead: doctorResult.treeRead,
       cached: false,
     });
   } catch (err: unknown) {

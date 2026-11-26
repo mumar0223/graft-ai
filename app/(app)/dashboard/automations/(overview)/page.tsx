@@ -29,6 +29,7 @@ async function loadAutomationsOverview(
         language: true,
         scanEnabled: true,
         healthScore: true,
+        lastScanAt: true,
       },
       orderBy: { updatedAt: "desc" },
     }),
@@ -46,7 +47,8 @@ async function loadAutomationsOverview(
         defaultBranch: r.defaultBranch || "main",
         language: r.language || "TypeScript",
         scanEnabled: r.scanEnabled,
-        healthScore: r.healthScore,
+        // Unscanned repositories show "Unscanned", never the schema default score.
+        healthScore: r.lastScanAt ? r.healthScore : null,
         lastRun: latest ? toLastRunSummary(latest) : null,
       };
     }),

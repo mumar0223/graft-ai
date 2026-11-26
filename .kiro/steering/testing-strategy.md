@@ -7,19 +7,19 @@ inclusion: always
 - Run `npx tsc --noEmit` automatically on TypeScript and TSX saves through the verification hook. A failed typecheck blocks the workflow until fixed.
 - Run `npx eslint lib/inngest/functions` on durable workflow saves through the `analyzer-integration` hook. ESLint ignores the gitignored local folders `sample/`, `scripts/`, `.npm-cache/`, and `inngest-bin/`.
 - `npm run build` must finish without `DYNAMIC_SERVER_USAGE` log noise. Server helpers that wrap `cookies()`, `headers()`, `redirect()`, or `notFound()` in `try/catch` must call `unstable_rethrow()` first in the catch block.
-- Validate the implemented public landing page at its four sections, including scroll-reactive navbar states, session-aware actions, smooth programmatic navigation, and the absence of hash mutation in navigation controls.
+- Validate the implemented public landing page at its three sections (hero, the four alternating showcase cards, and the CTA/footer), including scroll-reactive navbar states, session-aware actions, smooth programmatic navigation, and the absence of hash mutation in navigation controls.
 - Validate clean sans-serif typography across headings, inputs, cards, and navigation. Regression checks must reject newly introduced serif font declarations.
 - Test `useSession()` with an initial server snapshot, a mount fetch, a window-focus revalidation, loading transitions, sanitized user data, and the `mutate()` refresh function.
 - Test the Layer 1 session fast path, five-minute expiry, expired-session invalidation, Layer 2 database fallback, cookie lifecycle, and PBKDF2 verification.
 - Test the Prisma pool configuration for Neon SSL detection, ten-connection maximum, 30-second idle timeout, connection timeout, global reuse, and idle-error handling.
 - Test login and signup P1000 handling with redacted, user-friendly responses. Never assert or snapshot database credentials, `.env` paths, or raw Prisma error text.
-- A modernization pull request may not be opened until `npx tsc --noEmit` exits with code 0 for the generated branch.
-- Run isolated unit and regression suites for every AST rule and codemod before pull-request creation. Cover unchanged input, expected transformation, unsupported syntax, idempotence, and reversible output.
+- (Planned, source-codemods Requirement 4) A modernization pull request may not be opened until the target repository's own `tsc --noEmit` exits with code 0 for the generated branch. No code runs the target's typecheck today; the runtime gate is `checkManifestInvariants()` plus the E2B ecosystem check (or the labelled static AST fallback).
+- Run unit and regression suites for every AST rule and codemod. Cover unchanged input, expected transformation, unsupported syntax, idempotence, and reversible output. These run during development through `npm test` and the `unit-tests` hook; no push path runs Vitest.
 - Execute tests and generated migrations against untrusted target repositories only inside the restricted validation sandbox. Enforce timeouts, resource limits, cleanup, and redacted diagnostics.
-- Validate every unified diff for syntax, scope, determinism, reversibility, and absence of secrets before publishing a branch.
+- Validate every changed file for syntax, scope, determinism, and absence of secrets before publishing a branch. (Planned: store and validate a unified diff per patch; none is generated today.)
 - Keep fixtures small, deterministic, and secret-free. Include representative Pages Router, React 19, Next.js 16, Prisma 7, manifest, and lockfile cases when a rule targets them.
 - Record failures with repository, scan, rule, and patch identifiers, but never record credentials or full secret-bearing environment values.
-- Typechecking, rule tests, sandbox verification, and patch validation are required gates. A failed gate stops automated branch push and pull-request creation.
+- Typechecking and rule tests are required development-time gates through the Kiro hooks. At runtime, the manifest invariant check and the pre-push sandbox gate are required gates. A failed runtime gate stops automated branch push and pull-request creation.
 
 ## Modernization Pipeline Validation
 
@@ -78,7 +78,7 @@ inclusion: always
 
 - Test both `/api/ai/stream` and `/api/ai/studio/stream` with `runAutonomousStreamSession`, multi-round continuation inside one assistant bubble and SSE connection, bounded retry backoff/jitter, raw 15-turn history, conversation ownership, SSE events, sanitized failures, and abort cleanup.
 - Test `repo-file-tools` chunking: 450-line preview threshold, 250-line large-file preview, 350-line range cap, 500-character line cap, 12-file batch cap, and ten-file grounded context cap.
-- Test the eleven shared archaeology/security/sandbox tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives pipeline/schedule/search/PR-write tools.
+- Test the eleven shared archaeology/security/sandbox tools separately from the nine Studio-only tools and verify Sidebar Archaeologist never receives the Studio-only pipeline, schedule, workspace-search, or `push_to_github_pr` tools (it does receive the approval-card-only `apply_security_fix_pr`).
 - Test `createTabStreamer`, inspected-file normalization, path matching, 60ms throttling, `.setFiles()`, `.fail()`, and error-status tab rendering.
 - Test grounded prompts reject invented files/symbols, use GFM tables, language-tagged code, quoted Mermaid labels, and raw provider errors remain sanitized.
 - Test Shiki lazy highlighting, 250-entry cache, language aliases, shared message actions, multi-file graph/tree highlighting, and explicit-only GitHub push behavior.
@@ -163,4 +163,6 @@ inclusion: always
 
 - `npm test` runs Vitest (`vitest.config.ts`, `tests/**/*.test.ts`). The `.kiro/hooks/unit-tests.json` hook runs it when `lib/ast/`, `lib/automation/`, or `tests/` files are saved. `tsconfig.json` includes `tests/` so `npx tsc --noEmit` typechecks the tests too.
 - Property-based tests use fast-check in `tests/properties.test.ts`: the manifest codemod always yields valid JSON that passes `checkManifestInvariants()`, is idempotent, and never touches packages it was not asked to change; `scanSourceFile()` never throws and reports in-range lines for arbitrary text and finds exactly the generated imports; `toPackageName()` is idempotent; `formatRunAge()` is monotonic; daily `computeNextScanAt()` results are in the future, within 24 hours, at the chosen local time for any offset.
+- The suites are `tests/last-run-and-schedule.test.ts`, `tests/manifest-edit.test.ts`, `tests/properties.test.ts`, `tests/source-scanner.test.ts`, and `tests/health-and-snippet.test.ts`. The last one covers `computeHealthScore()` weights, clamping, and explanation, with properties that the score is always an integer in 0–100, deterministic, and never rises when a problem is added; and `applyExactSnippetEdit()` exact-once, ambiguous, unchanged, and syntax-error refusals, with a property that no character outside the edited span changes; plus the exact-pin `updatePackageJsonVersions()` case.
+- These tests are a development-time gate run by `npm test` and the hook. No push path runs Vitest.
 - When a property fails, keep its minimal counterexample as a named regression unit test (for example, a package declared in both `dependencies` and `devDependencies`).

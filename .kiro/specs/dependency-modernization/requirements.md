@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Dependency Modernization detects obsolete dependencies and source patterns across Pages Router code, React 19 hook usage, Next.js 16 migrations, and Prisma 7 syntax. The current product includes the user-relational `DeprecationFinding` model, reviewable original/proposed code fields, the registered Inngest scan workflow, repository counters, an AST-themed capability card, four alternating landing capability showcases, and an upgraded CTA/footer surface. Full source visitors and dependency resolution remain implementation requirements.
+Dependency Modernization detects obsolete dependencies and source patterns across Pages Router code, React 19 hook usage, Next.js 16 migrations, and Prisma 7 syntax. The current product includes the user-relational `DeprecationFinding` model, reviewable original/proposed code fields, Stage 2 of the `modernizeRepository` pipeline as the finding producer (TypeScript compiler API rules `react/dom-render`, `next/router-in-app-dir`, and `node/new-buffer`), repository counters written by Stage 2 every run, four alternating landing capability showcases, and an upgraded CTA/footer surface. Pages Router, React 19 hook, and Prisma 7 visitors, severity, and lockfile resolution remain planned.
 
 ## Glossary
 
@@ -45,7 +45,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 **User Story:** As a reviewer, I want stable and complete findings, so that every proposed modernization can be evaluated safely.
 
 #### Acceptance Criteria
-1. WHEN a rule matches source syntax THE SYSTEM SHALL assign a configured severity and stable rule identity to the user-owned finding.
+1. WHEN a rule matches source syntax THE SYSTEM SHALL assign a configured severity and stable rule identity to the user-owned finding. (Planned: stable rule IDs exist on scanner hits, but `DeprecationFinding` has no `ruleId` or severity column yet.)
 2. WHEN a finding is persisted THE SYSTEM SHALL include bounded source evidence, file location, and the applicable migration rule.
 3. WHEN syntax is unsupported or ambiguous THE SYSTEM SHALL preserve the source unchanged and mark the finding for review.
 
@@ -72,7 +72,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 #### Acceptance Criteria
 1. WHEN the dashboard renders modernization telemetry THE SYSTEM SHALL show the four metric cards for connected repositories, active deprecations, nightly sweeps, and verified pull requests.
 2. WHEN the dashboard renders analytics THE SYSTEM SHALL show a seven-day flagged-versus-resolved bar chart and a stack distribution breakdown.
-3. WHEN a discovered deprecation is displayed THE SYSTEM SHALL show its file and line, deprecated syntax, modern target, severity, and PR status.
+3. WHEN a discovered deprecation is displayed THE SYSTEM SHALL show its file and line, deprecated syntax, modern target, severity, and PR status. (Severity is planned; the table shows the other fields today.)
 4. WHEN the dashboard renders infrastructure status THE SYSTEM SHALL omit AI chat controls, model badges, and `NEON CONNECTED` or `INNGEST RUNNING` badges.
 
 ### Requirement 10: Multi-Ecosystem Dependency Audit
@@ -93,7 +93,7 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 2. WHEN a supported dependency is audited THE SYSTEM SHALL query OSV.dev and the matching live registry, normalize severity, and classify safe UPGRADE, DOWNGRADE, KEEP, or NONE action.
 3. WHEN a package action may affect source code THE SYSTEM SHALL inspect real source references and classify CODE_UPDATE_REQUIRED or LEAVE_CODE_AS_IS with grounded affected locations.
 4. WHEN an authenticated user opens Security Watch or a repository detail page THE SYSTEM SHALL show vulnerability, severity, action, code-impact, and advisory-news data only for repositories owned by that user.
-5. WHEN a user explicitly applies a safe security fix THE SYSTEM SHALL route the manifest/source changes through the shared GitHub PR engine and create a user-owned success notification.
+5. WHEN a user explicitly applies a safe security fix THE SYSTEM SHALL route the manifest/source changes through the live pre-check and the shared GitHub PR engine and create a user-owned success notification. (Known gap: `requirements.txt`, `go.mod`, and TOML edits still use line-level regex.)
 6. WHEN a GitHub Dependabot, vulnerability-alert, push, or ping webhook is received THE SYSTEM SHALL verify the configured HMAC signature and schedule an after-based user-owned audit; a push to the default branch of a repository in "On Push" mode SHALL instead dispatch exactly one full 5-stage sweep per commit.
 
 ### Requirement 12: Permission-Resilient Remediation Pull Requests

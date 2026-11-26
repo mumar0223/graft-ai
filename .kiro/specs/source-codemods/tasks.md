@@ -2,7 +2,7 @@
 
 ## Overview
 
-Roadmap for automatic source codemods on top of the existing Stage 2 AST scanner. None of these tasks is built yet; they start from `lib/ast/source-scanner.ts` and `lib/ast/manifest-edit.ts`, which already exist and are tested.
+Roadmap for automatic source codemods on top of the existing Stage 2 AST scanner. None of these tasks is built yet; they start from `lib/ast/source-scanner.ts`, `lib/ast/manifest-edit.ts`, and `lib/ast/snippet-edit.ts`, which already exist and are tested.
 
 ## Tasks
 
@@ -16,7 +16,7 @@ Roadmap for automatic source codemods on top of the existing Stage 2 AST scanner
 - [ ] 3. Ship the first recipes.
   - [ ] 3.1 `react/dom-render` → `createRoot(container).render(element)` with the `react-dom/client` import.
   - [ ] 3.2 `node/new-buffer` → `Buffer.from()` or `Buffer.alloc()` by argument type, refusing anything else.
-  - [ ] 3.3 Keep `next/router-in-app-dir` review-only.
+  - [ ] 3.3 Keep `next/router-in-app-dir` review-only. (It stays review-only for automatic recipes, though a user can still approve an AI snippet for it through Migration Studio, applied by `applyExactSnippetEdit()`.)
 - [ ] 4. Wire recipes into the pipeline.
   - [ ] 4.1 Stage 3 adds recipe output to the candidate files next to the package.json edit.
   - [ ] 4.2 The push engine re-checks the source fingerprint and re-runs the rule on changed files before writing.

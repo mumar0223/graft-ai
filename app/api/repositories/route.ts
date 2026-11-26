@@ -46,11 +46,13 @@ export async function POST(req: Request) {
         userId: session.user.id,
         fullName,
       },
+      select: { id: true },
     });
 
     if (existing) {
+      // Only the ID: the saved graph and file tree never go back to the browser.
       return NextResponse.json(
-        { error: "Repository is already connected to your account.", repository: existing },
+        { error: "Repository is already connected to your account.", repository: { id: existing.id } },
         { status: 409 }
       );
     }

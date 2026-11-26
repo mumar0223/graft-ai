@@ -10,7 +10,8 @@ export interface RepoItem {
   fullName: string;
   branch?: string;
   language?: string;
-  healthScore?: number;
+  /** Null until the repository has been scanned. */
+  healthScore?: number | null;
   deprecatedApisCount?: number;
   outdatedDepsCount?: number;
 }
@@ -43,7 +44,7 @@ export function InChatRepoSelector({
     return repositories.map((r) => ({
       id: r.id,
       label: r.fullName || r.name,
-      description: `${r.language || "TypeScript"} • ${r.healthScore ? `${r.healthScore}% Health` : "Active"}`,
+      description: `${r.language || "TypeScript"} • ${typeof r.healthScore === "number" ? `${r.healthScore}% Health` : "Unscanned"}`,
       badge: "main",
     }));
   }, [repositories]);
@@ -68,7 +69,8 @@ export function InChatRepoSelector({
 
     const repoName = displayRepo?.fullName || displayRepo?.name || submittedValue?.repoName || "repository";
     const branch = submittedValue?.branch || displayRepo?.branch || "main";
-    const health = typeof displayRepo?.healthScore === "number" ? displayRepo.healthScore : 91;
+    // Null means the repository has not been scanned yet; never show an invented score.
+    const health = typeof displayRepo?.healthScore === "number" ? displayRepo.healthScore : null;
     const deprecations = typeof displayRepo?.deprecatedApisCount === "number" ? displayRepo.deprecatedApisCount : 0;
     const outdated = typeof displayRepo?.outdatedDepsCount === "number" ? displayRepo.outdatedDepsCount : 0;
     const lang = displayRepo?.language || "TypeScript";
@@ -100,7 +102,7 @@ export function InChatRepoSelector({
           <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
             <div className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-semibold flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>{health}% Health</span>
+              <span>{health === null ? "Unscanned" : `${health}% Health`}</span>
             </div>
             <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 font-semibold flex items-center gap-1.5">
               <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />

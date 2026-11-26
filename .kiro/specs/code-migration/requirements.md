@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Code Migration coordinates Graft's implemented user-facing modernization shell and Inngest workflow boundaries, including repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification. The current product also includes dual-layer sessions, Prisma 7 user relations, the protected cockpit, and the Hyper Crimson landing experience. AST codemods, deterministic patches, sandbox execution, and authorized GitHub writes remain future implementation gates.
+Code Migration coordinates Graft's implemented user-facing modernization shell and Inngest workflow boundaries: the five-stage `modernizeRepository` pipeline, per-repository scheduled sweeps, the nightly schedule keeper, and pull-request verification receipts. The current product also includes dual-layer sessions, Prisma 7 user relations, the protected cockpit, the Hyper Crimson landing experience, E2B (or static AST) pre-push verification, and authorized GitHub writes through the shared PR engine. Source AST codemods, stored unified diffs, the target repository's own typecheck and tests, and rollback metadata remain planned.
 
 ## Glossary
 
@@ -20,6 +20,8 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 ### Requirement 1: Deterministic AST Codemod Patches
 **User Story:** As a repository owner, I want an approved finding transformed into a minimal reviewable patch, so that obsolete code can be modernized safely.
 
+Status: partly built. The `package.json` codemod (`updatePackageJsonVersions()`) is structural, deterministic, and refuses unsupported constraints (criterion 3). Source findings are applied by the strict exact-once `applyExactSnippetEdit()`, not an AST visitor; AST recipes and unified diffs (criteria 1 and 2) are planned in `.kiro/specs/source-codemods`.
+
 #### Acceptance Criteria
 1. WHEN an approved user-owned finding has a supported codemod THE SYSTEM SHALL parse the target file and apply the migration through an AST visitor.
 2. WHEN a codemod completes THE SYSTEM SHALL generate a deterministic unified diff limited to the approved finding and repository revision.
@@ -36,6 +38,8 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 ### Requirement 3: Pre-Pull-Request Verification Gate
 **User Story:** As a maintainer, I want the generated branch checked before a pull request is opened, so that failed patches never reach review.
 
+Status: partly built. Today the gate is `checkManifestInvariants()` plus the E2B ecosystem syntax check (or the labelled static AST fallback) on the exact changed files, run in Stage 4 and again in the PR engine. Running the target repository's regression tests and `tsc --noEmit` (criterion 1) is planned (source-codemods Requirement 4).
+
 #### Acceptance Criteria
 1. WHEN a migration branch is prepared THE SYSTEM SHALL run syntax checks, isolated regression tests, and `npx tsc --noEmit` before pull-request creation.
 2. WHEN any required validation fails THE SYSTEM SHALL stop branch publication and persist safe failure diagnostics.
@@ -43,6 +47,8 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 
 ### Requirement 4: Reviewable and Reversible Pull Requests
 **User Story:** As a reviewer, I want a pull request to explain the migration, so that I can evaluate and reverse it when necessary.
+
+Status: planned. PR bodies list the changed files (or the caller's summary) and the verifier badge; rule IDs, source revision, patch identity, and rollback metadata are not stored.
 
 #### Acceptance Criteria
 1. WHEN a pull request is created THE SYSTEM SHALL include the rule, original code, proposed code, patch scope, and validation outcome.
@@ -79,7 +85,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 **User Story:** As a modernization operator, I want a durable five-stage pipeline with live progress, so that I can follow dependency auditing through PR preparation without client polling loops.
 
 #### Acceptance Criteria
-1. WHEN a `repo/modernize.requested` event is received THE SYSTEM SHALL execute Dependency Sentinel, Deep AST Archaeologist and Codebase Doctor, Vertex AI Codemod Synthesizer, Isolated Sandbox Verification, and Autonomous PR Generation in order.
+1. WHEN a `repo/modernize.requested` event is received THE SYSTEM SHALL execute Dependency Sentinel, Deep AST Archaeologist and Codebase Doctor, AI Codemod Synthesizer, Isolated Sandbox Verification, and Autonomous PR Generation in order, with at most one run per repository at a time and the dispatch's idempotency key preventing duplicate runs.
 2. WHEN a stage completes THE SYSTEM SHALL persist that stage's status, logs, tool calls, and own duration on the user-owned ScanJob.
 3. WHEN a client connects to `/api/modernize/stream` THE SYSTEM SHALL emit the current ScanJob, stream changed stage snapshots through SSE, emit `done` on completion or failure, and close on abort.
 4. WHEN the automation overview is opened THE SYSTEM SHALL provide filterable repositories and a sticky five-stage pipeline card.
@@ -101,7 +107,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 **User Story:** As an operator, I want pipeline completions and failures surfaced without notification polling, so that I receive actionable status at the moment a run ends.
 
 #### Acceptance Criteria
-1. WHEN a modernization pipeline completes or fails THE SYSTEM SHALL persist a SUCCESS or ERROR `Notification` with a review or diagnostics action URL.
+1. WHEN a modernization pipeline completes or fails THE SYSTEM SHALL persist a SUCCESS, WARNING (sandbox rejected the patch), or ERROR `Notification` with a review or diagnostics action URL.
 2. WHEN the SSE stream emits `done` THE SYSTEM SHALL dispatch `graft:fetch-notifications` and show a dismissible completion or error toast.
 3. WHEN the navbar notification popover mounts THE SYSTEM SHALL fetch once and refresh only on `graft:fetch-notifications`, never on an interval.
 4. WHEN a notification is read, deleted, or cleared THE SYSTEM SHALL mutate only notifications owned by the verified session user.
@@ -124,7 +130,7 @@ Code Migration coordinates Graft's implemented user-facing modernization shell a
 3. WHEN a user presses Cmd/Ctrl+K or clicks the navbar search THE SYSTEM SHALL open a command dialog backed by user-scoped `/api/search` results.
 4. WHEN a profile image is uploaded THE SYSTEM SHALL authorize the UploadThing request and persist only the returned CDN URL for the verified user.
 5. WHEN the application renders THE SYSTEM SHALL remain permanently dark with Hyper Crimson tokens, global crimson scrollbars, and standardized `pb-8` dashboard spacing.
-6. WHEN a developer edits their profile role THE SYSTEM SHALL persist the role through the canonical User profile field without allowing email or OAuth-bound GitHub identity changes.
+6. WHEN a developer edits their profile role THE SYSTEM SHALL persist the role through the canonical User profile field without allowing email or OAuth-bound GitHub identity changes. (Planned: `User` has no `role` column; the profile's "Primary Developer Role" field edits `bio` today.)
 
 The Developer role is an editable profile field, while email and OAuth-bound GitHub identity remain read-only.
 
@@ -158,9 +164,9 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 
 #### Acceptance Criteria
 1. WHEN an AI tool reads a repository THE SYSTEM SHALL use user-scoped context, real GitHub files, bounded chunked reads, and grounded source/symbol citations.
-2. WHEN a Sidebar Archaeologist request runs THE SYSTEM SHALL expose exactly the eleven shared archaeology/security/sandbox tools except guarded GitHub-write operations, and no Studio pipeline, schedule, workspace, or PR-write tool.
+2. WHEN a Sidebar Archaeologist request runs THE SYSTEM SHALL expose exactly the eleven shared archaeology/security/sandbox tools, including `apply_security_fix_pr` (which only creates an approval card), and no Studio pipeline, schedule, workspace-search, or `push_to_github_pr` tool.
 3. WHEN an Agent Studio request runs THE SYSTEM SHALL expose the eleven shared tools plus nine Studio-only tools, for 20 total operational tools.
-4. WHEN a GitHub PR push is requested THE SYSTEM SHALL require an explicit user instruction and route the write through the shared push engine.
+4. WHEN an AI GitHub PR push is requested THE SYSTEM SHALL show a pending approval card and route the write through the shared push engine only after the user's server-verified Approve click.
 5. WHEN Inngest dispatch, GitHub, Exa, SerpApi, or AI providers fail THE SYSTEM SHALL clean up orphaned jobs where applicable and return sanitized retry-safe errors.
 
 ### Requirement 16: Direct Migration Studio Handoffs
@@ -185,4 +191,4 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 3. WHEN the four capability cards render THE SYSTEM SHALL keep each outer container at `h-[580px]` and constrain overflowing content inside an internal `overflow-y-auto scrollbar-thin` region.
 4. WHEN the Codebase Map showcase renders THE SYSTEM SHALL use a `w-[38%] min-w-[250px]` right sidebar within the seven-column layout and preserve the graph's proportional space.
 5. WHEN the Security Watch showcase action is selected THE SYSTEM SHALL navigate to `/dashboard/vulnerabilities`, not a retired or nonexistent route.
-6. WHEN the CTA/footer renders THE SYSTEM SHALL show the `Real AST Code Scanning`, `Isolated E2B Micro-VM Gate`, `Verified File = Pushed File`, and `Human Approval Before Every PR` trust badges, live five-stage engine status, and canonical smooth-scroll/platform links.
+6. WHEN the CTA/footer renders THE SYSTEM SHALL show the `Real AST Code Scanning`, `Isolated E2B Micro-VM Gate`, `Verified File = Pushed File`, and `Human Approval by Default` trust badges, live five-stage engine status, and canonical smooth-scroll/platform links.

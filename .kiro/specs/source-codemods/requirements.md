@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Source Codemods is the next step after Graft's current AST scanner. Today, Stage 2 parses JS/TS files with the TypeScript compiler API and flags deprecated APIs (`ReactDOM.render`, `next/router` inside the App Router, `new Buffer()`) as review-only findings, and the only automatic edit is the structural `package.json` upgrade. This spec adds automatic, formatting-preserving source edits for the mechanical cases, plus the target repository's own typecheck as a verification gate. Nothing in this spec is built yet.
+Source Codemods is the next step after Graft's current AST scanner. Today, Stage 2 parses JS/TS files with the TypeScript compiler API and flags deprecated APIs (`ReactDOM.render`, `next/router` inside the App Router, `new Buffer()`) as review-only findings, and the only automatic edit is the structural `package.json` upgrade. A user-approved AI snippet from Migration Studio is applied by the strict exact-once `applyExactSnippetEdit()` (`lib/ast/snippet-edit.ts`), which is not a recipe. This spec adds automatic, formatting-preserving source edits for the mechanical cases, plus the target repository's own typecheck as a verification gate. Nothing in this spec is built yet; no code runs the target repository's `tsc` today.
 
 ## Glossary
 

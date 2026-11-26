@@ -11,7 +11,7 @@ Graft is one developer's project, built in Kiro IDE between November 8 and the K
 | Durable workflows | 4 Inngest functions, including the 5-stage pipeline and per-repository schedules |
 | AI tooling | 20 Agent Studio tools, parallel sub-agents, in-chat PR approval cards |
 | Kiro artifacts | 4 specs (12 documents), 5 steering docs (about 650 rules), 4 agent hooks, 1 custom agent |
-| Tests | 47 Vitest tests, including fast-check property-based tests |
+| Tests | 55 Vitest tests, including fast-check property-based tests |
 | History | 41 commits, all inside the submission period |
 
 A durable pipeline, a sandbox gate, approval-gated GitHub writes, a TypeScript-compiler AST scanner, and a 3D architecture map would normally be a team's quarter. Kiro made it one person's month, because the rules lived in steering instead of in my head, and every save was checked by a hook.
@@ -72,7 +72,7 @@ I built it after finding by hand that some checked tasks described work that did
 - `lastScanAt` was set when a sweep was dispatched, so an unscanned repository could look scanned.
 - Repository counters that the dashboard reads (`outdatedDepsCount`) are never written.
 
-Every flagged task was reworded or unchecked, with a note that says "Found by spec-auditor". The code fixes are now honest roadmap items instead of hidden gaps.
+Every flagged task was reworded or unchecked, with a note that says "Found by spec-auditor". Then I fixed the biggest ones in code: the health score is now deterministic (`lib/automation/health-score.ts`, with property tests that more problems can never raise it), `lastScanAt` is written only after Stage 2 actually reads the source tree, the dashboard counters are written every sweep, and the 3D map no longer invents sample files when GitHub is unreachable. Each fixed task was re-checked with its evidence. The rest stay as honest roadmap items.
 
 To run it: in Kiro IDE, open the agent picker in the chat input and choose **spec-auditor**, then ask "audit all specs".
 

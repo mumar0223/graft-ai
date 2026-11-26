@@ -43,7 +43,6 @@ export async function POST(req: Request) {
     }
 
     // A manual sweep never changes the repository's saved schedule.
-    const now = new Date();
 
     // Create new active ScanJob in PostgreSQL with stage 1 initialized
     const scanJob = await prisma.scanJob.create({
@@ -69,6 +68,8 @@ export async function POST(req: Request) {
     // Send real durable Inngest event; roll back orphaned ScanJob if worker is offline
     try {
       await inngest.send({
+        // Idempotency key: a retried request never dispatches this run twice.
+        id: `run-${scanJob.id}`,
         name: "repo/modernize.requested",
         data: {
           repositoryId: repo.id,
@@ -87,11 +88,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // Record the sweep time once dispatch succeeds
-    await prisma.repository.update({
-      where: { id: repo.id },
-      data: { lastScanAt: now },
-    });
+    // lastScanAt is written by Stage 2 once the source tree is actually scanned.
 
     return NextResponse.json({
       success: true,

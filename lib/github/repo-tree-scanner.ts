@@ -162,17 +162,16 @@ export async function scanRealRepoStructure(
   rawPaths = rawPaths.filter(isStrictCode);
   const sourcePaths = [...rawPaths];
 
-  // 3. Fallback rich multi-folder dataset if offline or empty
-  if (rawPaths.length === 0) {
-    rawPaths = generateCleanSamplePaths(fullName);
+  // 3. No invented files: when the GitHub tree cannot be read, the graph is empty and
+  //    callers report that. Known finding paths join only when the tree was read and
+  //    they pass the same whitelist.
+  if (rawPaths.length > 0) {
+    findings.forEach((f) => {
+      if (isStrictCode(f.filePath) && !rawPaths.includes(f.filePath)) {
+        rawPaths.push(f.filePath);
+      }
+    });
   }
-
-  // Inject any known finding paths if missing
-  findings.forEach((f) => {
-    if (!rawPaths.includes(f.filePath)) {
-      rawPaths.push(f.filePath);
-    }
-  });
 
   // 4. Construct Hierarchical File Tree for the Code Files Explorer Tab
   const fileTree = buildFileTree(rawPaths, findings);
@@ -471,91 +470,4 @@ function build3DArchitectureGraph(
   });
 
   return { nodes, edges };
-}
-
-/**
- * Clean realistic sample paths for fallback (Strict code only, 0 dotfiles)
- */
-function generateCleanSamplePaths(fullName: string): string[] {
-  const isSlack = fullName.toLowerCase().includes("slack");
-  const isFalcon = fullName.toLowerCase().includes("falcon");
-
-  if (isSlack) {
-    return [
-      "src/bot.ts",
-      "src/index.ts",
-      "src/app/api/events/route.ts",
-      "src/app/api/interactions/route.ts",
-      "src/handlers/message-events.ts",
-      "src/handlers/slash-commands.ts",
-      "src/handlers/interactive-actions.ts",
-      "src/services/slack-client.ts",
-      "src/services/vertex-ai.ts",
-      "src/services/ast-reviewer.ts",
-      "src/services/prompt-architect.ts",
-      "src/lib/auth-verifier.ts",
-      "src/lib/signature.ts",
-      "src/lib/prisma.ts",
-      "src/lib/cache.ts",
-      "src/lib/utils.ts",
-      "src/components/chat-modal.tsx",
-      "src/components/incident-view.tsx",
-      "prisma/schema.prisma",
-      "package.json",
-    ];
-  }
-
-  if (isFalcon) {
-    return [
-      "src/app/layout.tsx",
-      "src/app/page.tsx",
-      "src/app/mission/page.tsx",
-      "src/app/telemetry/route.ts",
-      "src/app/api/thrusters/route.ts",
-      "src/app/api/orbit/route.ts",
-      "src/components/falcon-dashboard.tsx",
-      "src/components/telemetry-gauge.tsx",
-      "src/components/status-banner.tsx",
-      "src/components/orbit-trajectory.tsx",
-      "src/components/fuel-monitor.tsx",
-      "src/services/flight-director.ts",
-      "src/services/telemetry-stream.ts",
-      "src/services/orbital-mechanics.ts",
-      "src/lib/flight-controller.ts",
-      "src/lib/sensors.ts",
-      "src/lib/prisma.ts",
-      "src/lib/vector3d.ts",
-      "prisma/schema.prisma",
-      "package.json",
-    ];
-  }
-
-  // Default Next.js 15 / React 19 Full-Stack App
-  return [
-    "src/app/layout.tsx",
-    "src/app/page.tsx",
-    "src/app/api/auth/route.ts",
-    "src/app/api/chat/route.ts",
-    "src/app/api/repositories/route.ts",
-    "src/app/api/modernize/route.ts",
-    "src/app/dashboard/page.tsx",
-    "src/app/dashboard/codebase-map/page.tsx",
-    "src/app/dashboard/settings/page.tsx",
-    "src/components/navbar.tsx",
-    "src/components/sidebar.tsx",
-    "src/components/header.tsx",
-    "src/components/modal.tsx",
-    "src/components/map/architecture-node-graph.tsx",
-    "src/services/ai-orchestrator.ts",
-    "src/services/ast-parser.ts",
-    "src/services/codebase-doctor.ts",
-    "src/services/migration-synthesizer.ts",
-    "src/lib/auth.ts",
-    "src/lib/session.ts",
-    "src/lib/prisma.ts",
-    "src/lib/utils.ts",
-    "src/lib/inngest/client.ts",
-    "prisma/schema.prisma",
-    "package.json",
-  ];
 }

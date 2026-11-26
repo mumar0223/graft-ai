@@ -8,6 +8,8 @@ export interface VersionUpdate {
   name: string;
   /** Target version without a range operator, e.g. "19.0.1". */
   version: string;
+  /** Pin the exact version instead of keeping the original ^/~ (used for security downgrades). */
+  exact?: boolean;
 }
 
 export interface ManifestEditResult {
@@ -27,12 +29,12 @@ export type DependencySection = (typeof DEPENDENCY_SECTIONS)[number];
  * plain version (ranges, tags, URLs, workspace/file/git references), which are not safe
  * to rewrite automatically.
  */
-export function nextVersionSpec(constraint: string, version: string): string | null {
+export function nextVersionSpec(constraint: string, version: string, exact = false): string | null {
   const target = version.trim().replace(/^[v=]+/, "");
   if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(target)) return null;
   const match = /^([\^~]?)v?\d+(\.\d+){0,2}(-[0-9A-Za-z.-]+)?$/.exec(constraint.trim());
   if (!match) return null;
-  return `${match[1]}${target}`;
+  return exact ? target : `${match[1]}${target}`;
 }
 
 export interface ManifestInvariantResult {
@@ -137,7 +139,7 @@ export function updatePackageJsonVersions(content: string, updates: VersionUpdat
       if (!isRecord(deps) || typeof deps[update.name] !== "string") continue;
       found = true;
       const current = deps[update.name] as string;
-      const next = nextVersionSpec(current, update.version);
+      const next = nextVersionSpec(current, update.version, update.exact === true);
       if (!next) {
         skipped.push({ name: update.name, reason: `constraint "${current}" is not a plain version` });
         continue;

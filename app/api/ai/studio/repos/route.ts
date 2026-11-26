@@ -24,11 +24,21 @@ export async function GET(req: NextRequest) {
         outdatedDepsCount: true,
         scanFrequency: true,
         scanEnabled: true,
+        lastScanAt: true,
       },
       orderBy: { updatedAt: "desc" },
     });
 
-    return NextResponse.json({ repositories: repos });
+    // Unscanned repositories report no health or counters instead of schema defaults.
+    return NextResponse.json({
+      repositories: repos.map(({ lastScanAt, ...r }) => ({
+        ...r,
+        healthScore: lastScanAt ? r.healthScore : null,
+        deprecatedApisCount: lastScanAt ? r.deprecatedApisCount : 0,
+        outdatedDepsCount: lastScanAt ? r.outdatedDepsCount : 0,
+        lastScanAt: lastScanAt ? lastScanAt.toISOString() : null,
+      })),
+    });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: "Failed to fetch repositories" },

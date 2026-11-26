@@ -121,7 +121,6 @@ export async function POST(req: NextRequest) {
               name: "repo/modernize.requested",
               data: { repositoryId: repo.id, scanJobId: job.id },
             });
-            await prisma.repository.update({ where: { id: repo.id }, data: { lastScanAt: new Date() } });
           } catch {
             await prisma.scanJob.delete({ where: { id: job.id } }).catch(() => {});
             console.warn("[Webhook] Push sweep could not be dispatched; the worker may be offline.");

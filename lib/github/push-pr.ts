@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
 import { readStageLogs } from "@/lib/automation/pipeline-stages";
 import { updatePackageJsonVersions } from "@/lib/ast/manifest-edit";
+import { applyExactSnippetEdit } from "@/lib/ast/snippet-edit";
 
 export interface PushFileUpdate {
   path: string;
@@ -349,52 +350,6 @@ async function resolvePushWriteTarget(opts: {
   }
 }
 
-function applyFindingReplacement(
-  sourceText: string,
-  originalCode: string | null,
-  proposedCode: string | null,
-  lineNumber: number
-): string {
-  if (!proposedCode) return sourceText;
-
-  // 1. Exact substring replacement
-  if (originalCode && sourceText.includes(originalCode)) {
-    return sourceText.replace(originalCode, proposedCode);
-  }
-
-  // 2. Normalized trimmed-line replacement anchored near lineNumber
-  if (originalCode) {
-    const trimmedTarget = originalCode.trim();
-    if (trimmedTarget) {
-      const lines = sourceText.split("\n");
-      const centerIdx = Math.max(0, Math.min(lines.length - 1, (lineNumber || 1) - 1));
-      let bestIdx = -1;
-      let bestDist = Number.POSITIVE_INFINITY;
-
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].trim() === trimmedTarget || lines[i].includes(trimmedTarget)) {
-          const dist = Math.abs(i - centerIdx);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestIdx = i;
-          }
-        }
-      }
-
-      if (bestIdx >= 0) {
-        const leadingIndent = lines[bestIdx].match(/^(\s*)/)?.[1] || "";
-        const replacementLines = proposedCode
-          .replace(/\r\n/g, "\n")
-          .split("\n")
-          .map((l, offset) => (offset === 0 && !l.startsWith(leadingIndent) ? `${leadingIndent}${l.trimStart()}` : l));
-        lines.splice(bestIdx, 1, ...replacementLines);
-        return lines.join("\n");
-      }
-    }
-  }
-
-  return sourceText;
-}
 
 /**
  * Resolves modified files (from explicit input or staged DeprecationFindings), creates a clean
@@ -575,15 +530,12 @@ export async function pushGitHubMigrationPr(
           const appliedNames = new Set(edit.applied.map((a) => a.name));
           for (const f of fileFindings) if (appliedNames.has(f.symbolName)) appliedHere.push(f.id);
         } else {
+          // Strict edit: the original snippet must occur exactly once and the result must
+          // parse no worse than before. Anything else stays open for review.
           for (const f of fileFindings) {
-            const next = applyFindingReplacement(
-              updatedText,
-              f.originalCode,
-              f.proposedCode,
-              f.lineNumber
-            );
-            if (next !== updatedText) {
-              updatedText = next;
+            const edit = applyExactSnippetEdit(filePath, updatedText, f.originalCode, f.proposedCode);
+            if (edit.ok) {
+              updatedText = edit.text;
               appliedHere.push(f.id);
             }
           }

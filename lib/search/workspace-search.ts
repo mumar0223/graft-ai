@@ -58,6 +58,17 @@ export const WORKSPACE_NAVIGATION_ROUTES: WorkspaceNavRoute[] = [
   },
 ];
 
+/** Unscanned repositories report no health score or counters in search results. */
+function toSearchRepository<
+  T extends { healthScore: number; outdatedDepsCount: number; deprecatedApisCount: number; lastScanAt: Date | null },
+>({ lastScanAt, ...r }: T) {
+  return {
+    ...r,
+    healthScore: lastScanAt ? r.healthScore : null,
+    outdatedDepsCount: lastScanAt ? r.outdatedDepsCount : 0,
+    deprecatedApisCount: lastScanAt ? r.deprecatedApisCount : 0,
+  };
+}
 /**
  * Shared user-scoped workspace search across connected repositories, deprecation findings,
  * scan jobs (when requested), and app navigation pages.
@@ -82,6 +93,7 @@ export async function searchWorkspaceEntities(opts: {
         defaultBranch: true,
         language: true,
         healthScore: true,
+        lastScanAt: true,
         outdatedDepsCount: true,
         deprecatedApisCount: true,
       },
@@ -89,7 +101,7 @@ export async function searchWorkspaceEntities(opts: {
     });
 
     return {
-      repositories,
+      repositories: repositories.map(toSearchRepository),
       findings: [],
       scanJobs: [],
       navigation: WORKSPACE_NAVIGATION_ROUTES.slice(0, 4),
@@ -113,6 +125,7 @@ export async function searchWorkspaceEntities(opts: {
         defaultBranch: true,
         language: true,
         healthScore: true,
+        lastScanAt: true,
         outdatedDepsCount: true,
         deprecatedApisCount: true,
       },
@@ -184,7 +197,7 @@ export async function searchWorkspaceEntities(opts: {
   );
 
   return {
-    repositories,
+    repositories: repositories.map(toSearchRepository),
     findings,
     scanJobs,
     navigation,

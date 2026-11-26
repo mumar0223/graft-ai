@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { logSafeError } from "@/lib/http/safe-error";
 import { inngest } from "@/lib/inngest/client";
 import { runCodebaseDoctor } from "./codebase-doctor";
@@ -36,6 +37,8 @@ export interface StudioToolContext {
 async function dispatchScanJobToWorker(repositoryId: string, scanJobId: string): Promise<boolean> {
   try {
     await inngest.send({
+      // Idempotency key: a retried tool call never dispatches this run twice.
+      id: `run-${scanJobId}`,
       name: "repo/modernize.requested",
       data: {
         repositoryId,
@@ -94,7 +97,7 @@ export function getStudioTools(ctx: StudioToolContext) {
               healthScore: true,
               outdatedDepsCount: true,
               deprecatedApisCount: true,
-              scanFrequency: true,
+              lastScanAt: true,
             },
             orderBy: { updatedAt: "desc" },
           });
@@ -142,9 +145,10 @@ export function getStudioTools(ctx: StudioToolContext) {
                 fullName: r.fullName,
                 branch: r.defaultBranch || "main",
                 language: r.language || "TypeScript",
-                healthScore: r.healthScore,
-                deprecatedApisCount: r.deprecatedApisCount,
-                outdatedDepsCount: r.outdatedDepsCount,
+                // Unscanned repositories show no score or counters, never schema defaults.
+                healthScore: r.lastScanAt ? r.healthScore : null,
+                deprecatedApisCount: r.lastScanAt ? r.deprecatedApisCount : 0,
+                outdatedDepsCount: r.lastScanAt ? r.outdatedDepsCount : 0,
               })),
             },
             status: "pending",
@@ -757,22 +761,25 @@ export function getStudioTools(ctx: StudioToolContext) {
             githubAccessToken: repo.user?.githubAccessToken,
           });
 
-          // Save updated health score to repository
-          await prisma.repository.update({
-            where: { id: repo.id },
-            data: {
-              healthScore: result.healthScore,
-              architectureGraph: {
-                nodes: result.nodes,
-                edges: result.edges,
-              } as any,
-              fileTree: result.fileTree as any,
-            },
-          });
+          // Save the rebuilt graph. Health and lastScanAt are written only by a pipeline
+          // sweep's Stage 2, which also counts code findings.
+          if (result.treeRead) {
+            await prisma.repository.update({
+              where: { id: repo.id },
+              data: {
+                architectureGraph: {
+                  nodes: result.nodes,
+                  edges: result.edges,
+                } as unknown as Prisma.InputJsonValue,
+                fileTree: result.fileTree as unknown as Prisma.InputJsonValue,
+              },
+              select: { id: true },
+            });
+          }
 
           const markdownReport = [
             `### Codebase Architecture & Topology`,
-            `**Target Repository**: \`${repo.fullName}\` • **Health Score**: **${result.healthScore}%**`,
+            `**Target Repository**: \`${repo.fullName}\` • **Health Score**: **${result.healthScore}%** (${result.healthBreakdown})`,
             ``,
             `#### 1. System Diagnostics`,
             result.diagnosticSummary || `Initial structural audit completed with ${result.nodes.length} architecture nodes mapped.`,

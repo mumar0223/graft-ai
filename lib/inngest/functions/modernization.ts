@@ -33,6 +33,8 @@ import {
   updatePackageJsonVersions,
 } from "@/lib/ast/manifest-edit";
 
+import { computeHealthScore, explainHealthScore } from "@/lib/automation/health-score";
+
 /** Outdated packages turned into manifest findings in Stage 2 and edited in Stage 3. */
 const MANIFEST_UPGRADE_LIMIT = 5;
 /** Deprecated-API rule hits saved as findings per sweep. */
@@ -47,6 +49,8 @@ export const modernizeRepository = inngest.createFunction(
     id: "modernize-repository",
     name: "Modernize Repository Durable 5-Stage Pipeline",
     retries: 2,
+    // One run per repository at a time; a second request waits instead of racing the first.
+    concurrency: { key: "event.data.repositoryId", limit: 1 },
     triggers: [{ event: "repo/modernize.requested" }],
     onFailure: async ({ error, event }) => {
       const { repositoryId, scanJobId } = (event?.data?.event?.data || {}) as {
@@ -161,6 +165,7 @@ export const modernizeRepository = inngest.createFunction(
         totalDependencies: audit.totalDependencies,
         outdatedCount: audit.outdatedCount,
         majorDriftCount: audit.majorDriftCount,
+        deprecatedCount: audit.deprecatedCount,
         vulnerableCount: secAudit?.vulnerableCount ?? 0,
         criticalCount: secAudit?.criticalCount ?? 0,
         riskScore: secAudit?.riskScore ?? 0,
@@ -317,8 +322,21 @@ export const modernizeRepository = inngest.createFunction(
       });
 
       // Codebase Doctor recalculates health and rebuilds the 3D graph
-      let doctorHealthScore: number | null = null;
+      // Deterministic health from this run's counted results (Stage 1 audit + Stage 2 rules)
+      const outdatedTotal = step1Result.outdatedCount ?? manifestTargets.length;
+      const healthSignals = {
+        codeFindings: ruleFindings.length,
+        deprecatedPackages: step1Result.deprecatedCount ?? 0,
+        majorUpgrades: step1Result.majorDriftCount ?? 0,
+        minorPatchUpgrades: Math.max(0, outdatedTotal - (step1Result.majorDriftCount ?? 0)),
+      };
+      const computedHealth = computeHealthScore(healthSignals);
+      const healthBreakdown = explainHealthScore(healthSignals);
+      // A repository counts as scanned only once its real source tree was read.
+      const treeRead = realStructure.sourcePaths.length > 0;
+
       let doctorGraph: { nodes: number; edges: number } | null = null;
+      let doctorGraphData: { nodes: unknown; edges: unknown; fileTree: unknown } | null = null;
       try {
         const doctorResult = await runCodebaseDoctor({
           repositoryId: repo.id,
@@ -328,25 +346,39 @@ export const modernizeRepository = inngest.createFunction(
           defaultBranch: repo.defaultBranch,
           githubAccessToken: repo.user?.githubAccessToken,
           knownDeprecations: detectedFindings,
+          signals: healthSignals,
         });
+        if (doctorResult.treeRead) {
+          doctorGraph = { nodes: doctorResult.nodes.length, edges: doctorResult.edges.length };
+          doctorGraphData = { nodes: doctorResult.nodes, edges: doctorResult.edges, fileTree: doctorResult.fileTree };
+        }
+      } catch (err) {
+        logSafeError("[Step2 AST] Codebase Doctor non-fatal", err, "warn");
+      }
 
-        doctorHealthScore = doctorResult.healthScore;
-        doctorGraph = { nodes: doctorResult.nodes.length, edges: doctorResult.edges.length };
-
+      // Real counters always; health and lastScanAt only when the tree was read; the
+      // graph only when Doctor rebuilt it, so a GitHub hiccup never wipes a good graph.
+      try {
         await prisma.repository.update({
           where: { id: repo.id },
           data: {
-            healthScore: doctorResult.healthScore,
-            architectureGraph: {
-              nodes: doctorResult.nodes,
-              edges: doctorResult.edges,
-            } as unknown as Prisma.InputJsonValue,
-            fileTree: doctorResult.fileTree as unknown as Prisma.InputJsonValue,
-            lastScanAt: new Date(),
+            outdatedDepsCount: outdatedTotal,
+            deprecatedApisCount: ruleFindings.length,
+            ...(treeRead ? { healthScore: computedHealth, lastScanAt: new Date() } : {}),
+            ...(doctorGraphData
+              ? {
+                  architectureGraph: {
+                    nodes: doctorGraphData.nodes,
+                    edges: doctorGraphData.edges,
+                  } as unknown as Prisma.InputJsonValue,
+                  fileTree: doctorGraphData.fileTree as unknown as Prisma.InputJsonValue,
+                }
+              : {}),
           },
+          select: { id: true },
         });
       } catch (err) {
-        console.warn("[Step2 AST] Doctor scan non-fatal:", err);
+        logSafeError("[Step2 AST] Repository scan state write failed", err, "warn");
       }
 
       // Every number below comes from this run's own scan, Stage 1 audit, or Doctor result.
@@ -428,7 +460,6 @@ export const modernizeRepository = inngest.createFunction(
               ".";
 
       // Line 4: what was saved, against the real totals
-      const outdatedTotal = step1Result.outdatedCount ?? manifestTargets.length;
       const codeFindings = Math.min(ruleFindings.length, AST_FINDING_LIMIT);
       const savedLine =
         `${P} Saved ${manifestTargets.length} of ${plural(outdatedTotal, "outdated package")} as findings` +
@@ -437,13 +468,17 @@ export const modernizeRepository = inngest.createFunction(
         (ruleFindings.length > AST_FINDING_LIMIT ? ` (limit ${AST_FINDING_LIMIT} of ${ruleFindings.length})` : "") +
         ".";
 
-      // Line 5: Codebase Doctor's actual result
-      const doctorLine =
-        doctorHealthScore !== null && doctorGraph
-          ? `${P} Codebase Doctor: ${plural(doctorGraph.nodes, "graph node")}, ${plural(doctorGraph.edges, "edge")}, health ${doctorHealthScore}%.`
-          : `${P} Codebase Doctor was unavailable; health score and graph unchanged.`;
+      // Line 5: the deterministic health score and how it was computed
+      const healthLine = treeRead
+        ? `${P} Health ${computedHealth}/100, computed from this run's counts: ${healthBreakdown}.`
+        : `${P} Health not updated: the source tree could not be read, so the repository stays unscanned.`;
 
-      const logs = [parseLine, rulesLine, radiusLine, savedLine, doctorLine];
+      // Line 6: Codebase Doctor's actual graph result
+      const doctorLine = doctorGraph
+        ? `${P} Codebase Doctor rebuilt the 3D graph: ${plural(doctorGraph.nodes, "node")}, ${plural(doctorGraph.edges, "edge")}.`
+        : `${P} Codebase Doctor could not rebuild the 3D graph; the saved graph is unchanged.`;
+
+      const logs = [parseLine, rulesLine, radiusLine, savedLine, healthLine, doctorLine];
       const toolCalls = [
         "github_tree_reader",
         "typescript_compiler_api",
@@ -1276,10 +1311,7 @@ export const scheduledRepositorySweep = inngest.createFunction(
           toolCalls: ["read_package_json"],
         },
       });
-      await prisma.repository.update({
-        where: { id: repo.id },
-        data: { lastScanAt: new Date() },
-      });
+      // lastScanAt is written by Stage 2 once the source tree is actually scanned.
       return job.id;
     });
 

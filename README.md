@@ -129,7 +129,7 @@ This is a hackathon prototype. Everything below "Works today" runs end to end on
 | TypeScript-compiler AST scanning of JS/TS with three deprecated-API rules and import blast radius | More rules (Pages Router data APIs, Next.js 16, Prisma 7), Python/Go/Rust source scanning |
 | Deterministic structural `package.json` upgrades, checked by manifest invariants and property-based tests | Automatic source-code codemods (e.g. `ReactDOM.render` → `createRoot`) with formatting-preserving edits |
 | E2B pre-push verification of the exact files being pushed, with bounded AI repair | Running the target repository's own `npm ci` + `tsc --noEmit` and tests in the sandbox |
-| Human approval before any PR (approval cards, Migration Studio, Auto-Open PRs off by default) | Rollback metadata and automatic branch cleanup |
+| Human approval by default: approval cards and Migration Studio, with Auto-Open PRs off unless you turn it on | Rollback metadata and automatic branch cleanup |
 
 ---
 

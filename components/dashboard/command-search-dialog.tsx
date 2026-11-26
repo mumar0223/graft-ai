@@ -28,7 +28,8 @@ interface SearchResultRepo {
   name: string;
   fullName: string;
   language: string | null;
-  healthScore: number;
+  /** Null until a sweep has scanned the repository. */
+  healthScore: number | null;
 }
 
 interface SearchResultFinding {
@@ -435,7 +436,7 @@ export function CommandSearchDialog({ isOpen, onClose }: CommandSearchDialogProp
                               </span>
                             )}
                             <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950/40 border border-emerald-500/30 text-emerald-400">
-                              Score: {repo.healthScore}%
+                              {repo.healthScore === null ? "Unscanned" : `Score: ${repo.healthScore}%`}
                             </span>
                             <ArrowRight className="w-3.5 h-3.5 text-muted-foreground group-hover:text-crimson transition-colors" />
                           </div>

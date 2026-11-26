@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
-import { applySecurityFixesToPr } from "@/lib/security/vulnerability-advisor";
+import { applySecurityFixesWithPreCheck } from "@/lib/security/vulnerability-advisor";
 
 export async function POST(
   req: NextRequest,
@@ -14,7 +14,9 @@ export async function POST(
   const { repoId } = await context.params;
   const body = (await req.json().catch(() => ({}))) as { packageName?: string };
 
-  const result = await applySecurityFixesToPr({
+  // Same live pre-check as the AI approval card: re-audit the manifest on GitHub and
+  // skip already-patched packages or an already-open security PR before any write.
+  const result = await applySecurityFixesWithPreCheck({
     userId: session.user.id,
     repositoryId: repoId,
     packageName: body.packageName,
@@ -25,6 +27,8 @@ export async function POST(
       {
         error: result.error,
         reconnectRequired: result.reconnectRequired ?? false,
+        alreadyFixed: result.alreadyFixed ?? false,
+        existingPrUrl: result.existingPrUrl ?? null,
       },
       { status: result.status }
     );
@@ -39,4 +43,3 @@ export async function POST(
     committedFiles: result.committedFiles,
   });
 }
-

@@ -23,7 +23,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 4.2 Provide Prisma 7 adapter configuration and cascade user relations.
   - [x] 4.3 Provide signup, login, logout, and session API boundaries.
 - [ ] 5. Implement the AST codemod recipe registry.
-  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes. (Rules detect and flag code findings; no syntax-aware recipe rewrites them yet. The only automatic codemod is the structural package.json edit; a user-approved AI snippet for a source finding is applied by substring replacement.)
+  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes. (Rules detect and flag code findings; no syntax-aware recipe rewrites them yet. The only automatic codemod is the structural package.json edit; a user-approved AI snippet for a source finding is applied by the strict exact-once `applyExactSnippetEdit()` with a parse check, which is not an AST recipe.)
   - [x] 5.2 Refuse unsupported or ambiguous syntax safely. (The manifest codemod skips constraints that are not a plain version and invalid JSON.)
 - [ ] 6. Implement deterministic patch generation.
   - [ ] 6.1 Generate scoped reversible unified diffs. (The manifest edit is deterministic and checked by invariants; unified diffs are not generated.)
@@ -51,12 +51,12 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 10.2 Add protected `/dashboard/migration-studio/review` with `repo`, `file`, and `job` query state.
   - [x] 10.3 Add synchronized Split/Unified full-file diff views with syntax coloring, gutters, search, and match highlighting.
   - [x] 10.4 Add the corner-attached Changed Files explorer with nested overflow, collapse tab, and Repository/Branch footer.
-  - [x] 10.5 Add authenticated Vertex snippet synthesis and GitHub branch/PR push APIs. (package.json findings use the structural edit; source-file findings are applied by substring replacement, not an AST codemod; see the source-codemods spec. Found by spec-auditor.)
+  - [x] 10.5 Add authenticated Vertex snippet synthesis and GitHub branch/PR push APIs. (package.json findings use the structural edit. Source-file findings are applied by `applyExactSnippetEdit()` in `lib/ast/snippet-edit.ts`: the original snippet must occur exactly once, every other character stays identical, and JS/TS results that add syntax errors are refused. This is still not an AST codemod; see the source-codemods spec. Found by spec-auditor.)
 - [x] 11. Implement pipeline streaming, E2B verification, and notification refresh.
   - [x] 11.1 Update stages 1–5 with immediate RUNNING state, per-stage logs, tool calls, and durations.
   - [x] 11.2 Add E2B micro-VM verification (candidates under `/home/user/repo/<path>` or `/home/user/workspace/<path>`) with AST fallback.
   - [x] 11.3 Add targeted `scanJobId` SSE, stale RUNNING recovery, repository-switch isolation, and active-stage elapsed time.
-  - [x] 11.4 Add SUCCESS/ERROR Notification persistence and user-scoped notification API operations.
+  - [x] 11.4 Add SUCCESS/ERROR Notification persistence and user-scoped notification API operations. (A sandbox rejection creates a WARNING notification.)
   - [x] 11.5 Add zero-polling `graft:fetch-notifications` refresh and completion/error toasts.
 
 - [x] 12. Implement Agent Studio and autonomous swarm orchestration.
@@ -101,7 +101,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 16.2 Implement the five single-word navbar power links: Studio, Architecture, Security, Codemods, and Pipeline, with hashless smooth scrolling to `#simulation`, `#architecture`, `#security`, `#codemods`, and `#pipeline`.
   - [x] 16.3 Rebalance the Codebase Map showcase sidebar to `w-[38%] min-w-[250px]` inside the seven-column layout.
   - [x] 16.4 Update the Security Watch showcase action to the canonical `/dashboard/vulnerabilities` route.
-  - [x] 16.5 Replace the redundant before/after slider with the high-conversion CTA card and multi-column dark footer, including live engine status and the trust verification badges. (Human approval applies while Auto-Open PRs is off, which is the default; the E2B gate falls back to a static check without `E2B_API_KEY`.)
+  - [x] 16.5 Replace the redundant before/after slider with the high-conversion CTA card and multi-column dark footer, including live engine status and the trust verification badges. (The badge reads `Human Approval by Default` because Auto-Open PRs is off by default; the E2B gate falls back to a static check without `E2B_API_KEY`.)
   - [x] 16.6 Keep Agent Studio showcase workspace and sidebar copy left-aligned and remove redundant copy/speak actions from the autonomous loop tab.
 
 - [x] 17. Package Kiroween 2026 production and hackathon delivery.
@@ -135,6 +135,15 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 22.2 Stage 3 builds the real updated package.json with a structural JSON edit, and Gemini writes upgrade notes grounded in the importing files.
   - [x] 22.3 Stage 4 checks manifest invariants and verifies the exact changed files; Stage 5 pushes those same files.
   - [x] 22.4 Add Vitest unit tests and fast-check property tests, plus a Kiro hook that runs them on save.
+- [x] 23. Make scan state honest and pipeline dispatch safe.
+  - [x] 23.1 Compute the health score deterministically with `computeHealthScore()` in `lib/automation/health-score.ts`; Gemini writes only a one-sentence summary.
+  - [x] 23.2 Write `lastScanAt` (and the health score) only from Stage 2 after it read the real source tree, and show `Unscanned` instead of the default score for unscanned repositories on the automations overview, the map route, and the Agent Studio repository selector.
+  - [x] 23.3 Remove the `generateCleanSamplePaths()` sample-path fallback so an unreadable tree gives an empty graph, and whitelist injected finding paths.
+  - [x] 23.4 Write `outdatedDepsCount` and `deprecatedApisCount` on every Stage 2 run.
+  - [x] 23.5 Apply source findings with the strict exact-once `applyExactSnippetEdit()` and edit Security Watch `package.json` files with `updatePackageJsonVersions()` (exact pin for downgrades).
+  - [x] 23.6 Run `modernizeRepository` with per-repository concurrency and send `run-<scanJobId>` idempotency keys from the manual trigger and Agent Studio dispatch.
+  - [x] 23.7 Route `/api/vulnerabilities/[repoId]/apply` through the live `applySecurityFixesWithPreCheck()`, which no longer falls back to another repository when a supplied ID or name doesn't match.
+  - [x] 23.8 Block AI file reads of dotfiles, environment files, and private keys (`isSensitiveRepoPath()` in `lib/github/repo-file-tools.ts`), and return only the ID in the duplicate-import 409 response.
 
 ## Notes
 
@@ -350,6 +359,19 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
         "22.2",
         "22.3",
         "22.4"
+      ]
+    },
+    {
+      "id": 22,
+      "tasks": [
+        "23.1",
+        "23.2",
+        "23.3",
+        "23.4",
+        "23.5",
+        "23.6",
+        "23.7",
+        "23.8"
       ]
     }
   ]

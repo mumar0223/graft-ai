@@ -34,7 +34,8 @@ export interface ResolvedRepoContext {
   fullName: string;
   defaultBranch: string;
   language: string;
-  healthScore: number;
+  /** Null until a sweep has scanned the repository. */
+  healthScore: number | null;
   outdatedDepsCount: number;
   deprecatedApisCount: number;
   githubAccessToken: string | null;
@@ -195,6 +196,7 @@ export async function resolveRepoContext(opts: {
         defaultBranch: true,
         language: true,
         healthScore: true,
+        lastScanAt: true,
         outdatedDepsCount: true,
         deprecatedApisCount: true,
         architectureGraph: true,
@@ -266,15 +268,23 @@ export async function resolveRepoContext(opts: {
     fullName: repo.fullName,
     defaultBranch: repo.defaultBranch || "main",
     language: repo.language || "TypeScript",
-    healthScore: repo.healthScore,
-    outdatedDepsCount: repo.outdatedDepsCount,
-    deprecatedApisCount: repo.deprecatedApisCount,
+    healthScore: repo.lastScanAt ? repo.healthScore : null,
+    outdatedDepsCount: repo.lastScanAt ? repo.outdatedDepsCount : 0,
+    deprecatedApisCount: repo.lastScanAt ? repo.deprecatedApisCount : 0,
     githubAccessToken: userRecord?.githubAccessToken || null,
     allPaths: Array.from(pathSet).sort(),
     graphNodes: nodes,
     graphEdges: edges,
     findings: repo.findings,
   };
+}
+
+const SENSITIVE_FILE = /\.(pem|key|p12|pfx|keystore|jks)$|(^|\/)(id_rsa|id_ed25519|id_ecdsa)(\.pub)?$/i;
+
+/** Dotfiles or folders (.env, .git, .npmrc, ...) and private-key files. */
+export function isSensitiveRepoPath(path: string): boolean {
+  const cleaned = path.replace(/\\/g, "/");
+  return cleaned.split("/").some((segment) => segment.startsWith(".")) || SENSITIVE_FILE.test(cleaned);
 }
 
 /**
@@ -388,6 +398,15 @@ export async function fetchRealRepoFile(
       path: input.path,
       requestedPath: input.path,
       error: "File path could not be resolved.",
+    };
+  }
+  // AI tools may read source files, never secrets or dotfiles (.env, keys, .git, ...).
+  if (isSensitiveRepoPath(resolvedPath)) {
+    return {
+      ok: false,
+      path: resolvedPath,
+      requestedPath: input.path,
+      error: "This file is not readable: dotfiles, environment files, and keys are excluded.",
     };
   }
 
@@ -818,7 +837,7 @@ export async function buildSubAgentGroundedContext(
 VERIFIED REPOSITORY METADATA (GROUND TRUTH):
 - Repository: ${ctx.fullName} (branch: ${ctx.defaultBranch})
 - Primary Language: ${ctx.language}
-- Health Score: ${ctx.healthScore}/100 | Outdated Deps: ${ctx.outdatedDepsCount} | Flagged APIs: ${ctx.deprecatedApisCount}
+- Health Score: ${ctx.healthScore === null ? "unscanned (no sweep has run yet; do not state a score)" : `${ctx.healthScore}/100`} | Outdated Deps: ${ctx.outdatedDepsCount} | Flagged APIs: ${ctx.deprecatedApisCount}
 - Known Repository Files (${ctx.allPaths.length} total, top 100 shown):
 ${ctx.allPaths.slice(0, 100).join("\n")}
 

@@ -14,7 +14,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [ ] 2.2 Define severity, source evidence, and finding reconciliation fields. (Source evidence and one-open-finding reconciliation are built; there is no severity field yet.)
 - [x] 3. Register the Inngest deprecation-scan workflow.
   - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency. (Retired: Stage 2 of the pipeline now persists findings.)
-  - [x] 3.2 Persist user-related findings. (Repository scan counters `deprecatedApisCount` and `outdatedDepsCount` are not updated yet. Found by spec-auditor.)
+  - [x] 3.2 Persist user-related findings. (Stage 2 now writes `outdatedDepsCount` and `deprecatedApisCount` on every run. Found by spec-auditor.)
   - [x] 3.3 Keep `originalCode` and `proposedCode` available for migration review.
 - [x] 4. Implement the focused modernization-facing landing UI baseline.
   - [x] 4.1 Ship the flagship Agent Studio hero and four alternating capability showcases.
@@ -27,7 +27,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [ ] 6.2 Detect Prisma 7 schema and client syntax.
 - [ ] 7. Implement dependency resolution and regression coverage.
   - [ ] 7.1 Normalize manifest and lockfile versions. (package.json constraints are normalized by `nextVersionSpec()`; lockfiles are not read.)
-  - [ ] 7.2 Report conflicts without speculative resolution. (package.json constraints that are not a plain version are skipped and listed for review. Open: Stage 2 still saves a guessed proposal for non-npm manifests, and the Security Watch fix edits requirements.txt, go.mod, and TOML by line. Found by spec-auditor.)
+  - [ ] 7.2 Report conflicts without speculative resolution. (package.json constraints that are not a plain version are skipped and listed for review. Security Watch package.json edits now use `updatePackageJsonVersions()`. Open: Stage 2 still saves a guessed proposal for non-npm manifests, and the Security Watch fix edits requirements.txt, go.mod, and TOML by line-level regex. Found by spec-auditor.)
   - [x] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax. (`tests/source-scanner.test.ts`, `tests/manifest-edit.test.ts`, and fast-check properties in `tests/properties.test.ts`.)
   - [ ] 7.4 Test deterministic evidence hashes and finding reconciliation. (Findings carry no source hash yet.)
 

@@ -50,7 +50,7 @@ inclusion: always
 
 ## TypeScript
 
-- Use strict TypeScript with zero `any`, strict null checks, and explicit return types for exported functions and public APIs.
+- Use strict TypeScript with strict null checks and explicit return types for exported functions and public APIs. Zero `any` is the goal for new code. Known gap: some existing files under `app/`, `lib/`, and `components/` still use explicit `any`; do not add new ones.
 - Keep source configuration clean by excluding `.npm-cache`, `.next`, `node_modules`, build output, and generated artifacts from TypeScript analysis where appropriate.
 
 ## Hackathon Alignment
@@ -93,12 +93,13 @@ inclusion: always
 ## 3D Codebase Architecture Engine
 
 - Use Three.js WebGL with `OrbitControls` inside `components/map/architecture-node-graph.tsx`. The renderer must use `alpha: true` and `renderer.setClearColor(0x000000, 0)` so the graph remains transparent over the Deep Obsidian base and ambient crimson gradients.
-- Enforce strict source-code whitelisting in `lib/github/repo-tree-scanner.ts`. Discard dotfiles such as `.gitignore`, `.env`, `.eslintrc`, and `.git`; lockfiles such as `package-lock.json`; build/noise folders such as `node_modules`, `.next`, `dist`, `build`, and coverage; Markdown; media; fonts; and source maps. Graph inputs must be real `.ts`, `.tsx`, `.js`, `.py`, `.prisma`, or `package.json` source/config files only.
-- Never create synthetic or virtual symbol nodes. Every graph node must map to a whitelisted repository path and carry a 3D coordinate.
+- Enforce strict source-code whitelisting in `lib/github/repo-tree-scanner.ts`. Discard dotfiles such as `.gitignore`, `.env`, `.eslintrc`, and `.git`; lockfiles such as `package-lock.json`; build/noise folders such as `node_modules`, `.next`, `dist`, `build`, and coverage; Markdown; media; fonts; and source maps. Graph inputs must be real `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.py`, `.go`, `.rs`, `.prisma`, or `package.json` source/config files only. Finding paths injected into the graph pass the same `isStrictCode` whitelist and join only when the real tree was read.
+- Never create synthetic or virtual symbol nodes. Every graph node must map to a whitelisted repository path and carry a 3D coordinate. When the GitHub tree cannot be read, the graph is empty; there is no sample-path fallback.
+- Known gap: graph edges are heuristic (community hub links plus filename-based links in `build3DArchitectureGraph()`), not real import edges.
 - Generate spherical coordinates `(x, y, z)` with core community hubs near `r ≈ 100` and outer modules in domain shells around `r ≈ 170–290` to reduce two-dimensional edge crossing.
 - Treat `z` as required graph data. The renderer may normalize legacy records only while invalidating them; it must not silently accept missing coordinates as a valid cached graph.
-- Use the cache invalidation contract in `/api/repositories/[id]/map/route.ts` and `app/(app)/dashboard/codebase-map/page.tsx`. `isOldMock` must invalidate absent/short graphs, graphs containing `.gitignore` or `checkout.tsx`, and graphs with any node missing `z`.
-- If `lastScanAt === null`, never show a fake health score, flag count, fixed count, or scan timestamp. Use `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders until an AST sweep persists a scan.
+- Use the cache invalidation contract in `/api/repositories/[id]/map/route.ts` and `app/(app)/dashboard/codebase-map/page.tsx`. `isOldMock` must invalidate absent or empty graphs, graphs containing `.gitignore` or `checkout.tsx`, and graphs with any node missing `z`. The map route saves only `architectureGraph` and `fileTree` (and only when the tree was read); opening the map is not a scan.
+- If `lastScanAt === null`, never show a fake health score, flag count, fixed count, or scan timestamp. Use `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders until an AST sweep persists a scan. Only pipeline Stage 2 writes `lastScanAt`, and only after it read the real source tree. `healthScore` keeps its schema default of 95; the dashboard, automations overview, Codebase Map grid and map route, Migration Studio overview, Agent Studio repository selector, command search (`lib/search/workspace-search.ts`), and the AI repository context (`lib/github/repo-file-tools.ts`, which tells the model the repository is unscanned) suppress it while `lastScanAt` is null. Known gap: the Security Watch detail query (`lib/security/vulnerability-queries.ts`) still returns the raw value, though no screen renders it.
 - Auth boundaries in `app/api/auth/login/route.ts`, `app/api/auth/signup/route.ts`, and auth pages must sanitize Prisma `P1000`, `P1001`, `P1002`, `P1003`, and database-reachability errors. Suppress Turbopack traces, filesystem paths, database hostnames, raw Prisma messages, and credentials from logs and client responses.
 
 ## Multi-Ecosystem Dependency Sentinel
@@ -110,10 +111,10 @@ inclusion: always
 
 ## Durable Modernization Pipeline
 
-- Trigger `modernizeRepository` from the Inngest event `repo/modernize.requested` through the local development endpoint at `http://127.0.0.1:8288` when running the Inngest Dev Server.
-- Keep the five durable stages in order: Dependency Sentinel; Deep AST Archaeologist and Codebase Doctor; Vertex AI Codemod Synthesizer; Isolated Sandbox Verification; Autonomous PR Generation.
+- Trigger `modernizeRepository` from the Inngest event `repo/modernize.requested` through the local development endpoint at `http://127.0.0.1:8288` when running the Inngest Dev Server. The function runs with `concurrency: { key: "event.data.repositoryId", limit: 1 }`, so one repository has at most one run at a time. Every dispatch carries an idempotency `id`: `run-<scanJobId>` for the manual trigger (`app/api/modernize/trigger/route.ts`) and Agent Studio (`dispatchScanJobToWorker` in `lib/ai/studio-tools.ts`), `sched-run-<repositoryId>-<scheduledFor>` for scheduled sweeps, and `push-<repositoryId>-<sha>` for On Push.
+- Keep the five durable stages in order: Dependency Sentinel; Deep AST Archaeologist and Codebase Doctor; AI Codemod Synthesizer; Isolated Sandbox Verification; Autonomous PR Generation.
 - Persist each stage's name, status, logs, tool calls, `startedAt`, `completedAt`, `durationMs`, and formatted `duration` on the user-owned `ScanJob` through `beginPipelineStage()` and `finishPipelineStage()` in `lib/automation/pipeline-stage-writer.ts`. Never reuse a total pipeline duration for individual stages.
-- Stage 2 must scan real source structure, parse the repository's JS/TS files with the TypeScript compiler API (`lib/ast/`), persist user-owned deprecation findings, record each upgraded package's import blast radius, update the architecture graph, and save health state. Stage 3 must build the real updated manifest with the structural package.json edit and may use Vertex AI only for upgrade notes grounded in Stage 2's importing files. Stage 4 must verify the exact files Stage 3 produced, starting with the manifest invariant check. Stage 5 must push exactly the files Stage 4 verified and must verify the default branch head through the authenticated GitHub API.
+- Stage 2 must scan real source structure, parse the repository's JS/TS files with the TypeScript compiler API (`lib/ast/`), persist user-owned deprecation findings, record each upgraded package's import blast radius, and save scan state. It writes `outdatedDepsCount` and `deprecatedApisCount` on every run, writes the deterministic `healthScore` (`computeHealthScore()` in `lib/automation/health-score.ts`) and `lastScanAt` only when the real source tree was read, and writes the architecture graph only when Codebase Doctor rebuilt it. Stage 3 must build the real updated manifest with the structural package.json edit and may use Vertex AI only for upgrade notes grounded in Stage 2's importing files. Stage 4 must verify the exact files Stage 3 produced, starting with the manifest invariant check. Stage 5 must push exactly the files Stage 4 verified and must verify the default branch head through the authenticated GitHub API.
 - Preserve the existing workflow boundaries for `nightlyModernizationCron`, `verifyPullRequest`, and `scheduledRepositorySweep` alongside `modernizeRepository`.
 - `nightlyModernizationCron` (`0 0 * * *`) is the Nightly Schedule Keeper. It starts no scans. It re-sends alarms for enabled repositories due in the next 24 hours (same event ID as the original, so Inngest drops it when the original still exists) and re-queues runs more than ten minutes overdue. Duplicate alarms are harmless because only one run can claim an occurrence.
 - `verifyPullRequest` reports the persisted Stage 4 receipt (`PASSED`, `FAILED`, or `UNVERIFIED`, plus `e2b` or `static_ast` mode) from the ScanJob. It must never return hardcoded pass values for typecheck, lint, or tests.
@@ -137,9 +138,9 @@ inclusion: always
 ## Migration Pipeline, E2B, and Notifications
 
 - Each durable modernization stage must write its own `stage`, `currentStageName`, `status`, logs, tool calls, and duration before and after execution. Stage 4 uses E2B Cloud Micro-VMs with candidates under `/home/user/repo/<path>` (cloned repository) or `/home/user/workspace/<path>` (scratch workspace) when configured, with a TypeScript AST fallback when no E2B key exists.
-- Stage 5 verifies the default branch head, creates a modernization branch, opens a GitHub PR, and records real PR metadata when the authenticated GitHub token permits it.
+- Stage 5 opens a PR only when `settings.autoOpenPRs === true`: it passes `step4Result.verifiedFiles` to `pushGitHubMigrationPr()`, which verifies the default branch head, re-runs the pre-push gate, creates the branch and PR, and records real PR metadata. Otherwise the run ends `STAGED` with no GitHub write. Stage 5 aborts with no write when Stage 4 failed.
 - `/api/modernize/stream` accepts `repositoryId` or targeted `scanJobId`, always looks runs up by ID and verified `userId` together, emits initial and changed ScanJob snapshots with `serverNow` over SSE, marks a run FAILED only after ten minutes without stage progress (`isStaleRun()`), and emits `done` and closes on any terminal status (`COMPLETED`, `STAGED`, `FAILED`) or abort.
-- Store SUCCESS and ERROR pipeline outcomes in the user-owned `Notification` model. Notification reads, writes, updates, and deletes must remain user-scoped.
+- Store pipeline outcomes in the user-owned `Notification` model: SUCCESS for an opened PR or a staged run, WARNING when the sandbox rejected a patch, and ERROR when the run itself fails. Notification reads, writes, updates, and deletes must remain user-scoped.
 - Use the `graft:fetch-notifications` browser event for on-demand navbar refresh. Do not add interval polling for notifications or pipeline progress.
 
 ## Profile, Settings, Search, and Upload Infrastructure
@@ -155,7 +156,7 @@ inclusion: always
 - `User` owns optional `bio` and JSON `settings` fields in addition to OAuth/profile fields. Any future role field must be added through a Prisma migration and typed API contract; do not infer a role from free-form bio text.
 - Never pass `githubAccessToken` or other server-only session fields through profile client props, search results, or browser-visible JSON.
 
-- The canonical User profile contract includes an optional `role: String?` developer role and `settings: Json?` preferences. Persist role through Prisma rather than overloading `bio`; if a deployment has only the legacy `bio` field, keep role migration work explicit instead of silently treating biography text as a role.
+- A `role: String?` developer-role column is planned; `User` has no `role` column today. Known gap: `components/dashboard/profile-main-view.tsx` labels the `bio` field "Primary Developer Role". When the column is added, persist role through a Prisma migration rather than overloading `bio`.
 
 ## Agent Studio and Autonomous Swarm Architecture
 
@@ -183,7 +184,7 @@ inclusion: always
 
 - Use `lib/github/repo-file-tools.ts` for user-scoped repository context, real GitHub file listing, source/symbol search, parallel batch reads, and grounded sub-agent context. Large files over 450 lines return lines 1–250 plus a symbol outline; explicit ranges cap at 350 lines; batch reads cap at 12 files; grounded sub-agent context caps at 10 files.
 - Use `lib/ai/tools/shared-repo-tools.ts` and `createSharedArchaeologyTools` for the eleven shared tools: `list_repo_files`, `search_code`, `read_repo_file`, the four grounded sub-agent dispatches, `universal_codebase_web_search`, `check_package_vulnerabilities`, guarded `apply_security_fix_pr`, and `verify_code_in_sandbox`.
-- Keep `lib/ai/orchestrator.ts` scoped to the eleven shared archaeology/security/sandbox tools, while excluding Studio-only pipeline, schedule, workspace-search, and GitHub push tools. The guarded security-fix and sandbox tools remain confirmation/input-gated and should not be offered to Sidebar Archaeologist until the shared boundary is split.
+- Keep `lib/ai/orchestrator.ts` scoped to the eleven shared archaeology/security/sandbox tools, while excluding Studio-only pipeline, schedule, workspace-search, and GitHub push tools. The Sidebar Archaeologist receives all eleven, including `apply_security_fix_pr` (it only creates an approval card) and `verify_code_in_sandbox` (fixed commands, no free-form input).
 - Keep `getStudioTools` as the Agent Studio superset: eleven shared tools plus nine Studio-only tools, including `ask_repository_selection`, `run_pipeline_stage`, `trigger_repository_sweep`, `set_repository_schedule`, `get_staged_diffs`, `run_codebase_doctor`, `search_workspace`, `web_search`, and explicit-only `push_to_github_pr` for 20 total tools.
 - Use `lib/ai/subagents/grounding.ts` to enforce real-file/symbol/package citations, GFM tables, language-tagged code blocks, and quoted Mermaid labels. Use `lib/ai/conversation-history.ts` for the last 15 raw persisted turns without summarization or compaction.
 - Use `lib/search/workspace-search.ts` for user-scoped repositories, findings, scan jobs, and navigation. Use `lib/ai/tools/universal-search.ts` for code, docs, general, and news modes with provider timeouts and sanitized failures.
@@ -191,9 +192,9 @@ inclusion: always
 
 ## Explicit GitHub Push Boundary
 
-- `push_to_github_pr` and `pushGitHubMigrationPr` may run only after the user explicitly asks to push changes or open a Pull Request. Audits, scans, diffs, pipeline completion, and AI recommendations must never trigger a GitHub write automatically.
+- `pushGitHubMigrationPr` writes to GitHub automatically in only two places, both only when the owner's `settings.autoOpenPRs === true`: pipeline Stage 5 and webhook security remediation. Every other write needs a user click: an approved `pr_confirmation` card (`push_to_github_pr`, `apply_security_fix_pr`), the Migration Studio `Approve & Push to GitHub` action, or Security Watch Apply Fixes. Audits, scans, diffs, and AI recommendations never trigger a GitHub write.
 - The shared push engine resolves authorized repositories/tokens, creates blobs/tree/commit/branch/PR, updates matched findings, updates an optional owned ScanJob, and creates a SUCCESS notification. Map or finding paths must be explicit and normalized before writes.
-- `buildGroundedRulesBlock`, `buildRawConversationMessages`, and `searchWorkspaceEntities` are the canonical grounding/history/workspace-search helpers. `pushGitHubMigrationPr` is the canonical shared PR write engine and requires explicit-only user intent.
+- `buildGroundedRulesBlock`, `buildRawConversationMessages`, and `searchWorkspaceEntities` are the canonical grounding/history/workspace-search helpers. `pushGitHubMigrationPr` is the canonical shared PR write engine; it requires a user click or the `autoOpenPRs === true` setting described above.
 
 ## Security Watch and Vulnerability Architecture
 
@@ -214,7 +215,8 @@ inclusion: always
 - External article imagery follows a three-tier cascade. First use scraped `og:image` or `twitter:image` cover metadata from a bounded HTML fetch. Next preserve a provider thumbnail and upgrade Google CDN image parameters to `=s600` where supported, with ambient glass framing rather than stretching a low-resolution image. Finally render an Obsidian/Hyper Crimson editorial badge with no remote image dependency.
 - `lib/security/vulnerability-advisor.ts` disambiguates news searches with ecosystem hints (`npm Node.js`, `Python PyPI`, `Rust crate`, and `Golang module`) and package aliases for common ambiguous names such as Next.js, React, Prisma, Axios, Express, and Zod.
 - `lib/github/push-pr.ts` checks token scopes and repository permissions before writing. Direct push targets the upstream repository; read-only or external repositories use a user fork and a cross-repository PR head after fork initialization. GitHub 401/403 responses expose only redacted permission guidance and may set `reconnectRequired`.
-- Security remediation must use the live pre-check path before writing. `applySecurityFixesWithPreCheck()` checks the current GitHub state and open security PRs so already-patched dependencies and duplicate security PRs do not receive another push. `apply_security_fix_pr` only creates a pending PR approval card; the write happens after a server-verified click on that card. Ordinary scans, audits, and recommendations never create a GitHub write.
+- Security remediation must use the live pre-check path before writing. `applySecurityFixesWithPreCheck()` checks the current GitHub state and open security PRs so already-patched dependencies and duplicate security PRs do not receive another push. `apply_security_fix_pr` only creates a pending PR approval card; the write happens after a server-verified click on that card. `/api/vulnerabilities/[repoId]/apply` also calls `applySecurityFixesWithPreCheck()`. Ordinary scans, audits, and recommendations never create a GitHub write.
+- Security Watch edits `package.json` with `updatePackageJsonVersions()` (a DOWNGRADE pins the exact version) and applies source-code updates with the strict exact-once `applyExactSnippetEdit()` from `lib/ast/snippet-edit.ts`. Known gap: `requirements.txt`, `go.mod`, and TOML manifests are still rewritten by line-level regex in `lib/security/vulnerability-advisor.ts`.
 
 ## AI Security Gate and Sidebar Overlay
 
@@ -236,7 +238,8 @@ inclusion: always
 - `POST /api/repositories` calls `autoRegisterRepositoryWebhook()` after creating an authenticated user-owned repository. `lib/github/webhook-registrar.ts` creates or reuses the `/api/webhooks/github` hook with `push`, `dependabot_alert`, and `repository_vulnerability_alert` subscriptions.
 - The webhook route verifies `x-hub-signature-256` with constant-time HMAC SHA-256 when configured, recognizes `ping`, push, Dependabot, and repository vulnerability events, and uses Next.js `after()` to return a fast HTTP 202 while running the user-owned audit in the background.
 - Background vulnerability findings may flow through the same pre-push E2B gate and shared PR engine. Automatic webhook remediation runs only when the owner's `settings.autoOpenPRs === true`. With the default `false`, webhook events audit and persist findings without any GitHub write.
-- Webhook registration and event handling must be idempotent, timeout-bounded, user-scoped, and redacted. Missing production secrets, raw provider diagnostics, global repository lookups, and unbounded webhook requests are failures to fix rather than valid success states.
+- The webhook route resolves the repository by `Repository.fullName`, which is globally unique, so a signed delivery maps to exactly one owner; all later reads and writes use that owner's `userId`.
+- Webhook registration and event handling must be idempotent, timeout-bounded, user-scoped, and redacted. Missing production secrets, raw provider diagnostics, and unbounded webhook requests are failures to fix rather than valid success states.
 
 ## Developer-Native Iconography
 
@@ -247,7 +250,7 @@ inclusion: always
 
 - `components/agent-studio/agent-studio-view.tsx` maintains a multi-stream session registry with `activeStreamsRef: Map<string, StreamingSessionData>` and `activeStreamMap: Record<string, StreamingSessionData>`, keyed by durable `conversationId` or a provisional client session ID.
 - Streaming runs in the background independently of the active viewport. Switching sessions or selecting `+ New Chat` leaves the existing SSE consumer running, updates that session's state closure, and persists the completed result without blocking the client.
-- The composer and Enter handler use per-chat readiness through `isCurrentChatStreaming = Boolean(activeChatId && activeStreamMap[activeChatId]?.isStreaming)`. Unoccupied chats and `+ New Chat` remain interactive so multiple sessions can run concurrently in one browser tab without reloads.
+- The composer and Enter handler use per-chat readiness through `isCurrentChatStreaming = Boolean(activeStreamMap[activeViewKey]?.isStreaming)`. Unoccupied chats and `+ New Chat` remain interactive so multiple sessions can run concurrently in one browser tab without reloads.
 - Returning to an active background chat reattaches to its live thinking, tool-call, and Swarm Tabs state. Returning to a completed chat hydrates its saved PostgreSQL conversation records.
 - Stream aborts and tab unmounts cancel only the associated client reader and must not contaminate other background sessions.
 
@@ -318,7 +321,7 @@ inclusion: always
 ## System Settings and Autonomous PR Safety Pipeline
 
 - `User.settings` accepts the three operational controls `isolatedContainer`, `autoOpenPRs`, and `strictInvariants`; `strictTypeScript` remains a backward-compatible alias for the invariant gate. Retire `themeMode` and `colorAccent` as cosmetic ghost fields and reject them at the settings API boundary.
-- Stage 4 Sandbox Verification reads `user.settings.isolatedContainer`. When enabled it uses the E2B cloud micro-VM; when disabled it calls `runStaticAstCheck()` directly (never E2B) and records `static_ast_fallback` in the stage tool calls.
+- Stage 4 Sandbox Verification reads `user.settings.isolatedContainer`. When enabled it uses the E2B cloud micro-VM; when disabled it calls `runStaticAstCheck()` directly (never E2B) and records `static_ast_fallback` in the stage tool calls. Stage 4 first runs `checkManifestInvariants()` on the Stage 3 files, then allows up to three verification attempts only when both `isolatedContainer` and `strictInvariants` are on; otherwise it allows one.
 - Stage 5 PR Generation reads `user.settings.autoOpenPRs`. When false it must not create a GitHub branch, commit, or PR; it stores verified diffs as `STAGED` in PostgreSQL and creates an in-app review notification. When true it opens the PR only through the shared `pushGitHubMigrationPr()` engine (`source: "PIPELINE"`), which re-runs the pre-push sandbox gate on the real changed files, commits them, and opens the PR. A retried step reuses the run's existing `PullRequest` row instead of opening a second PR. If the engine fails, the run ends `STAGED` with the sanitized reason so the user can review and push manually.
 - Rebrand the third setting as **AI Command Runner & Multi-Ecosystem Invariant Gate**. It covers TypeScript/TSX, Python, Rust, and Go checks plus the bounded three-attempt, five-step-per-retry AI self-healing flow.
 
@@ -328,7 +331,7 @@ inclusion: always
 
 ## Agent Studio Multi-Chat Streaming and Session Isolation
 
-- `components/agent-studio/agent-studio-view.tsx` and `components/ai/ai-chat-sidebar.tsx` isolate stream state with unique view keys. Saved chats use `viewKey = chatId`; unsaved chats use a regenerated `draftKey = draft-<uuid>` from each `handleNewChat()` call. Singleton draft identifiers such as `__in_flight_new__` are prohibited.
+- `components/agent-studio/agent-studio-view.tsx` and `components/ai/ai-chat-sidebar.tsx` isolate stream state with unique view keys. Saved chats use `viewKey = chatId`; unsaved chats use a regenerated `draftKey = draft-<Date.now()>-<random>` from each `handleNewChat()` call. Singleton draft identifiers such as `__in_flight_new__` are prohibited.
 - Per-chat readiness is `isCurrentChatStreaming = Boolean(activeStreamMap[activeViewKey]?.isStreaming)`. Switching chats or opening a new draft never inherits another session's loader, while background streams continue uninterrupted.
 - `executeStream` and `streamAssistantTurn` perform identity-safe cleanup by deleting a stream only when `activeStreamsRef.current.get(currentAssignedChatId) === initialSession`. A newer stream for the same conversation cannot be erased by an older completion or abort.
 - Clean EOF without an explicit terminal event commits partial assistant text as done. `AbortError` exits silently and must not create a false error bubble.
@@ -413,7 +416,7 @@ inclusion: always
 - `loading.tsx` skeletons cover `/dashboard` (through the `(overview)` route group so dashboard sub-routes keep their own loading states), `/dashboard/profile`, and `/dashboard/settings`.
 - A run is stale only when it is RUNNING/QUEUED and has had no stage start or finish for ten minutes (`STALE_RUN_MS`). Stale runs become FAILED, never COMPLETED.
 - Stage 5 in the `staged` state shows a STAGED badge and a `See Code Diff` link to `/dashboard/migration-studio/review?repo=<id>&job=<id>` on both the automations card and the full pipeline page. These views never write to GitHub; the push happens on the review page. An opened PR shows `View PR #N`.
-- Stage 2 keeps one open finding per repository, file, and package: a repeat sweep refreshes the open finding instead of inserting a duplicate.
+- Stage 2 keeps one open finding per repository, `filePath`, and `symbolName` (status `PENDING` or `PATCHED`): a repeat sweep refreshes the open finding instead of inserting a duplicate.
 
 ## Pull Request Records
 
@@ -453,9 +456,13 @@ inclusion: always
 - Stage 3 and the Migration Studio push both use `updatePackageJsonVersions()`, so the file a reviewer pushes equals the file the pipeline verified. Stage 4 verifies `step3Result.files`; Stage 5 passes `step4Result.verifiedFiles` to `pushGitHubMigrationPr()`, which re-runs the pre-push gate on those exact files. A run with no file changes verifies and pushes nothing.
 - Stage 2 and Stage 3 use the same `MANIFEST_UPGRADE_LIMIT` (5) packages so manifest findings match the PR. Rule findings are capped at `AST_FINDING_LIMIT` (25) per sweep, one per file and rule.
 - Source scanning covers JS/TS only. Python, Rust, and Go repositories still get the Stage 1 manifest audit; their manifest upgrades are listed for review, not edited automatically.
-## Kiro Artifacts and Demo Repository
+- `nextVersionSpec(constraint, version, exact = false)` pins the exact version when `exact` is true (Security Watch downgrades); otherwise it keeps the original `^`/`~` style.
+- Stage 2 parses repository files with the TypeScript compiler API inside the app process (parse only; target code is never executed). Known gap: this parse does not run in the isolated sandbox.
+- `lib/automation/health-score.ts` owns the health score. `computeHealthScore()` returns `100 − 4×codeFindings − 5×deprecatedPackages − 3×majorUpgrades − 1×minorPatchUpgrades`, clamped to 0–100, from Stage 1 and Stage 2 counts. `lib/ai/codebase-doctor.ts` uses the same function and asks Gemini only for a one-sentence summary; Gemini never sets the score.
+- `lib/ast/snippet-edit.ts` `applyExactSnippetEdit()` applies a reviewed finding's `proposedCode` to a source file only when `originalCode` occurs exactly once; every other character stays identical, and JS/TS results are re-parsed and refused if syntax errors increase. The PR engine (`lib/github/push-pr.ts`) and Security Watch code updates use it. It is not an AST codemod; AST recipes are planned in `.kiro/specs/source-codemods`.
+- No push path runs the target repository's own `tsc`, tests, or this project's Vitest suite. Running the target's typecheck is planned (source-codemods Requirement 4).
+## Kiro Artifacts
 
 - `.kiro/agents/spec-auditor.md` is a read-only custom agent that audits checked spec tasks against the code. When it flags an overclaimed task, reword or uncheck the task in the same change and note "Found by spec-auditor"; never edit code just to match a claim without the user's approval.
-- `examples/haunted-repo/` is an intentionally outdated demo repository for judges and the demo video. Its manifest is stored as `package.haunted.json` so GitHub does not raise security alerts on Graft. ESLint ignores `examples/**`, and `tests/haunted-repo.test.ts` asserts the scanner finds exactly the ghosts its README lists; update both together.
 - Stage 2 log lines report only values from that run: files parsed out of the repository's real JS/TS total, per-rule hit counts with the first file and line or the reason a rule did not apply, blast-radius importers, findings saved against Stage 1's outdated total, and Codebase Doctor's node, edge, and health numbers. Never print a fixed sentence in place of a result.
 - Notifications and toasts may use the Kiroween voice ("No ghosts found", "stays buried"), but every message must still say what happened and what to do next. Stage logs and PR bodies stay factual. Keep notification titles that code matches on (`Pull Request Created:`, `Modernization Sweep Completed:`) unchanged.

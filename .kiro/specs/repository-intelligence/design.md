@@ -2,26 +2,32 @@
 
 ## Overview
 
-Repository Intelligence is the user-scoped ingestion foundation for Graft. The current codebase implements the user-relational Prisma schema, protected dashboard queries, repository and scan metadata, and registered Inngest ingestion and deprecation workflows. The public product shell is a four-section session-aware landing page with Hyper Crimson typography and navigation. GitHub OAuth and import, whitelisted source-tree scanning through the GitHub API, Codebase Doctor health scores, the 3D architecture map, and automatic webhooks are implemented. Revision-pinned cloning and per-file AST fingerprints remain future work.
+Repository Intelligence is the user-scoped ingestion foundation for Graft. The current codebase implements the user-relational Prisma schema, protected dashboard queries, repository and scan metadata, and Stage 2 of the `modernizeRepository` pipeline as the only scanner and finding producer. The public product shell is a three-section session-aware landing page (hero, four alternating capability cards, CTA/footer) with Hyper Crimson typography and navigation. GitHub OAuth and import, whitelisted source-tree scanning through the GitHub API, the deterministic health score, the 3D architecture map, and automatic webhooks are implemented. Graph edges are heuristic, not real imports. Revision-pinned cloning and per-file AST fingerprints remain future work.
 
 ## Architecture
 
-A user connects GitHub through OAuth and imports repositories they own. Import registers the Graft webhook and saves the default 12:00 AM local schedule. The scanner reads the source tree through the GitHub API with a strict source whitelist, and the Codebase Doctor computes the health score and saves the 3D architecture graph and file tree on the repository. The Codebase Map, AI Archaeologist, and dashboard telemetry read those records through user-scoped routes.
+A user connects GitHub through OAuth and imports repositories they own. Import registers the Graft webhook and saves the default 12:00 AM local schedule. Pipeline Stage 2 reads the source tree through the GitHub API with a strict source whitelist, parses JS/TS files with the TypeScript compiler API, computes the deterministic health score (`computeHealthScore()`), and has Codebase Doctor rebuild the 3D architecture graph and file tree. Stage 2 saves health and `lastScanAt` only when the tree was read, and the graph only when Doctor rebuilt it. The Codebase Map, AI Archaeologist, and dashboard telemetry read those records through user-scoped routes.
 
 ```mermaid
 flowchart LR
     OA["GitHub OAuth (3-tier identity resolution)"] --> IMP["Repository import"]
     IMP --> WH["Webhook registration"]
     IMP --> SCH["Default schedule"]
-    IMP --> SC["Whitelisted tree scan"] --> DOC["Codebase Doctor"]
-    DOC --> REPO[("Repository: health, graph, file tree")]
+    SCH --> S2["Pipeline Stage 2: whitelisted tree + AST scan"]
+    WH -->|"On Push"| S2
+    RUN["Manual / Agent Studio run"] --> S2
+    S2 --> HS["computeHealthScore()"]
+    S2 --> DOC["Codebase Doctor (graph + file tree)"]
+    HS --> REPO[("Repository: counters, health, lastScanAt, graph, file tree")]
+    DOC --> REPO
     REPO -->|"/api/repositories/[id]/map with isOldMock check"| MAP["Codebase Map and AI Archaeologist"]
     REPO --> DASH["Dashboard telemetry"]
 ```
 
 - Graph nodes come only from whitelisted repository paths; synthetic nodes are never created.
 - Repository lists load only the fields they show; a graph and file tree load only for the opened repository.
-- An unscanned repository never shows a fabricated health score or counts.
+- An unscanned repository (`lastScanAt === null`) never shows a fabricated health score or counts. Only Stage 2 writes `lastScanAt`.
+- When the GitHub tree cannot be read, the graph is empty; there is no sample-path fallback.
 
 ## Components and Interfaces
 
@@ -31,7 +37,7 @@ The dashboard and repository actions call `getVerifiedSession()` from `lib/auth/
 
 ### Repository Registration and Scanning
 
-Repositories are created only by the authenticated Connect Repos import (`POST /api/repositories`), which sets the verified owner. Scanning runs in Stage 2 of the five-stage `modernizeRepository` pipeline: it reads the real repository structure, persists user-owned `DeprecationFinding` records with original and proposed code, and updates the health score and architecture graph through Codebase Doctor.
+Repositories are created only by the authenticated Connect Repos import (`POST /api/repositories`), which sets the verified owner. Scanning runs in Stage 2 of the five-stage `modernizeRepository` pipeline: it reads the real repository structure, parses up to 150 JS/TS files, persists user-owned `DeprecationFinding` records (manifest upgrades with proposed code, flag-only rule hits with `proposedCode` null), writes `outdatedDepsCount` and `deprecatedApisCount` every run, writes the deterministic health score and `lastScanAt` when the tree was read, and saves the architecture graph when Codebase Doctor rebuilt it.
 
 The earlier `ingestRepository` and `scanAstDeprecations` Inngest functions were removed. Nothing in the app sent their events, and they assigned unknown repositories to an arbitrary user and saved hardcoded sample findings.
 
@@ -42,18 +48,23 @@ Repository intelligence now shares the focused landing experience with the publi
 ### Interfaces
 
 ```text
-RepositoryIngestionEvent {
-  repositoryId: string
-  owner: string
-  repoName: string
-  defaultBranch?: string
+ModernizeRequestedEvent {        // "repo/modernize.requested"
+  id: string                     // run-<scanJobId> | sched-run-… | push-…
+  data: { repositoryId: string, scanJobId: string }
+}
+
+HealthSignals {                  // lib/automation/health-score.ts
+  codeFindings: number
+  deprecatedPackages: number
+  majorUpgrades: number
+  minorPatchUpgrades: number
 }
 
 ScanJobResult {
   userId: string
   repositoryId: string
   scanJobId: string
-  status: QUEUED | RUNNING | COMPLETED | FAILED
+  status: QUEUED | RUNNING | COMPLETED | STAGED | FAILED
 }
 
 LandingNavigationState {
@@ -93,7 +104,7 @@ Reprocessing the same repository revision produces equivalent scan metadata and 
 
 ### Property 4: Deterministic Health Score
 
-The health score is deterministic for identical metric inputs.
+The health score is deterministic for identical metric inputs, is always an integer in 0–100, and never rises when a problem is added (`tests/health-and-snippet.test.ts`).
 
 **Validates: Requirements 4.3**
 
@@ -111,11 +122,11 @@ Landing navigation scrolls without adding a hash fragment to the browser URL.
 
 ## Error Handling
 
-Authorization failures stop the workflow before clone. Clone and persistence failures produce retryable `ScanJob` failures with redacted diagnostics. Unsupported or unreadable files produce bounded file-level diagnostics and do not expose source contents. Workspace cleanup runs after success and failure. Duplicate ingestion events reconcile by repository, revision, scan, and path identity.
+Authorization failures stop the workflow before any GitHub read. Persistence failures produce `ScanJob` failures with redacted diagnostics. An unreadable GitHub tree leaves health, `lastScanAt`, and the saved graph unchanged and says so in the Stage 2 log. Unreadable or oversized files are counted in the log and do not expose source contents. Duplicate dispatches are dropped by the event idempotency `id`, and per-repository concurrency keeps one run per repository at a time; repeated findings reconcile by repository, file path, symbol name, and open status. (Planned: reconciliation by revision and fingerprint, and isolated clone cleanup.)
 
 ## Testing Strategy
 
-Test authorization and user isolation with cross-user repository requests. Test the landing navbar at both scroll thresholds, verify the 1% dimension reduction, and assert that navigation leaves `window.location.hash` unchanged. Test the four landing sections, session-aware CTA routing, clean sans-serif font usage, and Hyper Crimson tokens. Test tree filtering, AST fingerprint determinism, health-score purity, retry reconciliation, and the Prisma cascade relations as the ingestion layer is expanded.
+Test authorization and user isolation with cross-user repository requests. Test the landing navbar at both scroll thresholds, verify the 1% dimension reduction, and assert that navigation leaves `window.location.hash` unchanged. Test the three landing sections, session-aware CTA routing, clean sans-serif font usage, and Hyper Crimson tokens. Health-score purity and source-scanner behavior are covered by Vitest and fast-check in `tests/`. Test tree filtering, AST fingerprint determinism (planned), retry reconciliation, and the Prisma cascade relations as the ingestion layer is expanded.
 
 ## Sequence
 
@@ -126,7 +137,8 @@ sequenceDiagram
     participant Auth as getVerifiedSession
     participant Dashboard
     participant Inngest
-    participant Worker as Ingestion Worker
+    participant Worker as modernizeRepository
+    participant GitHub
     participant Prisma
 
     User->>Landing: Open /
@@ -135,9 +147,13 @@ sequenceDiagram
     User->>Dashboard: Open dashboard or sign up
     Dashboard->>Auth: Verify graft_session_token
     Dashboard->>Prisma: Read user-scoped repositories
-    Dashboard->>Inngest: Send repository.ingest
-    Inngest->>Worker: Run registered ingestion steps
-    Worker->>Prisma: Create ScanJob and persist findings
+    Dashboard->>Prisma: Create owned ScanJob (Run Sweep)
+    Dashboard->>Inngest: Send repo/modernize.requested (id run-<scanJobId>)
+    Inngest->>Worker: Run one sweep per repository at a time
+    Worker->>GitHub: Stage 1 manifest + OSV audit
+    Worker->>GitHub: Stage 2 read whitelisted tree, parse JS/TS
+    Worker->>Prisma: Upsert open findings, write counters
+    Worker->>Prisma: Write healthScore + lastScanAt only if tree was read
     Prisma-->>Dashboard: User-scoped scan status
 ```
 
@@ -245,7 +261,7 @@ The Code Files control uses an icon-only ArrowLeft back button followed by the f
 
 ### Dedicated Repository Footer
 
-The footer persists across graph and file views with `min-h-11 max-h-24 overflow-y-auto`, `flex-wrap`, and responsive truncation. Its left side contains repository name, full path, default branch, and language stack. Its right side contains a pulsing green `95% Health`-style badge and `Nightly AST Armed` status. The footer must remain readable and avoid overlap on smaller screens.
+The footer persists across graph and file views with `min-h-11 max-h-24 overflow-y-auto`, `flex-wrap`, and responsive truncation. Its left side contains repository name, full path, default branch, and language stack. Its right side contains a pulsing green `<score>% Health` badge (or `Unscanned` when `lastScanAt` is null) and `Nightly AST Armed` status. The footer must remain readable and avoid overlap on smaller screens.
 
 ### Vertex AI Archaeologist
 
@@ -261,11 +277,11 @@ The sidebar exposes Conversation History and New Conversation controls without d
 
 ### Source Whitelist
 
-`repo-tree-scanner.ts` filters GitHub tree blobs before building the file tree or graph. Dotfiles and dot-directories, lockfiles, build/dependency/cache folders, Markdown, licenses, media, fonts, and source maps are rejected. Only TypeScript, JavaScript, Python, Prisma, and `package.json` source/config paths are eligible. Finding paths must pass the same validation before injection so a database finding cannot reintroduce a forbidden path.
+`repo-tree-scanner.ts` filters GitHub tree blobs before building the file tree or graph. Dotfiles and dot-directories, lockfiles, build/dependency/cache folders, Markdown, licenses, media, fonts, and source maps are rejected. Only `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.py`, `.go`, `.rs`, `.prisma`, and `package.json` paths are eligible. Finding paths pass the same `isStrictCode` check before injection, and join only when the real tree was read, so a database finding cannot reintroduce a forbidden path. When the tree cannot be read, the file tree and graph are empty; there is no sample-path fallback. Known gap: `build3DArchitectureGraph()` links nodes to community hubs and by filename, not by real imports.
 
 ### Cache Invalidation and Unscanned State
 
-Both the map API and server map page apply `isOldMock`: absent or malformed node arrays, fewer than 15 nodes, `.gitignore`, `checkout.tsx`, or missing `z` invalidates persisted graph data. The API regenerates and persists a fresh graph; the page withholds invalid SSR cache data. A repository with `lastScanAt === null` receives no fabricated health or scan counts. The cockpit uses `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders.
+Both the map API and server map page apply `isOldMock`: absent, malformed, or empty node arrays, `.gitignore`, `checkout.tsx`, or missing `z` invalidates persisted graph data. The API regenerates the graph and persists only `architectureGraph` and `fileTree`, and only when the tree was read; the page withholds invalid SSR cache data. Opening the map is not a scan: it never writes `healthScore` or `lastScanAt`, and it returns `healthScore: null` while `lastScanAt` is null. A repository with `lastScanAt === null` receives no fabricated health or scan counts. The cockpit uses `Unscanned`, `Pending First AST Scan`, `Scan Queued`, and `—` placeholders.
 
 ### Auth Sanitization
 
@@ -286,12 +302,12 @@ sequenceDiagram
     User->>Map: Select repository
     Map->>Prisma: Load user-owned graph and lastScanAt
     alt Valid 3D graph cache
-        Prisma-->>Map: Graph with >=15 nodes and x/y/z coordinates
-    else Old or missing graph
+        Prisma-->>Map: Non-empty graph with x/y/z coordinates
+    else Old, empty, or missing graph
         Map->>API: Request authenticated map regeneration
         API->>Scanner: Fetch and whitelist real source paths
-        Scanner-->>API: File tree, 3D nodes, and edges
-        API->>Prisma: Persist graph, tree, health, and lastScanAt
+        Scanner-->>API: File tree, 3D nodes, and heuristic edges (empty if tree unreadable)
+        API->>Prisma: Persist graph and file tree only (health and lastScanAt untouched)
         API-->>Map: Fresh graph data
     end
     Map->>Graph: Render transparent WebGL scene
@@ -302,9 +318,9 @@ sequenceDiagram
 
 ## Modernization Pipeline Integration
 
-Repository Intelligence now feeds a durable `repo/modernize.requested` workflow. Stage 1 audits the repository's ecosystem manifest, Stage 2 traverses real source structure and updates graph/file-tree state, and ScanJob stage logs preserve per-stage duration and tool calls for the Automation Console. The authenticated repository ID remains the ownership boundary for every trigger and stream request.
+Repository Intelligence now feeds a durable `repo/modernize.requested` workflow. Stage 1 audits the repository's ecosystem manifest, Stage 2 traverses real source structure, parses JS/TS files, and writes counters, the deterministic health score, `lastScanAt`, and graph/file-tree state, and ScanJob stage logs preserve per-stage duration and tool calls for the Automation Console. The authenticated repository ID remains the ownership boundary for every trigger and stream request.
 
-`/api/modernize/stream` provides a user-scoped SSE projection of ScanJob stage changes. The automation views consume that stream for the repository overview, schedule page, and full pipeline diagnostics without browser-side interval polling. The pipeline can surface dependency audit output, AST/Doctor findings, Vertex codemod output, syntax-invariant verification, and GitHub branch-head metadata while future branch mutation and PR reconciliation remain separate gates.
+`/api/modernize/stream` provides a user-scoped SSE projection of ScanJob stage changes. The automation views consume that stream for the repository overview, schedule page, and full pipeline diagnostics without browser-side interval polling. The pipeline surfaces dependency audit output, AST/Doctor findings, the Stage 3 manifest edit and upgrade notes, Stage 4 invariant and sandbox verification, and Stage 5 results: a STAGED run by default, or a PR opened through the shared PR engine when `autoOpenPRs === true`.
 
 ## Current Cockpit Route and Account Architecture
 
@@ -312,19 +328,19 @@ The active cockpit route hierarchy uses `/dashboard/codebase-map`, `/dashboard/m
 
 The persistent dashboard shell mounts the fixed sidebar and navbar for every current sub-route. Profile and settings remain user-scoped server-rendered entry points. `/api/search` provides authenticated repository/finding/navigation discovery, and UploadThing's profile image router binds CDN uploads to the verified user.
 
-The Prisma `User` model currently stores `bio` and JSON `settings` in addition to identity and OAuth fields. Settings contain `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` with dark/crimson defaults. The root layout and globals enforce permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and view-level `pb-8` breathing room.
+The Prisma `User` model currently stores `bio` and JSON `settings` in addition to identity and OAuth fields. Settings contain `isolatedContainer` (default true), `autoOpenPRs` (default false), and `strictInvariants` (default true); the settings route also writes `strictTypeScript` as a compatibility alias. `User` has no `role` column; the profile "role" field edits `bio` (known gap). The root layout and globals enforce permanent dark mode, Hyper Crimson tokens, global crimson scrollbars, and view-level `pb-8` breathing room.
 
 ## Shared Real-Code Inspection and AI Grounding
 
 Repository intelligence now shares `repo-file-tools` with Agent Studio and Sidebar Archaeologist. The boundary resolves owned repositories, lists verified paths, searches real source lines and findings, reads GitHub files in bounded ranges/batches, and constructs grounded context from package.json, graph edges, findings, and retrieved files. AI-inspected file lists are normalized by `tab-streamer` and drive simultaneous graph halos and file-tree expansion/highlighting.
 
-The Sidebar Archaeologist receives eleven shared codebase/security/sandbox tools through `createSharedArchaeologyTools`; the guarded security-fix writer and sandbox command input remain gated and must be withheld from Sidebar requests where appropriate. Agent Studio composes the shared set with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.
+The Sidebar Archaeologist receives eleven shared codebase/security/sandbox tools through `createSharedArchaeologyTools`, including `apply_security_fix_pr`, which only creates a pending approval card, and `verify_code_in_sandbox`, which accepts no free-form command. Agent Studio composes the shared set with nine Studio-only operations. Raw conversation history uses the latest 15 turns without compaction. Workspace search covers repositories, findings, scan jobs, and navigation, while universal search supports code, docs, general, and news modes.
 
 ## Security Watch and Hydrated Dashboard Telemetry
 
 `VulnerabilityReport` adds a one-to-one user/repository security snapshot to Repository Intelligence. The dashboard SSR loader and `/api/dashboard` aggregate repository health, findings, ScanJobs, notifications, conversations, graph counts, and vulnerability reports into `DashboardCockpitData`. Security metrics are null-safe for unscanned repositories and include at-risk repositories, risk scores, and remediation action counts.
 
-Security Watch runs asynchronous Next.js `after()` audits, while the durable Inngest modernization pipeline remains intact. `/api/modernize/stream/active` is an on-demand SSE stream for active ScanJobs: it emits `snapshot`, recovers stale RUNNING/QUEUED jobs after three minutes, emits `idle` when no active jobs remain, and closes to avoid idle database-pool pressure. The dashboard carousel uses SSR `initialNowMs` and deferred client-clock synchronization to avoid hydration mismatches.
+Security Watch runs asynchronous Next.js `after()` audits, while the durable Inngest modernization pipeline remains intact. `/api/modernize/stream/active` is an on-demand SSE stream for active ScanJobs: it emits `snapshot`, recovers stale RUNNING/QUEUED jobs after ten minutes without stage progress (`STALE_RUN_MS`), emits `idle` when no active jobs remain, and closes to avoid idle database-pool pressure. The dashboard carousel uses SSR `initialNowMs` and deferred client-clock synchronization to avoid hydration mismatches.
 
 The authenticated GitHub webhook handles signed Dependabot/security/push events and schedules the same user-owned vulnerability audit. Repositories in "On Push" mode run one full 5-stage sweep per default-branch push instead. Security Watch and the dashboard share `graft:fetch-notifications` refresh events without replacing durable Notification history.
 

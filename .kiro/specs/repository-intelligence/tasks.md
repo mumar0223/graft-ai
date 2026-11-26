@@ -33,7 +33,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 7.1 Verify webhook signatures and dispatch user-scoped sweeps.
   - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace. (Files are read from the GitHub tree and contents APIs, whitelisted, and parsed in Stage 2; there is no isolated clone or file fingerprint yet.)
 - [x] 8. Implement health-score calculation and durable scan reconciliation.
-  - [ ] 8.1 Calculate and persist deterministic health scores. (Today the score is a Gemini estimate clamped to 60-99, with a formula fallback; a deterministic score is open. Found by spec-auditor.)
+  - [x] 8.1 Calculate and persist deterministic health scores. (Built: `computeHealthScore()` in `lib/automation/health-score.ts` subtracts fixed weights per counted problem; Stage 2 persists it only when the real tree was read, and Gemini writes only a one-sentence summary. Found by spec-auditor.)
   - [x] 8.2 Add retry-safe diagnostics and dashboard progress history.
 
 - [x] 9. Harden the shared database and session runtime.
@@ -66,13 +66,14 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 12.6 Implement the multi-agent Vertex AI Archaeologist sidebar with `@ai-sdk/google-vertex` and Gemini 3.7 Flash, conversation history, new conversation, sticking edge tabs, sidebar-confined history sheet, accumulated streaming text, and conditional SwarmTabs.
   - [x] 12.7 Harden React 19 and Next.js 16 Markdown/HTML hydration with react-markdown v10-safe code detection, unwrapped pre nodes, and div paragraph blocks.
 
-- [x] 13. Harden the 3D Codebase Architecture Map, AST scanner, cache invalidation, unscanned metrics, and auth error shield.
+- [ ] 13. Harden the 3D Codebase Architecture Map, AST scanner, cache invalidation, unscanned metrics, and auth error shield.
   - [x] 13.1 Implement hardware-accelerated 3D WebGL architecture visualization using Three.js and OrbitControls.
   - [x] 13.2 Implement real-time 3D raycasting hover tooltips and camera click-to-focus.
-  - [ ] 13.3 Implement strict real-code path filtering that eliminates `.gitignore`, lockfiles, build output, media, and synthetic symbol spam. (Real tree paths are whitelisted. Open: remove the sample-path fallback used when the GitHub tree is unreachable, whitelist injected finding paths, and build graph edges from real imports. Found by spec-auditor.)
-  - [x] 13.4 Implement automated PostgreSQL cache invalidation for outdated/mock graph schemas, including missing `z` coordinates.
-  - [ ] 13.5 Implement zero-hardcoded metrics for newly imported repositories with `Unscanned` and em-dash states. (The placeholders render while `lastScanAt` is null. Open: `lastScanAt` is set when a sweep is dispatched or the map opens, and `healthScore` defaults to 95. Found by spec-auditor.)
+  - [x] 13.3 Implement strict real-code path filtering that eliminates `.gitignore`, lockfiles, build output, media, and synthetic symbol spam. (Real tree paths and injected finding paths pass the same `isStrictCode` whitelist; an unreadable tree gives an empty graph. Found by spec-auditor.)
+  - [x] 13.4 Implement automated PostgreSQL cache invalidation for outdated/mock graph schemas, including empty graphs and missing `z` coordinates.
+  - [x] 13.5 Implement zero-hardcoded metrics for newly imported repositories with `Unscanned` and em-dash states. (Built: only Stage 2 writes `lastScanAt`, after reading the real tree; the trigger, webhook, scheduled sweep, and map routes no longer set it. Unscanned repositories show `Unscanned` in the automations overview and Agent Studio selector; the schema default `healthScore` 95 is never shown while `lastScanAt` is null on those surfaces. Found by spec-auditor.)
   - [x] 13.6 Implement dual-layer auth error sanitization shielding internal stack traces, paths, hostnames, and raw database diagnostics.
+  - [ ] 13.7 Build graph edges from real imports. (Edges are community-hub and filename heuristics in `build3DArchitectureGraph()`; Stage 2's `importersByPackage` is the starting point.)
 
 - [x] 14. Integrate real-time modernization orchestration with repository intelligence.
   - [x] 14.1 Persist five-stage ScanJob progress from dependency auditing through PR-generation metadata.
@@ -87,14 +88,14 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
 
 - [x] 16. Implement profile, settings, global search, upload, and finalized cockpit infrastructure.
   - [x] 16.1 Synchronize the active Codebase Map and Migration Studio route namespaces and retire legacy route references.
-  - [x] 16.2 Add protected Developer Profile view with editable identity/role, read-only OAuth fields, telemetry, crop, and UploadThing CDN avatar flow.
+  - [x] 16.2 Add protected Developer Profile view with editable identity/role, read-only OAuth fields, telemetry, crop, and UploadThing CDN avatar flow. (The "role" field edits `bio`; `User` has no `role` column yet.)
   - [x] 16.3 Add protected Settings view with debounced `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` persistence, accepting `strictTypeScript` as a compatibility alias.
   - [x] 16.4 Add Cmd/Ctrl+K and click-open command search across user-owned repositories, findings, and navigation.
   - [x] 16.5 Lock the application to permanent dark Hyper Crimson mode with global crimson scrollbars and standardized `pb-8` dashboard rhythm.
 
 - [x] 17. Refine Agent Studio repository intelligence interactions.
-  - [x] 17.1 Persist in-chat repository confirmation across reloads. (The detail card's telemetry is placeholder until repository counters are written and unscanned repositories are suppressed. Found by spec-auditor.)
-  - [x] 17.2 Stream Codebase Doctor topology and health into a dedicated architecture Swarm Tab.
+  - [x] 17.1 Persist in-chat repository confirmation across reloads. (The detail card now shows real counters written by Stage 2, and unscanned repositories show `Unscanned` with zero counts instead of a default score. Found by spec-auditor.)
+  - [x] 17.2 Stream Codebase Doctor topology and a dependency-only health estimate into a dedicated architecture Swarm Tab. (Open: the tab does not count code findings or reuse the saved Stage 2 score, and its edge label and next-step bullets are fixed text. Found by spec-auditor.)
   - [x] 17.3 Preserve user-owned conversation, repository selector, and notification presentation boundaries.
 
 - [x] 18. Integrate grounded shared repository inspection into Repository Intelligence.
@@ -119,7 +120,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 20.7 Add dynamic GitHub connection state to `DashboardNavbar`, toggling between `Connect GitHub` and the connected-repository count pill.
 - [x] 21. Load map and dashboard data on demand.
   - [x] 21.1 Load the graph and file tree only for the opened repository and count findings and graph nodes in Postgres.
-  - [x] 21.2 Show accurate dashboard telemetry: deduplicated findings, real pull-request counts, uncapped run totals, local-day timeline, and the real next run. (Open: the outdated-dependency total reads a counter nothing writes, and a push marks every open finding in a pushed file as PR_OPENED. Found by spec-auditor.)
+  - [x] 21.2 Show accurate dashboard telemetry: deduplicated findings, real pull-request counts, uncapped run totals, local-day timeline, and the real next run. (The outdated-dependency total now reads `outdatedDepsCount`, which Stage 2 writes every run. Open: a push with explicit files marks every open finding in a pushed file as PR_OPENED, in `lib/github/push-pr.ts`. Found by spec-auditor.)
 
 ## Notes
 
@@ -243,7 +244,8 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
         "13.3",
         "13.4",
         "13.5",
-        "13.6"
+        "13.6",
+        "13.7"
       ]
     },
     {

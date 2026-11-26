@@ -81,7 +81,7 @@ export default async function CodebaseMapPage({
   const isOldMock =
     !savedNodes ||
     !Array.isArray(savedNodes) ||
-    savedNodes.length < 15 ||
+    savedNodes.length === 0 ||
     savedNodes.some((n) => n.name === ".gitignore" || n.name === "checkout.tsx" || n.z === undefined);
 
   const initialMapData: InitialMapData | null =

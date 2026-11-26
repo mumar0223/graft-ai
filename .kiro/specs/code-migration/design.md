@@ -2,7 +2,7 @@
 
 ## Overview
 
-Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers repository ingestion, deprecation scanning, nightly fan-out, and pull-request verification in Inngest. It also provides dual-layer sessions, Prisma 7 user relations, the protected dashboard cockpit, and a focused three-part Hyper Crimson landing experience: the flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA card with the multi-column dark footer. The durable five-stage pipeline (dependency audit, source and AST scan, Vertex AI diff synthesis, E2B or static AST verification, and PR generation), staged review in Migration Studio, and authorized pull requests through the shared PR engine are implemented.
+Code Migration coordinates Graft's implemented modernization workflow boundaries and product shell. The current codebase registers four Inngest functions: `modernizeRepository` (the five-stage pipeline), `scheduledRepositorySweep`, the `nightlyModernizationCron` schedule keeper, and `verifyPullRequest`. It also provides dual-layer sessions, Prisma 7 user relations, the protected dashboard cockpit, and a focused three-part Hyper Crimson landing experience: the flagship Agent Studio hero, four alternating capability cards, and the upgraded CTA card with the multi-column dark footer. The durable five-stage pipeline (dependency and OSV audit; TypeScript-AST source scan, deterministic health, and graph; structural package.json edit with Gemini upgrade notes; manifest invariant check plus E2B or static AST verification; and STAGED review or PR generation), staged review in Migration Studio, and authorized pull requests through the shared PR engine are implemented. AST recipes for source code are planned (`.kiro/specs/source-codemods`).
 
 ## Architecture
 
@@ -34,7 +34,7 @@ Every repository has exactly one schedule (default: daily at 12:00 AM in the use
 
 ### Registered Workflow Functions
 
-- `modernizeRepository` runs the five-stage pipeline for `repo/modernize.requested`. Stage 2 scans the real repository structure and persists user-owned deprecation findings with `originalCode` and `proposedCode`.
+- `modernizeRepository` runs the five-stage pipeline for `repo/modernize.requested` with `concurrency: { key: "event.data.repositoryId", limit: 1 }`. Every sender sets an idempotency `id` (`run-<scanJobId>` for the manual trigger and Agent Studio, `sched-run-…` for scheduled sweeps, `push-…` for On Push). Stage 2 scans the real repository structure and persists user-owned deprecation findings with `originalCode` and `proposedCode` (null for flag-only rule hits).
 - `nightlyModernizationCron` re-arms the next 24 hours of schedule alarms and re-queues overdue ones. It starts no scans itself.
 - `scheduledRepositorySweep` runs one repository's scheduled occurrence from its delayed `repository/scheduled.sweep` event.
 - `verifyPullRequest` is registered for `pr/verify` events and reports the persisted Stage 4 receipt.
@@ -42,15 +42,15 @@ Every repository has exactly one schedule (default: daily at 12:00 AM in the use
 
 ### AST Recipe Registry
 
-The planned registry maps finding rule IDs to Babel or TypeScript Compiler API recipes. A recipe receives a revision-pinned source file and approved finding context, then returns transformed syntax or a safe refusal. Regex replacement is prohibited.
+The planned registry maps finding rule IDs to Babel or TypeScript Compiler API recipes. A recipe receives a revision-pinned source file and approved finding context, then returns transformed syntax or a safe refusal. Regex replacement is prohibited. Today no recipe exists: `package.json` is edited by `updatePackageJsonVersions()`, and a user-approved source snippet is applied by `applyExactSnippetEdit()` (exact-once match, every other character unchanged, refused if JS/TS syntax errors increase).
 
 ### Verification Sandbox
 
-The planned sandbox parses changed files, runs isolated unit and regression suites, and runs `npx tsc --noEmit`. It applies timeouts, resource limits, cleanup, and diagnostic redaction.
+Stage 4 runs `checkManifestInvariants()` on the exact Stage 3 files, then `verifyAndSelfHealWithE2B()` in an E2B micro-VM (Node/TypeScript parse, Python `compile()`, `cargo check`, or `go vet`) or `runStaticAstCheck()` when `isolatedContainer` is off. It applies timeouts, cleanup, and diagnostic redaction. Planned: run the target repository's own unit and regression suites and `tsc --noEmit` (source-codemods Requirement 4).
 
 ### GitHub Branch and Pull Request Adapter
 
-The planned adapter verifies repository authorization, creates or reconciles an idempotent branch and commit, and creates or updates a pull request only after every validation gate passes.
+`pushGitHubMigrationPr()` in `lib/github/push-pr.ts` verifies repository authorization and token scope, reads the default branch head, re-runs the pre-push gate on the exact files, creates the branch, commit, and pull request (or a fork-based PR), and records a `PullRequest` row. A retried Stage 5 reuses the run's existing PR. Planned: general branch and PR reconciliation, rollback metadata, and branch cleanup.
 
 ### Product and Session Interfaces
 
@@ -60,9 +60,9 @@ The public landing page passes `getVerifiedSession()` into `LandingNavbar`, whic
 
 ```text
 ModernizationEvents {
-  repo/modernize.requested
-  repository/scheduled.sweep
-  modernization/patch.generate
+  repo/modernize.requested       // id: run-<scanJobId> | sched-run-… | push-…
+  repository/scheduled.sweep     // id: sched-<repositoryId>-<ms>
+  modernization/patch.generate   // typed in lib/inngest/client.ts; no function handles it
   pr/verify
 }
 
@@ -75,19 +75,21 @@ MigrationJob {
   idempotencyKey: string
 }
 
-ValidationResult {
-  syntaxPassed: boolean
-  testsPassed: boolean
+ValidationResult {               // planned shape; Stage 4 stores passed, attempts,
+  syntaxPassed: boolean          // maxAttempts, mode, verifiedFiles, and
+  testsPassed: boolean           // exitCode/stderr/failedFiles diagnostics today
   typecheckPassed: boolean
   diagnostics: string[]
 }
 ```
 
+`MigrationJob.findingIds`, `sourceRevision`, and `ValidationResult.testsPassed`/`typecheckPassed` are planned fields; they are not stored today.
+
 ## Data Models
 
 - `User` owns the repository, scan, finding, and migration access boundary.
 - `Repository` identifies the monitored target and belongs to one user.
-- `ScanJob` transitions through `QUEUED`, `RUNNING`, `COMPLETED`, or `FAILED` and belongs to one user and repository.
+- `ScanJob` transitions through `QUEUED`, `RUNNING`, and then `COMPLETED` (PR opened), `STAGED` (verified, waiting for review), or `FAILED`, and belongs to one user and repository.
 - `DeprecationFinding` belongs to one user and repository, optionally references a scan job, and stores `originalCode` and `proposedCode`.
 - Future patch metadata stores source revision, finding IDs, rule IDs, fingerprints, tool versions, unified diff, and reversibility information.
 - Future validation metadata stores syntax, test, typecheck, sandbox, and redacted diagnostic outcomes.
@@ -114,7 +116,7 @@ A patch changes only files and findings approved for the migration job.
 
 ### Property 4: Deterministic Patch Identity
 
-Applying a migration to the same revision with the same rule and tool version produces the same patch identity and unified diff.
+Applying a migration to the same revision with the same rule and tool version produces the same patch identity and unified diff. (Planned for stored patches; today the `package.json` edit is deterministic and covered by fast-check properties.)
 
 **Validates: Requirements 1.2**
 
@@ -138,7 +140,7 @@ Retrying a migration reconciles the same job, branch, commit, and pull request i
 
 ## Error Handling
 
-Unsupported syntax yields a review-required refusal and leaves the source unchanged. Parse, test, or typecheck failures mark the job `FAILED`, persist only redacted diagnostics, and prevent branch publication. GitHub authorization failures stop before writes. Network and transient database failures may retry with the same idempotency key. Sandboxed workspaces and temporary credentials are cleaned up on every path.
+Unsupported syntax yields a review-required refusal and leaves the source unchanged. A manifest invariant or sandbox verification failure marks the job `FAILED`, persists only redacted diagnostics, creates a WARNING notification, and prevents branch publication. A PR engine failure after a passing Stage 4 leaves the run `STAGED` with the sanitized reason. GitHub authorization failures stop before writes. Network and transient database failures may retry with the same idempotency key. Sandboxed workspaces and temporary credentials are cleaned up on every path.
 
 ## Testing Strategy
 
@@ -149,11 +151,12 @@ Test the three landing sections, flagship Agent Studio hero, four alternating ca
 ```mermaid
 stateDiagram-v2
     [*] --> QUEUED
-    QUEUED --> RUNNING: worker claims idempotency key
-    RUNNING --> COMPLETED: patch verified
-    RUNNING --> FAILED: parse, test, or typecheck failure
-    FAILED --> QUEUED: safe retry requested
-    COMPLETED --> COMPLETED: reconcile existing result
+    QUEUED --> RUNNING: one run per repository (concurrency key)
+    RUNNING --> STAGED: verified, autoOpenPRs off or PR engine failed
+    RUNNING --> COMPLETED: verified and PR opened
+    RUNNING --> FAILED: invariant or sandbox failure, or 10 min without stage progress
+    STAGED --> COMPLETED: PR opened from Migration Studio for this run
+    COMPLETED --> COMPLETED: retried Stage 5 reuses the existing PR
 ```
 
 ## Scheduled Sweep Sequence
@@ -163,28 +166,29 @@ sequenceDiagram
     participant Alarm as Inngest Delayed Event
     participant Dispatcher as scheduledRepositorySweep
     participant Prisma
-    participant Worker as Migration Workers
-    participant AST as AST Recipe Registry
-    participant Sandbox
+    participant Worker as modernizeRepository
+    participant Sandbox as E2B or static AST check
+    participant Engine as pushGitHubMigrationPr
     participant GitHub
-    participant PR as Pull Request
 
     Alarm->>Dispatcher: repository/scheduled.sweep at the saved UTC time
     Dispatcher->>Prisma: Validate and claim this occurrence, queue the next one
-    Dispatcher->>Worker: Dispatch the repository migration job
-    Worker->>Prisma: Claim ScanJob as RUNNING
-    Worker->>AST: Apply approved AST recipes
-    AST-->>Worker: Proposed source changes
-    Worker->>Worker: Generate deterministic unified diff
-    Worker->>Sandbox: Validate syntax, tests, and npx tsc --noEmit
-    alt All gates pass
-        Worker->>GitHub: Push authorized branch
-        GitHub-->>Worker: Commit and branch reference
-        Worker->>GitHub: Create or reconcile PR
-        GitHub-->>PR: Reviewable migration
-        Worker->>Prisma: Mark ScanJob COMPLETED
-    else Any gate fails
-        Worker->>Prisma: Mark ScanJob FAILED with safe diagnostics
+    Dispatcher->>Worker: repo/modernize.requested (id sched-run-…)
+    Worker->>Prisma: ScanJob RUNNING
+    Worker->>Worker: Stage 1 manifest drift + OSV audit
+    Worker->>Prisma: Stage 2 AST scan, findings, counters, health + lastScanAt, graph
+    Worker->>Worker: Stage 3 updatePackageJsonVersions() + Gemini upgrade notes
+    Worker->>Worker: Stage 4 checkManifestInvariants()
+    Worker->>Sandbox: Verify the exact Stage 3 files
+    alt Verification fails
+        Worker->>Prisma: ScanJob FAILED, WARNING notification, redacted diagnostics
+    else Verified, autoOpenPRs off
+        Worker->>Prisma: ScanJob STAGED for Migration Studio review
+    else Verified, autoOpenPRs on
+        Worker->>Engine: step4Result.verifiedFiles
+        Engine->>Sandbox: Second pre-push gate run
+        Engine->>GitHub: Branch, commit, PR
+        Engine->>Prisma: PullRequest row, ScanJob COMPLETED
     end
 ```
 
@@ -204,11 +208,11 @@ The dashboard intentionally removes AI chat surfaces, prompt inputs, model badge
 
 `modernizeRepository` is triggered by `repo/modernize.requested` and records a durable five-stage ScanJob lifecycle:
 
-1. **Dependency Sentinel** discovers supported manifests and audits live registries.
-2. **Deep AST Archaeologist & Codebase Doctor** scans real source structure, persists findings, updates graph/file-tree state, and records health.
-3. **AI Codemod Synthesizer** grounds Google Vertex AI Gemini Flash generation in the detected ecosystem and manifest, returning a unified diff artifact.
-4. **Isolated Sandbox Verification** parses the synthesized patch with the TypeScript compiler API and records syntax invariant results.
-5. **Autonomous PR Generation** verifies the authenticated GitHub default branch head, derives a modernization branch and PR summary, and records the generation metadata.
+1. **Dependency Sentinel** discovers supported manifests, audits live registries, runs the OSV audit, and returns `outdatedCount`, `majorDriftCount`, and `deprecatedCount`.
+2. **Deep AST Archaeologist & Codebase Doctor** parses up to 150 JS/TS files with the TypeScript compiler API (three rules, flag-only), records import blast radius, persists findings, writes counters every run, writes the deterministic health score and `lastScanAt` only when the tree was read, and writes the graph only when Codebase Doctor rebuilt it. Parsing runs in the app process, not the sandbox (known gap).
+3. **AI Codemod Synthesizer** builds the updated `package.json` with `updatePackageJsonVersions()` for up to five packages and asks Gemini for upgrade notes grounded in Stage 2's importing files. Non-`package.json` manifests are listed for review, not edited.
+4. **Isolated Sandbox Verification** runs `checkManifestInvariants()` and then the E2B ecosystem check (or the static AST check) on the exact Stage 3 files, with up to three attempts when `isolatedContainer` and `strictInvariants` are both on and one otherwise.
+5. **Autonomous PR Generation** ends `STAGED` unless `autoOpenPRs === true`; then it passes `step4Result.verifiedFiles` to `pushGitHubMigrationPr()`, which verifies the default branch head, re-runs the pre-push gate, and opens the PR. It aborts with no write when Stage 4 failed.
 
 Every stage measures its own duration with `Date.now()` and writes `stageLogs.stepN.duration`, logs, tool calls, stage, and status. Stage selection in the UI is governed by `userSelectedStageRef`, so a manual choice is not overwritten by incoming stage progress.
 
@@ -237,13 +241,19 @@ sequenceDiagram
 
     Operator->>Automations: Select repository and run sweep
     Automations->>Trigger: Create owned ScanJob
-    Trigger->>Inngest: Send repo/modernize.requested
-    Inngest->>ScanJob: Run Dependency Sentinel
-    Inngest->>ScanJob: Run AST Archaeologist and Doctor
-    Inngest->>ScanJob: Run Vertex AI Codemod Synthesizer
-    Inngest->>ScanJob: Run Sandbox Verification
-    Inngest->>GitHub: Verify default branch head
-    Inngest->>ScanJob: Persist stage 5 metadata and completion
+    Trigger->>Inngest: Send repo/modernize.requested (id run-<scanJobId>)
+    Inngest->>ScanJob: Stage 1 dependency + OSV audit
+    Inngest->>ScanJob: Stage 2 AST scan, counters, health, graph
+    Inngest->>ScanJob: Stage 3 manifest edit + upgrade notes
+    Inngest->>ScanJob: Stage 4 invariant check + E2B/static verification
+    alt autoOpenPRs on and Stage 4 passed
+        Inngest->>GitHub: PR engine: branch head, second gate run, branch, PR
+        Inngest->>ScanJob: COMPLETED with PR link
+    else autoOpenPRs off
+        Inngest->>ScanJob: STAGED for review
+    else Stage 4 failed
+        Inngest->>ScanJob: FAILED, no GitHub write
+    end
     SSE-->>Automations: message snapshots and done event
     Automations-->>Operator: Live stage logs and duration diagnostics
 ```
@@ -262,13 +272,13 @@ The action bar sits directly on `#09060C`, uses a single ChevronLeft back contro
 
 ### GitHub Push and Vertex Synthesis
 
-`POST /api/migrations/synthesize` verifies finding ownership, calls the Vertex model, persists `proposedCode`, and marks the finding PATCHED. `POST /api/migrations/push` verifies repository ownership, resolves the default branch SHA, creates a `graft/modernize-*` branch, opens a GitHub PR, marks findings PR_OPENED, updates a ScanJob summary, and creates a SUCCESS notification. The PR body includes E2B, TypeScript, and AST verification receipts.
+`POST /api/migrations/synthesize` verifies finding ownership, calls the Vertex model, persists `proposedCode`, and marks the finding PATCHED. `POST /api/migrations/push` calls `pushGitHubMigrationPr()` with `source: "REVIEW"`. The engine verifies repository ownership, resolves the default branch SHA, applies `package.json` findings with `updatePackageJsonVersions()` and source findings with `applyExactSnippetEdit()`, runs the pre-push gate, creates a `graft/modernize-*` branch, opens a GitHub PR, marks findings PR_OPENED, updates a ScanJob summary, and creates a SUCCESS notification. The PR body ends with the verifier's badge line (E2B or static fallback).
 
 ### E2B Pipeline and Notifications
 
-Stages 1–5 update ScanJob stage/status before execution and persist stage-specific logs, tool calls, and durations. Stage 4 uses an E2B Cloud Micro-VM with candidates under `/home/user/repo/<path>` (cloned repository) or `/home/user/workspace/<path>` (scratch workspace) when available, then records the zero-error verification receipt or a fallback AST result. Stage 5 persists real branch/PR metadata when GitHub succeeds. The workflow completion path creates a SUCCESS notification; `onFailure` creates an ERROR notification.
+Stages 1–5 update ScanJob stage/status before execution and persist stage-specific logs, tool calls, and durations. Stage 4 uses an E2B Cloud Micro-VM with candidates under `/home/user/repo/<path>` (cloned repository) or `/home/user/workspace/<path>` (scratch workspace) when available, then records the zero-error verification receipt or a fallback AST result. Stage 5 persists real branch/PR metadata when `autoOpenPRs === true` and GitHub succeeds; otherwise the run is STAGED. The workflow completion path creates a SUCCESS notification, a sandbox rejection creates a WARNING notification, and `onFailure` creates an ERROR notification.
 
-`GET /api/modernize/stream` accepts a repository or targeted job, emits state over SSE, recovers stale RUNNING jobs after three minutes, and closes with `done`. Pipeline clients maintain a live active-stage timer, switch to a newly triggered scan job via `connectSse(targetJobId)`, reset state when repositories change, and dispatch `graft:fetch-notifications` on terminal events.
+`GET /api/modernize/stream` accepts a repository or targeted job, emits state over SSE, recovers stale RUNNING jobs after ten minutes without stage progress (`STALE_RUN_MS`), and closes with `done`. Pipeline clients maintain a live active-stage timer, switch to a newly triggered scan job via `connectSse(targetJobId)`, reset state when repositories change, and dispatch `graft:fetch-notifications` on terminal events.
 
 ### Notification Contract
 
@@ -311,7 +321,7 @@ The active route contract is:
 
 Retired `/dashboard/map`, `/dashboard/migrations`, and `/dashboard/migrations/review` paths must not be used in navigation, notifications, map migration handoffs, automation completion toasts, or command-search navigation.
 
-`CommandSearchDialog` opens from the 64px navbar with Cmd/Ctrl+K or click, debounces `/api/search`, and returns authenticated repositories, deprecation findings, and quick-navigation destinations. UploadThing's authenticated `profileImage` route handles image CDN persistence. `User.settings` stores `isolatedContainer`, `autoOpenPRs`, and `strictTypeScript` preferences.
+`CommandSearchDialog` opens from the 64px navbar with Cmd/Ctrl+K or click, debounces `/api/search`, and returns authenticated repositories, deprecation findings, and quick-navigation destinations. UploadThing's authenticated `profileImage` route handles image CDN persistence. `User.settings` stores `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` preferences; the settings route also writes `strictTypeScript` as a compatibility alias.
 
 ## Dark Theme and Layout Contract
 
@@ -365,7 +375,7 @@ A normal turn creates one user row and one assistant row. A repository selector 
 
 `buildGroundedRulesBlock` injects zero-hallucination citation and formatting rules into all subagents. `buildRawConversationMessages` supplies the latest 15 raw persisted turns without compaction. `searchWorkspaceEntities` powers both `/api/search` and the Studio `search_workspace` tool, while `universalSearch` supports code, general, docs, and news modes with 8-second provider timeouts.
 
-`pushGitHubMigrationPr` is the shared GitHub write engine. It resolves an owned repository/token, reads base branch/tree, applies explicit file edits or staged finding replacements, creates blobs/tree/commit/branch/PR, updates matched findings, updates an owned ScanJob, and creates a Notification. The tool system prompt and tool description enforce explicit user intent before invocation.
+`pushGitHubMigrationPr` is the shared GitHub write engine. It resolves an owned repository/token, reads base branch/tree, applies explicit file edits or staged findings (structural `package.json` edit, strict exact-once snippet edit for source files), runs the pre-push gate, creates blobs/tree/commit/branch/PR, updates matched findings, updates an owned ScanJob, and creates a Notification. AI tools never call it directly: `push_to_github_pr` creates a pending approval card, and the engine runs after a server-verified click. It runs without a click only from Stage 5 and webhook remediation when `autoOpenPRs === true`. Known gap: a push with explicit files marks every open finding in a pushed file PR_OPENED.
 
 ## Rendering and Inspection Parity
 

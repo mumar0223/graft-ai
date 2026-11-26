@@ -2,7 +2,7 @@
 
 ## Overview
 
-Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, Stage 2 finding persistence in the five-stage pipeline, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Multi-ecosystem dependency auditing against live registries, OSV vulnerability analysis in Security Watch, and verified remediation pull requests are implemented. Source-level findings currently come from manifest drift and the Codebase Doctor scan.
+Dependency Modernization analyzes user-owned repository findings for Pages Router, React 19, Next.js 16, and Prisma 7 migration work. The current codebase implements the user-relational `DeprecationFinding` model, original/proposed code fields, Stage 2 finding persistence in the five-stage pipeline, repository counters, and a focused landing page with four alternating capability cards plus a high-conversion CTA/footer surface. Multi-ecosystem dependency auditing against live registries, OSV vulnerability analysis in Security Watch, and verified remediation pull requests are implemented. Findings come from Stage 1 manifest drift (manifest upgrade findings) and from Stage 2's TypeScript compiler API scan of up to 150 JS/TS files, which flags three rules: `react/dom-render` (React 18+), `next/router-in-app-dir`, and `node/new-buffer`. Rule hits are flag-only (`proposedCode` null).
 
 ## Architecture
 
@@ -33,15 +33,15 @@ The planned resolver reads package manifests and lockfiles, normalizes requested
 
 ### AST Visitor Registry
 
-The planned registry maps a stable rule ID to a parser mode, visitor, severity policy, and migration reference. Visitors use Babel or the TypeScript Compiler API and match semantic nodes instead of formatted source text.
+The planned registry maps a stable rule ID to a parser mode, visitor, severity policy, and migration reference. Visitors use Babel or the TypeScript Compiler API and match semantic nodes instead of formatted source text. Today `lib/ast/source-scanner.ts` holds the three detection rules with stable IDs and version gates; severity policy and migration references are not built.
 
 ### Scan Workflow
 
-Findings are produced by Stage 2 (Deep AST Archaeologist) of the `modernizeRepository` pipeline, which runs with per-repository concurrency. It turns Stage 1's outdated packages into one open finding per repository, file, and package, refreshes an existing open finding instead of duplicating it, and updates health and the architecture graph through Codebase Doctor. The earlier standalone `scanAstDeprecations` function saved hardcoded sample findings, was never triggered, and has been removed.
+Findings are produced by Stage 2 (Deep AST Archaeologist) of the `modernizeRepository` pipeline, which runs with per-repository concurrency. It turns Stage 1's outdated packages and the TypeScript-AST rule hits into one open finding per repository, `filePath`, and `symbolName` (status `PENDING` or `PATCHED`), refreshes an existing open finding instead of duplicating it, writes `outdatedDepsCount` and `deprecatedApisCount` every run, writes the deterministic `computeHealthScore()` result and `lastScanAt` when the tree was read, and saves the architecture graph when Codebase Doctor rebuilt it. The earlier standalone `scanAstDeprecations` function saved hardcoded sample findings, was never triggered, and has been removed.
 
 ### Finding Writer
 
-The finding writer receives a user-scoped scan context and a visitor result, then upserts a deterministic `DeprecationFinding`. It does not edit files. It records source evidence, `originalCode`, `proposedCode`, rule identity, severity, and scan provenance.
+The finding writer receives a user-scoped scan context and a visitor result, then upserts a deterministic `DeprecationFinding`. It does not edit files. It records `filePath`, `lineNumber`, `symbolName`, `deprecatedInVersion`, `replacementSymbol`, `originalCode` (source evidence), `proposedCode` (null for flag-only rule hits), and `scanJobId`. Planned: `ruleId` and severity columns; today the rule ID exists only on the scanner hit and in the Stage 2 log.
 
 ### Product Review Surfaces
 
@@ -54,9 +54,12 @@ ModernizationScanContext {
   userId: string
   repositoryId: string
   scanJobId: string
-  revision: string
+  revision: string               // planned; scans read the default-branch head today
 }
 
+// Planned finding shape. Today the scanner hit (lib/ast/source-scanner.ts) carries
+// ruleId, path, line, symbol, snippet, deprecatedIn, and replacement; severity and
+// evidenceHash do not exist yet.
 RuleFinding {
   ruleId: string
   severity: Critical | High | Medium
@@ -98,7 +101,7 @@ DeprecationFinding {
 }
 ```
 
-Finding identity combines user, repository, source revision, rule ID, file path, and normalized evidence hash. This allows rescans to reconcile the same logical result while preserving tenant isolation.
+Today finding identity is user, repository, `filePath`, and `symbolName` among open (`PENDING`/`PATCHED`) findings, which lets rescans refresh the same logical result while preserving tenant isolation. Planned: add source revision, rule ID, and a normalized evidence hash to the identity.
 
 ## Correctness Properties
 
@@ -128,7 +131,7 @@ Repeating a scan over the same revision produces stable finding identities.
 
 ### Property 5: Detection Never Mutates Source
 
-Detection never changes source files; only an approved migration recipe may transform them.
+Detection never changes source files; only an approved migration may transform them. Today that is the structural `package.json` edit or a user-approved snippet applied by `applyExactSnippetEdit()`; AST recipes are planned in `.kiro/specs/source-codemods`.
 
 **Validates: Requirements 4.3**
 
@@ -150,30 +153,30 @@ Parser errors are isolated to the affected file and recorded as bounded review-r
 
 ## Testing Strategy
 
-Use fixtures for Pages Router imports and APIs, React 19 hooks, Next.js navigation patterns, Prisma 7 schemas and clients, manifest ranges, lockfile conflicts, unsupported syntax, and ambiguous syntax. Test visitor location and evidence stability, finding upsert idempotence, user isolation, severity mapping, and the invariant that detection does not edit files. Test the landing capability cards and modernization slider for expected labels and before/after states. Run target-repository parsing inside the sandbox.
+Use fixtures for Pages Router imports and APIs, React 19 hooks, Next.js navigation patterns, Prisma 7 schemas and clients, manifest ranges, lockfile conflicts, unsupported syntax, and ambiguous syntax. Test visitor location and evidence stability, finding upsert idempotence, user isolation, severity mapping, and the invariant that detection does not edit files. Test the landing capability cards and the Codemods diff showcase for expected labels and before/after states. Planned: run target-repository parsing inside the sandbox; today Stage 2 parses in the app process (parse only, no execution).
 
 ## Sequence
 
 ```mermaid
 sequenceDiagram
-    participant Landing as Landing Review Surfaces
     participant Inngest
-    participant Scan as User-scoped ScanJob
-    participant Resolver as Dependency Resolver
-    participant Files as Indexed Files
-    participant Visitors as AST Visitor Registry
+    participant S1 as Stage 1 Dependency Sentinel
+    participant S2 as Stage 2 AST Archaeologist
+    participant GitHub
+    participant Scanner as lib/ast source scanner
     participant Prisma
     participant Dashboard
 
-    Landing-->>Dashboard: Present capability and before/after context
-    Inngest->>Scan: Dispatch modernization scan
-    Scan->>Resolver: Normalize manifests and lockfiles
-    Resolver-->>Scan: Dependency findings and conflicts
-    Scan->>Files: Load Pages, React, Next, and Prisma sources
-    Scan->>Visitors: Parse and visit AST nodes
-    Visitors-->>Scan: Findings with originalCode and proposedCode
-    Scan->>Prisma: Upsert user-owned DeprecationFinding rows
-    Prisma-->>Dashboard: Severity and health summary
+    Inngest->>S1: repo/modernize.requested (one run per repository)
+    S1->>GitHub: Read manifest
+    S1->>S1: Registry drift audit + OSV audit
+    S1-->>S2: outdatedCount, majorDriftCount, deprecatedCount, outdated items
+    S2->>GitHub: Read whitelisted tree and up to 150 JS/TS files
+    S2->>Scanner: Parse with the TypeScript compiler API
+    Scanner-->>S2: Imports (blast radius) and rule hits
+    S2->>Prisma: Upsert open findings (manifest upgrades with proposedCode, rule hits flag-only)
+    S2->>Prisma: Write counters; health + lastScanAt only if tree was read
+    Prisma-->>Dashboard: Counts, health, and findings summary
 ```
 
 ## Runtime and Auth Enhancements
@@ -184,7 +187,7 @@ The Prisma adapter runtime uses a bounded `pg.Pool` with Neon SSL detection, ten
 
 ## Dashboard Operations Architecture
 
-Modernization findings are presented through a telemetry cockpit rather than an AI assistant. The dashboard displays active deprecation totals, the seven-day flagged-versus-resolved chart, stack distribution, and a line-level audit table with deprecated syntax, modern targets, severity, and PR status. The two-panel shell removes the right rail and reserves the full remaining viewport for analytics after the 250px navigation sidebar.
+Modernization findings are presented through a telemetry cockpit rather than an AI assistant. The dashboard displays active deprecation totals, the seven-day flagged-versus-resolved chart, stack distribution, and a line-level audit table with repository and file, deprecated symbol and version, replacement, and status (a severity column is planned; findings have no severity field yet). The two-panel shell removes the right rail and reserves the full remaining viewport for analytics after the 250px navigation sidebar.
 
 The dashboard navbar exposes command search, notifications, the connected repository count, and `+ Connect Repo`; AST sweeps are triggered from cockpit repository rows. It intentionally excludes model badges, agent suggestion pills, `NEON CONNECTED`, and `INNGEST RUNNING` badges.
 
@@ -269,7 +272,7 @@ sequenceDiagram
 
 All failure branches return status-specific, redacted messages. Token expiry, missing write scope, organization OAuth restrictions, and resource-access failures can set `reconnectRequired`. The engine never searches outside repositories owned by the verified user and never falls back to an unrelated repository.
 
-Before security remediation writes, `applySecurityFixesWithPreCheck()` checks open security PRs and re-verifies live GitHub state. It returns an already-fixed/duplicate result without creating a branch when a matching PR exists or the target is already patched. The AI-facing `apply_security_fix_pr` tool never writes directly: it shows a PR approval card, and the pre-check runs after the user's verified Approve click. The direct vulnerability apply route currently calls the lower-level `applySecurityFixesToPr`; its ownership and explicit-confirmation contract must be hardened before treating that endpoint as a confirmation-enforced public write boundary.
+Before security remediation writes, `applySecurityFixesWithPreCheck()` checks open security PRs and re-verifies live GitHub state. It returns an already-fixed/duplicate result without creating a branch when a matching PR exists or the target is already patched. The AI-facing `apply_security_fix_pr` tool never writes directly: it shows a PR approval card, and the pre-check runs after the user's verified Approve click. The direct `/api/vulnerabilities/[repoId]/apply` route also calls `applySecurityFixesWithPreCheck()` with the verified session `userId`; the Security Watch Apply Fixes click is its confirmation. Package.json edits use `updatePackageJsonVersions()` (a DOWNGRADE pins the exact version) and source updates use the strict exact-once `applyExactSnippetEdit()`. Known gap: `requirements.txt`, `go.mod`, and TOML manifests are still rewritten by line-level regex in `lib/security/vulnerability-advisor.ts`.
 
 ## OSV, News, and Ecosystem Query Pipeline
 
@@ -293,7 +296,7 @@ Both AI stream routes inject `getPromptSecurityContextSnapshot()` and instruct t
 
 ## Sidebar AI Overlay Contract
 
-The Sidebar Archaeologist composer is positioned as an absolute `bottom-3 left-3 right-3 z-20` overlay over the map/file surface. The canvas and its local scrolling dimensions remain stable while the input is open or streaming. The Sidebar receives only the eleven shared archaeology/security/sandbox tools and never receives the nine Agent Studio-only tools or either GitHub write tool.
+The Sidebar Archaeologist composer is positioned as an absolute `bottom-3 left-3 right-3 z-20` overlay over the map/file surface. The canvas and its local scrolling dimensions remain stable while the input is open or streaming. The Sidebar receives only the eleven shared archaeology/security/sandbox tools, including `apply_security_fix_pr`, which only creates an approval card. It never receives the nine Agent Studio-only tools, including `push_to_github_pr`.
 
 ## Universal E2B Pre-Push Verifier
 
@@ -306,30 +309,38 @@ The Sidebar Archaeologist composer is positioned as an absolute `bottom-3 left-3
 ```mermaid
 sequenceDiagram
     participant Stage3 as AI Codemod Synthesizer
-    participant Gate as verifyAndSelfHealWithE2B
     participant Stage4 as Isolated Sandbox Verification
+    participant Gate as verifyAndSelfHealWithE2B / runStaticAstCheck
     participant Stage5 as Autonomous PR Generation
+    participant Engine as pushGitHubMigrationPr
     participant GitHub
     participant Notify as User Notification
 
-    Stage3->>Gate: Submit candidate patch/files
-    Gate->>Stage4: Run ecosystem check in one bounded VM
-    alt Check passes
-        Gate-->>Stage4: Verified files and exitCode 0
-        Stage4-->>Stage5: passed=true
-        Stage5->>GitHub: Create branch/commit/PR
-    else Check fails
-        Gate->>Gate: Up to 5 Gemini repair steps, then retry
-        alt Retry passes
-            Gate-->>Stage4: Repaired verified files
-            Stage4-->>Stage5: passed=true
-            Stage5->>GitHub: Create authorized PR
-        else Three attempts fail
-            Gate-->>Stage4: stderr, failedFiles, exitCode
-            Stage4-->>Stage5: passed=false
-            Stage5-->>Notify: Mark ScanJob FAILED and persist redacted diagnostics
-            Stage5-xGitHub: Abort PR dispatch
+    Stage3->>Stage3: updatePackageJsonVersions() + Gemini upgrade notes
+    Stage3->>Stage4: Exact changed files (step3Result.files)
+    Stage4->>Stage4: checkManifestInvariants()
+    alt Invariant fails
+        Stage4-->>Stage5: passed=false
+    else isolatedContainer on
+        Stage4->>Gate: E2B check, up to 3 attempts (1 unless strictInvariants on)
+    else isolatedContainer off
+        Stage4->>Gate: Static AST check, 1 attempt
+    end
+    alt Verification passes
+        Gate-->>Stage4: verifiedFiles
+        Stage4-->>Stage5: passed=true, verifiedFiles
+        alt autoOpenPRs !== true
+            Stage5->>Stage5: Run ends STAGED, no GitHub write
+        else autoOpenPRs === true
+            Stage5->>Engine: verifiedFiles
+            Engine->>Gate: Second pre-push gate run on the same files
+            Engine->>GitHub: Branch, commit, PR (STAGED with reason on engine failure)
         end
+    else Verification fails
+        Gate-->>Stage4: stderr, failedFiles, exitCode
+        Stage4-->>Stage5: passed=false
+        Stage5-->>Notify: ScanJob FAILED, WARNING notification, redacted diagnostics
+        Stage5-xGitHub: Abort, no write
     end
 ```
 
