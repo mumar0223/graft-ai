@@ -34,30 +34,30 @@ export const PIPELINE_STAGE_DEFINITIONS: PipelineStageDef[] = [
   {
     id: 2,
     name: "Deep AST Archaeologist",
-    subtitle: "Traversing code AST for @deprecated symbols",
+    subtitle: "TypeScript compiler AST scan & blast radius",
     key: "step2",
-    details: "Walks the real source tree, saves deprecation findings, and refreshes the architecture graph and health score.",
+    details: "Parses the repository's JS/TS files with the TypeScript compiler API, flags deprecated APIs at their exact line, maps which files import each upgraded package, and refreshes the architecture graph and health score.",
   },
   {
     id: 3,
     name: "AI Codemod Synthesizer",
-    subtitle: "AI Agents system executing tool calls & diffs",
+    subtitle: "Structural manifest codemod & AI upgrade notes",
     key: "step3",
-    details: "Grounds Vertex AI in the detected ecosystem and manifest to synthesize a unified modernization diff.",
+    details: "Builds the real updated package.json with a structural JSON edit that changes only the targeted versions, then has Gemini write upgrade notes grounded in the importing files.",
   },
   {
     id: 4,
     name: "Isolated Sandbox Verification",
-    subtitle: "Isolated test & typecheck (Auto-retries 3x)",
+    subtitle: "Invariant check & sandbox verify (up to 3x)",
     key: "step4",
-    details: "Verifies candidates in an E2B micro-VM (or the static AST fallback) with up to three self-healing attempts.",
+    details: "Checks that only the declared versions changed, then verifies the exact changed files in an E2B micro-VM (or the static fallback) with up to three self-healing attempts.",
   },
   {
     id: 5,
     name: "Autonomous PR Generation",
     subtitle: "Branch creation & verified GitHub PR synthesis",
     key: "step5",
-    details: "Opens a verified pull request when Auto-Open PRs is on. Otherwise the verified diff is staged for your review.",
+    details: "Pushes exactly the files Stage 4 verified when Auto-Open PRs is on. Otherwise the verified changes are staged for your review.",
   },
 ];
 

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run Unit and Property Tests",
+      "description": "Runs the Vitest suite, including the fast-check property tests, when the AST engine, automation helpers, or a test file is saved. A failing property blocks the workflow until fixed.",
+      "trigger": "PostFileSave",
+      "matcher": "(lib/ast/|lib/automation/|tests/).*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npx vitest run"
+      },
+      "timeout": 120
+    }
+  ]
+}

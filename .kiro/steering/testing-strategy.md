@@ -158,3 +158,9 @@ inclusion: always
 - Test that `resolveRepoContext()` returns `null` for a foreign or invalid `repositoryId` and never loads another repository's graph.
 - Test that `/api/modernize/stream` ends with `done` when its run row is deleted and never runs two polling reads at once.
 - Assert that the pipeline page, vulnerability detail page, repository PATCH response, PR engine, security-fix paths, and Agent Studio tools never select `architectureGraph` or `fileTree`.
+
+## Unit and Property-Based Tests
+
+- `npm test` runs Vitest (`vitest.config.ts`, `tests/**/*.test.ts`). The `.kiro/hooks/unit-tests.json` hook runs it when `lib/ast/`, `lib/automation/`, or `tests/` files are saved. `tsconfig.json` includes `tests/` so `npx tsc --noEmit` typechecks the tests too.
+- Property-based tests use fast-check in `tests/properties.test.ts`: the manifest codemod always yields valid JSON that passes `checkManifestInvariants()`, is idempotent, and never touches packages it was not asked to change; `scanSourceFile()` never throws and reports in-range lines for arbitrary text and finds exactly the generated imports; `toPackageName()` is idempotent; `formatRunAge()` is monotonic; daily `computeNextScanAt()` results are in the future, within 24 hours, at the chosen local time for any offset.
+- When a property fails, keep its minimal counterexample as a named regression unit test (for example, a package declared in both `dependencies` and `devDependencies`).

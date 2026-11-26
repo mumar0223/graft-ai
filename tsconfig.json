@@ -28,6 +28,8 @@
     "components/**/*",
     "lib/**/*",
     "hooks/**/*",
+    "tests/**/*",
+    "vitest.config.ts",
     "prisma.config.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

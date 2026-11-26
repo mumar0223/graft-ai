@@ -185,4 +185,4 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 3. WHEN the four capability cards render THE SYSTEM SHALL keep each outer container at `h-[580px]` and constrain overflowing content inside an internal `overflow-y-auto scrollbar-thin` region.
 4. WHEN the Codebase Map showcase renders THE SYSTEM SHALL use a `w-[38%] min-w-[250px]` right sidebar within the seven-column layout and preserve the graph's proportional space.
 5. WHEN the Security Watch showcase action is selected THE SYSTEM SHALL navigate to `/dashboard/vulnerabilities`, not a retired or nonexistent route.
-6. WHEN the CTA/footer renders THE SYSTEM SHALL show the `100% Compiler-Verified AST`, `Isolated E2B Micro-VM Gate`, and `Zero Regex Hallucinations` trust badges, live five-stage engine status, and canonical smooth-scroll/platform links.
+6. WHEN the CTA/footer renders THE SYSTEM SHALL show the `Real AST Code Scanning`, `Isolated E2B Micro-VM Gate`, `Verified File = Pushed File`, and `Human Approval Before Every PR` trust badges, live five-stage engine status, and canonical smooth-scroll/platform links.

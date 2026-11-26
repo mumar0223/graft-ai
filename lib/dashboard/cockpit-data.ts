@@ -666,7 +666,8 @@ export async function getDashboardCockpitData(userId: string): Promise<Dashboard
       stageMax[stageId - 1] = Math.max(stageMax[stageId - 1], ms);
     }
     const step4 = readStageEntry(job.stageLogs, 4);
-    if (step4 && (step4.status === "completed" || step4.status === "failed")) {
+    // attempts 0 means Stage 4 had no changed files to verify, so it ran in neither mode.
+    if (step4 && (step4.status === "completed" || step4.status === "failed") && step4.attempts !== 0) {
       const tools = Array.isArray(step4.toolCalls) ? step4.toolCalls : [];
       const mode = step4.verificationMode ?? (tools.includes("e2b_cloud_sandbox") ? "e2b" : "static_ast");
       if (mode === "e2b") e2bRuns++;

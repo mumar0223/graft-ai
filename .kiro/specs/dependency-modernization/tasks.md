@@ -2,16 +2,16 @@
 
 ## Overview
 
-Implementation plan for dependency and security modernization: multi-ecosystem manifest auditing, OSV-backed Security Watch, remediation pull requests behind the pre-push gate, and webhook-triggered audits. Every task below is complete.
+Implementation plan for dependency and security modernization: multi-ecosystem manifest auditing, OSV-backed Security Watch, remediation pull requests behind the pre-push gate, and webhook-triggered audits. Checked tasks are built; unchecked tasks are the roadmap.
 
 ## Tasks
 
 - [x] 1. Implement the user-owned finding model.
   - [x] 1.1 Relate `DeprecationFinding` to `User`, `Repository`, and optional `ScanJob`.
   - [x] 1.2 Persist `originalCode`, `proposedCode`, source location, replacement, and status fields.
-- [x] 2. Define the modernization scanner boundary.
-  - [x] 2.1 Cover Pages Router, React 19, Next.js 16, and Prisma 7 rule families.
-  - [x] 2.2 Define severity, source evidence, and finding reconciliation fields.
+- [ ] 2. Define the modernization scanner boundary.
+  - [ ] 2.1 Cover Pages Router, React 19, Next.js 16, and Prisma 7 rule families. (React `ReactDOM.render`, Next.js `next/router` in `app/`, and Node `new Buffer()` are built in `lib/ast/source-scanner.ts`; Pages Router data APIs and Prisma 7 are still open.)
+  - [ ] 2.2 Define severity, source evidence, and finding reconciliation fields. (Source evidence and one-open-finding reconciliation are built; there is no severity field yet.)
 - [x] 3. Register the Inngest deprecation-scan workflow.
   - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency. (Retired: Stage 2 of the pipeline now persists findings.)
   - [x] 3.2 Persist user-related findings and update repository scan counters.
@@ -19,17 +19,17 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
 - [x] 4. Implement the focused modernization-facing landing UI baseline.
   - [x] 4.1 Ship the flagship Agent Studio hero and four alternating capability showcases.
   - [x] 4.2 Ship the upgraded CTA/footer with trust badges, live engine status, and canonical capability links.
-- [x] 5. Implement the custom Babel visitor.
-  - [x] 5.1 Detect Pages Router and React 19 patterns through AST traversal.
-  - [x] 5.2 Preserve source evidence and source locations.
-- [x] 6. Implement TypeScript Compiler API visitors.
-  - [x] 6.1 Detect Next.js 16 navigation and Server Component patterns.
-  - [x] 6.2 Detect Prisma 7 schema and client syntax.
-- [x] 7. Implement dependency resolution and regression coverage.
-  - [x] 7.1 Normalize manifest and lockfile versions.
-  - [x] 7.2 Report conflicts without speculative resolution.
-  - [x] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax.
-  - [x] 7.4 Test deterministic evidence hashes and finding reconciliation.
+- [ ] 5. Implement the custom Babel visitor.
+  - [ ] 5.1 Detect Pages Router and React 19 patterns through AST traversal. (React 18+ `ReactDOM.render` is detected with the TypeScript compiler AST; a Babel visitor and Pages Router rules are not built.)
+  - [x] 5.2 Preserve source evidence and source locations. (Each rule hit stores its file, line, and matched node text.)
+- [ ] 6. Implement TypeScript Compiler API visitors.
+  - [x] 6.1 Detect Next.js navigation misuse: `next/router` imported inside the App Router.
+  - [ ] 6.2 Detect Prisma 7 schema and client syntax.
+- [ ] 7. Implement dependency resolution and regression coverage.
+  - [ ] 7.1 Normalize manifest and lockfile versions. (package.json constraints are normalized by `nextVersionSpec()`; lockfiles are not read.)
+  - [x] 7.2 Report conflicts without speculative resolution. (Constraints that are not a plain version are skipped and listed for review, never rewritten.)
+  - [x] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax. (`tests/source-scanner.test.ts`, `tests/manifest-edit.test.ts`, and fast-check properties in `tests/properties.test.ts`.)
+  - [ ] 7.4 Test deterministic evidence hashes and finding reconciliation. (Findings carry no source hash yet.)
 
 - [x] 8. Record runtime and session-aware review enhancements.
   - [x] 8.1 Hydrate the landing navbar and modernization CTAs through `useSession()`.
@@ -128,7 +128,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
 
 ## Notes
 
-- All tasks are complete; the plan is kept as an implementation record.
+- Checked tasks are built and kept as an implementation record. Unchecked tasks are open roadmap work; a note in parentheses says how much of each exists today.
 - The dependency graph runs one wave per top-level task: its sub-tasks are independent, and each top-level task follows the previous one.
 - The steering files in `.kiro/steering/` are the source of truth for current behavior; update them in the same change as any task here.
 

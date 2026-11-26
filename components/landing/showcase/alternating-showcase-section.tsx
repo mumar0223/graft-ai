@@ -172,13 +172,13 @@ export function AlternatingShowcaseSection() {
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
               <span>
-                Isolated E2B micro-VM compile &amp; test gate before pushing
+                Isolated E2B micro-VM verification gate before pushing
               </span>
             </div>
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-300">
               <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
               <span>
-                Zero regex hallucinations — 100% AST tree rewrite deterministic
+                Parsed by the TypeScript compiler, verified in a sandbox, and pushed only after your approval
               </span>
             </div>
           </div>

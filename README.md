@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <strong>Autonomous agent swarms, AST deprecation codemods, 3D architecture blast radius topology, and scheduled Inngest nightly sweeps — bringing legacy codebases back to life with isolated sandbox and AST safety gates before every push.</strong>
+  <strong>Autonomous agent swarms, AST deprecation scanning, deterministic upgrades, 3D architecture blast radius topology, and scheduled Inngest nightly sweeps — bringing legacy codebases back to life with isolated sandbox and AST safety gates before every push.</strong>
 </p>
 
 </div>
@@ -51,7 +51,7 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 ├──────────────────────┬──────────────────────┬───────────────────────────────┤
 │    AGENT STUDIO      │     CODEBASE MAP     │       SECURITY WATCH          │
 │  Multi-agent swarms  │  3D/2D call graph    │  Live OSV vulnerability scan  │
-│  Interactive briefs  │  Circular import viz │  Precision AST codemods       │
+│  Interactive briefs  │  Circular import viz │  Deterministic upgrades       │
 │  In-chat repo picker │  Blast radius tracer │  Guarded human approval gate  │
 ├──────────────────────┴──────────────────────┴───────────────────────────────┤
 │                   NIGHTLY AUTOMATIONS & BACKGROUND SWEEPS                   │
@@ -78,10 +78,8 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 * **Continuous Health Monitoring:** Monitors dependencies against the OSV vulnerability database. GitHub push and Dependabot webhooks trigger a fresh audit; remediation PRs open automatically only when you enable `autoOpenPRs` in Settings.
 
 ### 🛡️ 4. Security Watch & Codemod Synthesis
-* **Precision AST Codemod Engine:** Performs deterministic code transformations including:
-  * Next.js 16 async lifecycles (`await cookies()`, `await headers()`, dynamic route params).
-  * React 19 `ref` as prop modernization and removal of `forwardRef` boilerplate.
-  * Deprecated package replacements and lifecycle method migration.
+* **Deterministic Upgrade Engine:** Upgrades `package.json` with a structural JSON edit that changes only the targeted versions, keeps your `^`/`~` style, and refuses anything that is not a plain version. Each upgrade lists the files that import the package, found by the TypeScript compiler AST.
+* **Deprecated-API Findings:** Flags `ReactDOM.render`, `next/router` inside the App Router, and `new Buffer()` at their exact line for review. The Agent Studio migration synthesizer can propose a fix for any finding, grounded in the real file.
 * **Guarded Human Approval Gate:** Every proposed change produces an interactive syntax-highlighted side-by-side diff. When the AI prepares a PR in Agent Studio or the Codebase Map sidebar, it shows an in-chat approval card instead of pushing. Only your **Approve & Open PR** click opens it, even days later: Graft first re-checks the live repository (already patched? files changed since?), runs the sandbox gate, and then continues the same chat bubble with the result.
 
 ---
@@ -90,10 +88,10 @@ Graft AI transforms technical debt remediation from a dreaded multi-month slog i
 
 ```mermaid
 flowchart TD
-    A[1. Dependency Sentinel] -->|Lockfile & Manifest Audit| B[2. Deep AST Archaeologist]
-    B -->|Detect Deprecated APIs & Call Chains| C[3. AI Codemod Synthesizer]
-    C -->|Gemini 3.7 Flash AST Patch Synthesis| D[4. Isolated Sandbox Verification]
-    D -->|E2B Micro-VM Execution & Self-Healing| E[5. Autonomous PR Generation]
+    A[1. Dependency Sentinel] -->|Manifest + live registry + OSV audit| B[2. Deep AST Archaeologist]
+    B -->|TypeScript compiler AST: rule hits + import blast radius| C[3. AI Codemod Synthesizer]
+    C -->|Structural package.json edit + Gemini upgrade notes| D[4. Isolated Sandbox Verification]
+    D -->|Invariant check + E2B verification of the exact files| E[5. Autonomous PR Generation]
     
     style A fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
     style B fill:#130D16,stroke:#FF2A5F,stroke-width:2px,color:#fff
@@ -103,10 +101,22 @@ flowchart TD
 ```
 
 1. **Dependency Sentinel:** Audits Node.js, Python, Rust, and Go manifests against the live OSV vulnerability database and package registries.
-2. **Deep AST Archaeologist:** Scans codebase syntax trees for breaking API usages, deprecated lifecycle methods, and maps circular dependencies.
-3. **AI Codemod Synthesizer:** Grounds Google Vertex AI (Gemini 3.7 Flash) with repository context to synthesize deterministic AST refactoring patches.
-4. **Isolated Sandbox Verification:** Boots an isolated E2B micro-VM and runs fixed ecosystem checks: the TypeScript compiler parser for TS/TSX, `node --check` for JavaScript, Python `compile()`, `cargo check`, and `go vet`. Failures get up to three attempts with AI repair in between, and a failed gate blocks the push. Without E2B, a syntax-only TypeScript compiler API check runs instead and is labeled as the weaker mode.
-5. **Autonomous PR Generation:** Stages verified patches in PostgreSQL for developer review, or automatically opens a pull request on GitHub when `autoOpenPRs` is enabled.
+2. **Deep AST Archaeologist:** Downloads up to 150 of the repository's JS/TS files and parses each one with the TypeScript compiler API. It flags deprecated APIs (`ReactDOM.render` on React 18+, `next/router` inside the App Router, `new Buffer()`) with their exact line, and records which files import each package being upgraded (the blast radius). Codebase Doctor then rebuilds the 3D architecture graph and health score.
+3. **AI Codemod Synthesizer:** Builds the real updated `package.json` with a structural JSON edit: only the targeted version values change, the original `^`/`~` style and indentation are kept, and ranges, tags, or `file:`/`workspace:` references are left alone. Gemini writes upgrade notes for major bumps, grounded in the importing files from Stage 2.
+4. **Isolated Sandbox Verification:** Checks that the edited manifest differs from the original only in the declared versions, then verifies those exact files in an E2B micro-VM with fixed ecosystem checks and up to three AI-repair attempts. A repaired file must pass the invariant check again. Without E2B, a syntax-only check runs and is labeled as the weaker mode.
+5. **Autonomous PR Generation:** Pushes exactly the files Stage 4 verified, with a PR body listing each version change, its blast radius, the upgrade notes, and the verification receipt. With Auto-Open PRs off (the default), the run is staged for review in Migration Studio, and nothing reaches GitHub until you approve.
+
+### What works today, and what's next
+
+This is a hackathon prototype. Everything below "Works today" runs end to end on real repositories; "Next" is the roadmap.
+
+| Works today | Next |
+| :--- | :--- |
+| Manifest audits for npm, PyPI, crates.io, and Go against live registries and OSV.dev | Lockfile-aware resolution |
+| TypeScript-compiler AST scanning of JS/TS with three deprecated-API rules and import blast radius | More rules (Pages Router data APIs, Next.js 16, Prisma 7), Python/Go/Rust source scanning |
+| Deterministic structural `package.json` upgrades, checked by manifest invariants and property-based tests | Automatic source-code codemods (e.g. `ReactDOM.render` → `createRoot`) with formatting-preserving edits |
+| E2B pre-push verification of the exact files being pushed, with bounded AI repair | Running the target repository's own `npm ci` + `tsc --noEmit` and tests in the sandbox |
+| Human approval before any PR (approval cards, Migration Studio, Auto-Open PRs off by default) | Rollback metadata and automatic branch cleanup |
 
 ---
 
@@ -135,17 +145,23 @@ Rather than jumping between external web chats, terminals, documentation pages, 
 
 ### 2. Spec-Driven Development (`.kiro/specs/`) vs. "Vibe Coding"
 Instead of unguided prompt-and-pray development, every major system in Graft AI was planned and executed using Kiro's Spec-Driven framework. Inside `.kiro/specs/`, three comprehensive specifications governed development:
-* **`code-migration`** (`requirements.md`, `design.md`, `tasks.md`): Phased AST codemod execution, TypeScript typecheck verification, and E2B sandbox isolation.
+* **`code-migration`** (`requirements.md`, `design.md`, `tasks.md`): The five-stage pipeline, sandbox verification, Migration Studio review, and the shared pull-request engine.
 * **`dependency-modernization`** (`requirements.md`, `design.md`, `tasks.md`): OSV vulnerability scanning, semver upgrade rules, and automated pull request generation.
 * **`repository-intelligence`** (`requirements.md`, `design.md`, `tasks.md`): Caller-callee dependency mapping, circular import detection, and Three.js 3D visual topology.
 
-By following structured requirement checklists, Kiro Agent delivered complex AST transforms without architectural drift or missed edge cases.
+Each spec's `tasks.md` is honest about scope: checked tasks are built, and unchecked tasks (with a note on how much exists today) are the roadmap.
 
 ### 3. Continuous Guardrails with Agent Hooks (`.kiro/hooks/`)
 To ensure rapid iteration without regressions, custom event-driven hooks were configured to run automatically inside Kiro IDE:
 * **Global TypeScript Guard (`verification.json`):** Triggers `npx tsc --noEmit` on every `.ts` and `.tsx` file save, immediately catching type errors before they compound.
 * **Prisma Schema Generator (`migration-integration.json`):** Automatically regenerates the Prisma client via `npx prisma generate` whenever `prisma/schema.prisma` is saved.
 * **Inngest Workflow Lint (`analyzer-integration.json`):** Runs `npx eslint lib/inngest/functions` whenever a durable workflow is saved, adding lint coverage on top of the global typecheck.
+* **Unit & Property Tests (`unit-tests.json`):** Runs `npx vitest run` whenever the AST engine, automation helpers, or a test file is saved.
+
+### 5. Property-Based Testing
+`tests/properties.test.ts` uses [fast-check](https://fast-check.dev/) to test the parts where a hand-picked example is not enough. It generates hundreds of random `package.json` files and checks that the manifest codemod always yields valid JSON, changes nothing it was not asked to, and gives the same result when applied twice. It also feeds random text to the AST scanner (it must never throw) and checks schedule math across every UTC offset.
+
+The first run found a real bug that the unit tests had missed: a package declared in both `dependencies` and `devDependencies` with different constraints made the invariant check reject a correct edit. The fix keys expected versions by section, and the counterexample is kept as a regression test.
 
 ### 4. Zero-Drift Engineering via Steering Docs (`.kiro/steering/`)
 Five active steering documents guided Kiro Agent’s decision-making across every file creation and edit:
@@ -168,7 +184,9 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 | **Database & ORM** | [PostgreSQL](https://www.postgresql.org/) with [Prisma 7](https://www.prisma.io/) (`@prisma/adapter-pg`) |
 | **Authentication** | Custom Dual-Layer Session Engine (5-minute memory cache + Neon PostgreSQL verification) with GitHub OAuth |
 | **Visualizations** | [Three.js](https://threejs.org/) (3D spherical architecture graph), [Mermaid v12](https://mermaid.js.org/), [Shiki](https://shiki.style/) Syntax Highlighting |
-| **Code Execution Sandbox**| [E2B Code Interpreter](https://e2b.dev/) for pre-push build and type verification |
+| **Code Analysis** | TypeScript compiler API (`lib/ast/`) for source scanning and import blast radius |
+| **Code Execution Sandbox**| [E2B Code Interpreter](https://e2b.dev/) for pre-push verification of the exact changed files |
+| **Testing** | [Vitest](https://vitest.dev/) unit tests and [fast-check](https://fast-check.dev/) property-based tests (`npm test`) |
 
 ---
 

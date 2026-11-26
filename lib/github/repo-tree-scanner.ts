@@ -17,6 +17,8 @@ export interface RealRepoStructure {
   nodes: GraphNode[];
   edges: GraphEdge[];
   totalFiles: number;
+  /** Whitelisted source paths read from the real GitHub tree (empty when the tree could not be read). */
+  sourcePaths: string[];
 }
 
 export const GRAPHIFY_PALETTE = [
@@ -91,9 +93,9 @@ export async function scanRealRepoStructure(
       if (res.ok) {
         const data = await res.json();
         if (data.tree && Array.isArray(data.tree)) {
-          rawPaths = data.tree
-            .filter((item: any) => item.type === "blob")
-            .map((item: any) => item.path as string);
+          rawPaths = (data.tree as Array<{ type?: string; path?: unknown }>)
+            .filter((item) => item.type === "blob" && typeof item.path === "string")
+            .map((item) => item.path as string);
         }
       }
     } catch (err) {
@@ -158,6 +160,7 @@ export async function scanRealRepoStructure(
   };
 
   rawPaths = rawPaths.filter(isStrictCode);
+  const sourcePaths = [...rawPaths];
 
   // 3. Fallback rich multi-folder dataset if offline or empty
   if (rawPaths.length === 0) {
@@ -182,6 +185,7 @@ export async function scanRealRepoStructure(
     nodes,
     edges,
     totalFiles: rawPaths.length,
+    sourcePaths,
   };
 }
 

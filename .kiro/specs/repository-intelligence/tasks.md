@@ -2,7 +2,7 @@
 
 ## Overview
 
-Implementation plan for repository intelligence: GitHub OAuth and import, whitelisted source scanning, Codebase Doctor health scores, the 3D architecture map with the AI Archaeologist, and live dashboard telemetry. Every task below is complete.
+Implementation plan for repository intelligence: GitHub OAuth and import, whitelisted source scanning, Codebase Doctor health scores, the 3D architecture map with the AI Archaeologist, and live dashboard telemetry. Checked tasks are built; unchecked tasks are the roadmap.
 
 ## Tasks
 
@@ -29,9 +29,9 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 6.2 Exchange the authorization code in the callback and persist the access token securely to `User.githubAccessToken`.
   - [x] 6.3 Implement `/api/github/repos` live proxy and `/api/repositories` user-scoped CRUD endpoints.
   - [x] 6.4 Implement dedicated `/dashboard/connect` and `/dashboard/connect/import` sub-pages with zero mock repository data.
-- [x] 7. Implement repository webhooks and revision-pinned ingestion.
-  - [x] 7.1 Verify webhook signatures and dispatch user-scoped ingestion jobs.
-  - [x] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace.
+- [ ] 7. Implement repository webhooks and revision-pinned ingestion.
+  - [x] 7.1 Verify webhook signatures and dispatch user-scoped sweeps.
+  - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace. (Files are read from the GitHub tree and contents APIs, whitelisted, and parsed in Stage 2; there is no isolated clone or file fingerprint yet.)
 - [x] 8. Implement health-score calculation and durable scan reconciliation.
   - [x] 8.1 Calculate and persist deterministic health scores.
   - [x] 8.2 Add retry-safe diagnostics and dashboard progress history.
@@ -123,7 +123,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
 
 ## Notes
 
-- All tasks are complete; the plan is kept as an implementation record.
+- Checked tasks are built and kept as an implementation record. Unchecked tasks are open roadmap work; a note in parentheses says how much of each exists today.
 - The dependency graph runs one wave per top-level task: its sub-tasks are independent, and each top-level task follows the previous one.
 - The steering files in `.kiro/steering/` are the source of truth for current behavior; update them in the same change as any task here.
 

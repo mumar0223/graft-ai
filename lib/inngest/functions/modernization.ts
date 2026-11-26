@@ -22,6 +22,17 @@ import {
 import { beginPipelineStage, finishPipelineStage } from "@/lib/automation/pipeline-stage-writer";
 import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
 import { describeErrorSafely, logSafeError } from "@/lib/http/safe-error";
+import { fetchRepoFileText, scanRepositorySources } from "@/lib/ast/repo-source-scan";
+import {
+  checkManifestInvariants,
+  nextVersionSpec,
+  updatePackageJsonVersions,
+} from "@/lib/ast/manifest-edit";
+
+/** Outdated packages turned into manifest findings in Stage 2 and edited in Stage 3. */
+const MANIFEST_UPGRADE_LIMIT = 5;
+/** Deprecated-API rule hits saved as findings per sweep. */
+const AST_FINDING_LIMIT = 25;
 
 /**
  * 1. Durable 5-Step Modernization Pipeline Workflow
@@ -156,85 +167,153 @@ export const modernizeRepository = inngest.createFunction(
       };
     });
 
-    // STEP 2: Deep AST Archaeologist & Codebase Doctor (Multi-Ecosystem)
-    await step.run("step-2-deep-ast-archaeologist", async () => {
+    // STEP 2: Deep AST Archaeologist & Codebase Doctor
+    // Parses the repository's real JS/TS files with the TypeScript compiler API, records
+    // deprecated-API rule hits and each outdated package's import blast radius.
+    const step2Result = await step.run("step-2-deep-ast-archaeologist", async () => {
       const step2Start = await beginPipelineStage(scanJobId, 2, "Deep AST Archaeologist", {
-        logs: [`[ASTArchaeologist] Traversing source files across ${repo.fullName}...`],
-        toolCalls: ["ast_grep_walker"],
+        logs: [`[ASTArchaeologist] Reading the source tree of ${repo.fullName}...`],
+        toolCalls: ["github_tree_reader"],
       }).catch(() => Date.now());
       const manifestFile = step1Result.manifestType || "package.json";
       const ecosystem = step1Result.ecosystem || "npm";
+      const isPackageJson = manifestFile === "package.json";
 
-      // Scan real codebase structure
+      // Real repository tree (whitelisted source paths)
       const realStructure = await scanRealRepoStructure({
         fullName: repo.fullName,
         defaultBranch: repo.defaultBranch,
         githubAccessToken: repo.user?.githubAccessToken,
       });
 
-      // Insert real deprecation findings for major semver drifts or deprecated packages
+      // Parse every JS/TS file (bounded) with the TypeScript compiler API
+      const packageJsonText = isPackageJson
+        ? await fetchRepoFileText({
+            fullName: repo.fullName,
+            defaultBranch: repo.defaultBranch,
+            githubAccessToken: repo.user?.githubAccessToken,
+            path: "package.json",
+          })
+        : null;
+      const astScan = await scanRepositorySources({
+        fullName: repo.fullName,
+        defaultBranch: repo.defaultBranch,
+        githubAccessToken: repo.user?.githubAccessToken,
+        paths: realStructure.sourcePaths,
+        packageJson: packageJsonText,
+      });
+
+      // Findings that feed the 3D graph's deprecated-node highlighting
       const detectedFindings: Array<{
         filePath: string;
         symbolName: string;
         line: number;
       }> = [];
 
-      if (step1Result.outdatedItems && step1Result.outdatedItems.length > 0) {
-        for (const item of step1Result.outdatedItems.slice(0, 5)) {
-          detectedFindings.push({
-            filePath: manifestFile,
-            symbolName: item.name,
-            line: 1,
+      // Persist one open finding per repository/file/symbol. A repeat sweep refreshes the
+      // existing open finding instead of saving a duplicate.
+      const upsertOpenFinding = async (finding: {
+        filePath: string;
+        symbolName: string;
+        lineNumber: number;
+        deprecatedInVersion: string | null;
+        replacementSymbol: string | null;
+        originalCode: string | null;
+        proposedCode: string | null;
+        status: "PENDING" | "PATCHED";
+      }) => {
+        try {
+          const { filePath, symbolName, status, ...rest } = finding;
+          const data = { ...rest, scanJobId: scanJobId || null };
+          const openFinding = await prisma.deprecationFinding.findFirst({
+            where: {
+              userId: repo.userId,
+              repositoryId: repo.id,
+              filePath,
+              symbolName,
+              status: { in: ["PENDING", "PATCHED"] },
+            },
+            orderBy: { createdAt: "desc" },
+            select: { id: true },
           });
-
-          // Persist one open finding per repository/file/package. A repeat sweep refreshes
-          // the existing open finding instead of saving a duplicate.
-          try {
-            const cleanRepl = (item.latestVersion || "").replace(/[\^~]/g, "");
-            const findingData = {
-              scanJobId: scanJobId || null,
-              lineNumber: 1,
-              deprecatedInVersion: item.currentCleanVersion,
-              replacementSymbol: item.latestVersion,
-              originalCode: `"${item.name}": "${item.currentConstraint}"`,
-              proposedCode: `"${item.name}": "^${cleanRepl}"`,
-            };
-            const openFinding = await prisma.deprecationFinding.findFirst({
-              where: {
-                userId: repo.userId,
-                repositoryId: repo.id,
-                filePath: manifestFile,
-                symbolName: item.name,
-                status: { in: ["PENDING", "PATCHED"] },
-              },
-              orderBy: { createdAt: "desc" },
+          if (openFinding) {
+            await prisma.deprecationFinding.update({
+              where: { id: openFinding.id },
+              data: { ...data, status },
               select: { id: true },
             });
-            if (openFinding) {
-              await prisma.deprecationFinding.update({
-                where: { id: openFinding.id },
-                data: findingData,
-              });
-            } else {
-              await prisma.deprecationFinding.create({
-                data: {
-                  ...findingData,
-                  userId: repo.userId,
-                  repositoryId: repo.id,
-                  filePath: manifestFile,
-                  symbolName: item.name,
-                  status: "PATCHED",
-                },
-              });
-            }
-          } catch {
-            // non-fatal: a finding write never stops the sweep
+          } else {
+            await prisma.deprecationFinding.create({
+              data: { ...data, status, filePath, symbolName, userId: repo.userId, repositoryId: repo.id },
+              select: { id: true },
+            });
           }
+        } catch {
+          // non-fatal: a finding write never stops the sweep
         }
+      };
+
+      // 1. Manifest upgrades (the same packages Stage 3 edits). package.json upgrades get a
+      //    ready patch; constraints that are not a plain version are flagged for review.
+      const manifestTargets = (step1Result.outdatedItems || []).slice(0, MANIFEST_UPGRADE_LIMIT);
+      for (const item of manifestTargets) {
+        detectedFindings.push({ filePath: manifestFile, symbolName: item.name, line: 1 });
+        const nextSpec = isPackageJson ? nextVersionSpec(item.currentConstraint, item.latestVersion) : null;
+        const cleanRepl = (item.latestVersion || "").replace(/[\^~]/g, "");
+        await upsertOpenFinding({
+          filePath: manifestFile,
+          symbolName: item.name,
+          lineNumber: 1,
+          deprecatedInVersion: item.currentCleanVersion,
+          replacementSymbol: item.latestVersion,
+          originalCode: `"${item.name}": "${item.currentConstraint}"`,
+          proposedCode: isPackageJson
+            ? nextSpec
+              ? `"${item.name}": "${nextSpec}"`
+              : null
+            : `"${item.name}": "^${cleanRepl}"`,
+          status: !isPackageJson || nextSpec ? "PATCHED" : "PENDING",
+        });
       }
 
-      // Execute authentic Codebase Doctor to recalculate health & update 3D graph
-      let doctorHealthScore = 94;
+      // 2. Deprecated-API rule hits from the syntax tree: flagged for review, no auto-edit.
+      //    One finding per file and rule (first occurrence).
+      const seenRuleHits = new Set<string>();
+      const ruleFindings = astScan.hits.filter((hit) => {
+        const key = `${hit.path}::${hit.ruleId}`;
+        if (seenRuleHits.has(key)) return false;
+        seenRuleHits.add(key);
+        return true;
+      });
+      for (const hit of ruleFindings.slice(0, AST_FINDING_LIMIT)) {
+        detectedFindings.push({ filePath: hit.path, symbolName: hit.symbol, line: hit.line });
+        await upsertOpenFinding({
+          filePath: hit.path,
+          symbolName: hit.symbol,
+          lineNumber: hit.line,
+          deprecatedInVersion: hit.deprecatedIn,
+          replacementSymbol: hit.replacement,
+          originalCode: hit.snippet,
+          proposedCode: null,
+          status: "PENDING",
+        });
+      }
+
+      // 3. Blast radius: which files import each package being upgraded
+      const blastRadius = manifestTargets.map((item) => {
+        const files = astScan.importersByPackage[item.name] ?? [];
+        return {
+          name: item.name,
+          driftType: item.driftType,
+          from: item.currentCleanVersion,
+          to: item.latestVersion,
+          importerCount: files.length,
+          importers: files.slice(0, 8),
+        };
+      });
+
+      // Codebase Doctor recalculates health and rebuilds the 3D graph
+      let doctorHealthScore: number | null = null;
       try {
         const doctorResult = await runCodebaseDoctor({
           repositoryId: repo.id,
@@ -264,12 +343,38 @@ export const modernizeRepository = inngest.createFunction(
         console.warn("[Step2 AST] Doctor scan non-fatal:", err);
       }
 
+      const ruleCounts = new Map<string, number>();
+      for (const hit of astScan.hits) ruleCounts.set(hit.symbol, (ruleCounts.get(hit.symbol) ?? 0) + 1);
+      const ruleSummary = Array.from(ruleCounts.entries())
+        .map(([symbol, count]) => `${symbol} ×${count}`)
+        .join(", ");
+      const radiusSummary = blastRadius
+        .filter((b) => b.importerCount > 0)
+        .map((b) => `${b.name} (${b.importerCount} file${b.importerCount === 1 ? "" : "s"})`)
+        .join(", ");
+
       const logs = [
-        `[ASTArchaeologist] Traversing source code files across ${repo.fullName} (${realStructure.totalFiles} files).`,
-        `[ASTArchaeologist] Deep AST scan completed for ${ecosystem.toUpperCase()} stack. Indexed ${detectedFindings.length} modernization findings into PostgreSQL.`,
-        `[ASTArchaeologist] Updated 3D architecture graph & refreshed repository health score to ${doctorHealthScore}%.`,
+        astScan.parsedFiles > 0
+          ? `[ASTArchaeologist] Parsed ${astScan.parsedFiles} JS/TS files with the TypeScript compiler API (${astScan.parserVersion}) in ${(astScan.durationMs / 1000).toFixed(2)}s${astScan.skippedFiles > 0 ? `; ${astScan.skippedFiles} skipped (size cap or unreadable)` : ""}.`
+          : `[ASTArchaeologist] No readable JS/TS source files found; source scanning covers JS/TS only (${ecosystem.toUpperCase()} manifest audited in Stage 1).`,
+        astScan.hits.length > 0
+          ? `[ASTArchaeologist] Deprecated-API rule hits: ${ruleSummary}. Flagged ${Math.min(ruleFindings.length, AST_FINDING_LIMIT)} for review.`
+          : `[ASTArchaeologist] Deprecated-API rules (ReactDOM.render, next/router in app/, new Buffer()) found no matches.`,
+        radiusSummary
+          ? `[ASTArchaeologist] Import blast radius of upgraded packages: ${radiusSummary}.`
+          : `[ASTArchaeologist] None of the upgraded packages are imported directly in the parsed files.`,
+        `[ASTArchaeologist] Saved ${detectedFindings.length} findings (${manifestTargets.length} manifest upgrades, ${Math.min(ruleFindings.length, AST_FINDING_LIMIT)} code rule hits).`,
+        doctorHealthScore !== null
+          ? `[ASTArchaeologist] Codebase Doctor rebuilt the 3D architecture graph; health score ${doctorHealthScore}%.`
+          : `[ASTArchaeologist] Codebase Doctor was unavailable; health score and graph unchanged.`,
       ];
-      const toolCalls = ["ast_grep_walker", "ts_morph_analyzer", "codebase_doctor_evaluator"];
+      const toolCalls = [
+        "github_tree_reader",
+        "typescript_compiler_api",
+        "deprecation_rule_engine",
+        "import_blast_radius",
+        "codebase_doctor_evaluator",
+      ];
 
       const step2Timing = await finishPipelineStage(
         scanJobId,
@@ -282,64 +387,102 @@ export const modernizeRepository = inngest.createFunction(
       return {
         passed: true,
         findingsCount: detectedFindings.length,
+        parsedFiles: astScan.parsedFiles,
+        ruleHits: astScan.hits.length,
+        blastRadius,
         durationFormatted: step2Timing.duration,
         logs,
         toolCalls,
       };
     });
 
-    // STEP 3: Real AI Codemod Synthesizer via Google Vertex AI / Gemini 3.7 Flash
+    // STEP 3: AI Codemod Synthesizer
+    // Builds the real updated manifest with a structural JSON edit (deterministic, no text
+    // replacement), and asks Gemini for upgrade notes grounded in the Stage 2 blast radius.
     const step3Result = await step.run("step-3-ai-codemod-synthesizer", async () => {
       const step3Start = await beginPipelineStage(scanJobId, 3, "AI Codemod Synthesizer", {
-        logs: ["[AICodemod] Grounding Vertex AI prompt with the detected manifest..."],
-        toolCalls: ["gemini_vertex_ai"],
+        logs: ["[AICodemod] Reading the live manifest from GitHub..."],
+        toolCalls: ["github_contents_api"],
       }).catch(() => Date.now());
       const manifestFile = step1Result.manifestType || "package.json";
-      const ecosystem = step1Result.ecosystem || "npm";
-      const targetLang = ecosystem === "pypi" ? "Python" : ecosystem === "crates" ? "Rust" : ecosystem === "golang" ? "Go" : "TypeScript";
+      const targets = (step1Result.outdatedItems || []).slice(0, MANIFEST_UPGRADE_LIMIT);
+      const logs: string[] = [];
+      const toolCalls = ["github_contents_api"];
+      const files: Array<{ path: string; content: string }> = [];
+      const originalFiles: Array<{ path: string; content: string }> = [];
+      let applied: Array<{ name: string; from: string; to: string }> = [];
 
-      let synthesizedDiff = "";
-
-      const driftList = (step1Result.outdatedItems || [])
-        .slice(0, 4)
-        .map((d: { name: string; currentCleanVersion?: string; latestVersion?: string; driftType?: string }) => `- ${d.name}: from "${d.currentCleanVersion}" to "${d.latestVersion}" (${d.driftType})`)
-        .join("\n");
-
-      try {
-        const model = getVertexModel();
-        const prompt = `You are Graft's Autonomous AI Codemod Synthesizer.
-Repository: ${repo.fullName}
-Language: ${targetLang}
-Target Manifest: ${manifestFile}
-Dependencies flagged for modernization:
-${driftList || `- ${manifestFile}: upgrade outdated packages to latest stable`}
-
-Generate a unified git diff patch to modernize the ${manifestFile} to the target versions while preserving business invariants.
-Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '+++ b/${manifestFile}'.`;
-
-        const { text } = await withAiRetry(
-          () =>
-            generateText({
-              model,
-              prompt,
-              temperature: 0.2,
-            }),
-          { label: "Modernization Codemod Synthesizer" }
+      if (manifestFile !== "package.json") {
+        logs.push(
+          `[AICodemod] Automatic manifest edits cover package.json. ${targets.length} ${manifestFile} upgrade(s) are listed for review in Migration Studio.`
         );
-
-        synthesizedDiff = text;
-      } catch (geminiErr) {
-        console.warn("[AICodemod] Gemini prompt fallback:", geminiErr);
-        synthesizedDiff = `--- a/${manifestFile}\n+++ b/${manifestFile}\n@@ -1,3 +1,3 @@\n# Modernized dependencies`;
+      } else if (targets.length === 0) {
+        logs.push("[AICodemod] No outdated packages to upgrade; package.json left unchanged.");
+      } else {
+        const original = await fetchRepoFileText({
+          fullName: repo.fullName,
+          defaultBranch: repo.defaultBranch,
+          githubAccessToken: repo.user?.githubAccessToken,
+          path: "package.json",
+        });
+        if (!original) {
+          logs.push("[AICodemod] Could not read package.json from GitHub; no changes were prepared.");
+        } else {
+          const edit = updatePackageJsonVersions(
+            original,
+            targets.map((t) => ({ name: t.name, version: t.latestVersion }))
+          );
+          applied = edit.applied;
+          toolCalls.push("structural_json_codemod");
+          if (edit.applied.length > 0) {
+            files.push({ path: "package.json", content: edit.content });
+            originalFiles.push({ path: "package.json", content: original });
+          }
+          logs.push(
+            `[AICodemod] Structural JSON edit of package.json: ${edit.applied.length} version update(s)${
+              edit.applied.length > 0
+                ? ` (${edit.applied.map((a) => `${a.name} ${a.from} → ${a.to}`).join(", ")})`
+                : ""
+            }. Indentation and key order preserved; no text replacement.`
+          );
+          if (edit.skipped.length > 0) {
+            logs.push(
+              `[AICodemod] Left unchanged for review: ${edit.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.`
+            );
+          }
+        }
       }
 
-      const synthesisSeconds = ((Date.now() - step3Start) / 1000).toFixed(2);
-      const logs = [
-        `[AICodemod] Grounding prompt with Google Vertex AI (Gemini 3.7 Flash) for ${targetLang}.`,
-        `[AICodemod] Synthesized unified codemod patches in ${synthesisSeconds}s preserving API invariants.`,
-        `[AICodemod] Generated unified replacement diff for ${manifestFile}.`,
-      ];
-      const toolCalls = ["gemini_vertex_ai", "prompt_architect", "diff_synthesizer"];
+      // Gemini writes the upgrade notes for the PR, grounded in real files from Stage 2.
+      const majors = step2Result.blastRadius.filter(
+        (b) => b.driftType === "major" && applied.some((a) => a.name === b.name)
+      );
+      let upgradeNotes = "";
+      if (majors.length > 0) {
+        try {
+          const prompt = `You are reviewing dependency upgrades for ${repo.fullName}.
+Major version upgrades and the repository files that import each package:
+${majors
+  .map(
+    (m) =>
+      `- ${m.name}: ${m.from} -> ${m.to}; imported by ${m.importerCount} file(s)${
+        m.importers.length > 0 ? `: ${m.importers.join(", ")}` : ""
+      }`
+  )
+  .join("\n")}
+
+Write at most 6 short Markdown bullets: the breaking changes most likely to affect these files and what to check before merging. Mention only the packages and files listed above. No preamble.`;
+          const { text } = await withAiRetry(
+            () => generateText({ model: getVertexModel(), prompt, temperature: 0.2 }),
+            { label: "Modernization Upgrade Notes" }
+          );
+          upgradeNotes = text.trim().slice(0, 2500);
+          toolCalls.push("gemini_vertex_ai");
+          logs.push(`[AICodemod] Gemini wrote upgrade notes for ${majors.length} major upgrade(s) using their real importing files.`);
+        } catch {
+          logs.push("[AICodemod] Gemini upgrade notes unavailable; the PR lists the importing files instead.");
+        }
+      }
 
       const step3Timing = await finishPipelineStage(
         scanJobId,
@@ -351,32 +494,89 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       return {
         passed: true,
-        diffLength: synthesizedDiff.length,
+        files,
+        originalFiles,
+        applied,
+        upgradeNotes,
         durationFormatted: step3Timing.duration,
-        patchDiff: synthesizedDiff,
         logs,
         toolCalls,
       };
     });
 
-    // STEP 4: Real Isolated Sandbox Verification via E2B Cloud Micro-VM with 3-Attempt Self-Healing Loop
+    // STEP 4: Isolated Sandbox Verification of the exact files Stage 3 produced
     const step4Result = await step.run("step-4-isolated-sandbox-verification", async () => {
       const step4Start = await beginPipelineStage(scanJobId, 4, "Isolated Sandbox Verification", {
-        logs: ["[SandboxVerify] Preparing candidate files for verification..."],
-        toolCalls: ["ast_invariant_check"],
+        logs: ["[SandboxVerify] Preparing the changed files from Stage 3 for verification..."],
+        toolCalls: ["manifest_invariant_check"],
       }).catch(() => Date.now());
-      const ecosystem = step1Result.ecosystem || "npm";
-      const isPython = ecosystem === "pypi";
-      const patchExtension = isPython ? "py" : "ts";
-      const patchFileName = `patch.${patchExtension}`;
 
-      // Candidate files to verify in isolated E2B micro-VM
-      const candidateFiles = [
-        {
-          path: patchFileName,
-          content: step3Result.patchDiff || (isPython ? "# verified" : "export const verified = true;"),
-        },
-      ];
+      // The real changed files from Stage 3; these exact contents are what Stage 5 pushes.
+      const candidateFiles = step3Result.files;
+      const changedPaths = candidateFiles.map((f) => f.path);
+
+      // Nothing changed: there is nothing to verify or push.
+      if (candidateFiles.length === 0) {
+        const logs = ["[SandboxVerify] Stage 3 produced no file changes, so there is nothing to verify."];
+        const toolCalls = ["manifest_invariant_check"];
+        const timing = await finishPipelineStage(
+          scanJobId,
+          4,
+          step4Start,
+          { logs, toolCalls, status: "completed", attempts: 0, maxAttempts: 0 },
+          { toolCalls: toolCalls as unknown as Prisma.InputJsonValue }
+        );
+        return {
+          passed: true,
+          attempts: 0,
+          exitCode: 0,
+          durationFormatted: timing.duration,
+          verifiedFiles: [] as Array<{ path: string; content: string }>,
+          logs,
+          toolCalls,
+          diagnostics: undefined,
+        };
+      }
+
+      // Invariant gate: the edited manifest may differ from the original only in the
+      // declared version updates.
+      const invariantLogs: string[] = [];
+      const invariantViolations: string[] = [];
+      for (const file of candidateFiles) {
+        const original = step3Result.originalFiles.find((o) => o.path === file.path);
+        if (!original || file.path !== "package.json") continue;
+        const check = checkManifestInvariants(original.content, file.content, step3Result.applied);
+        if (check.ok) {
+          invariantLogs.push(
+            `[SandboxVerify] Invariant check passed for ${file.path}: only ${step3Result.applied.length} declared version value(s) changed; every other key is identical.`
+          );
+        } else {
+          invariantViolations.push(...check.violations.map((v) => `${file.path}: ${v}`));
+        }
+      }
+      if (invariantViolations.length > 0) {
+        const logs = [
+          `[SandboxVerify] Invariant check failed: ${invariantViolations.slice(0, 5).join("; ")}. Withholding changes from GitHub.`,
+        ];
+        const toolCalls = ["manifest_invariant_check"];
+        const timing = await finishPipelineStage(
+          scanJobId,
+          4,
+          step4Start,
+          { logs, toolCalls, status: "failed", error: logs[0], attempts: 1, maxAttempts: 1 },
+          { toolCalls: toolCalls as unknown as Prisma.InputJsonValue }
+        );
+        return {
+          passed: false,
+          attempts: 1,
+          exitCode: 1,
+          durationFormatted: timing.duration,
+          verifiedFiles: [] as Array<{ path: string; content: string }>,
+          logs,
+          toolCalls,
+          diagnostics: { exitCode: 1, stderr: invariantViolations.join("\n").slice(0, 2000), failedFiles: changedPaths },
+        };
+      }
 
       // Read real user system settings
       const userSettings = (repo.user?.settings as Record<string, unknown> | null) || {};
@@ -416,17 +616,37 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         });
       }
 
-      const logs = [
-        ...verification.logs,
-        verification.passed
-          ? `[SandboxVerify] Verification Suite Passed: 0 syntax or AST invariant errors detected (Attempts: ${verification.attempts}/${maxAttempts}).`
-          : `[SandboxVerify] Sandbox verification failed after ${verification.attempts}/${maxAttempts} attempts. Withholding code from GitHub.`,
-      ];
+      // A repaired file must still satisfy the manifest invariants before it can be pushed.
+      if (verification.passed) {
+        for (const file of verification.verifiedFiles) {
+          const original = step3Result.originalFiles.find((o) => o.path === file.path);
+          const candidate = candidateFiles.find((c) => c.path === file.path);
+          if (!original || !candidate || candidate.content === file.content || file.path !== "package.json") continue;
+          const recheck = checkManifestInvariants(original.content, file.content, step3Result.applied);
+          if (!recheck.ok) {
+            verification = {
+              ...verification,
+              passed: false,
+              ok: false,
+              error: `Repaired ${file.path} broke the manifest invariants: ${recheck.violations.slice(0, 3).join("; ")}`,
+            };
+            break;
+          }
+        }
+      }
+
       // Record the verification mode that actually ran; static mode is weaker than E2B.
       const ranInE2B = useIsolatedContainer && Boolean(process.env.E2B_API_KEY);
+      const logs = [
+        ...invariantLogs,
+        ...verification.logs,
+        verification.passed
+          ? `[SandboxVerify] Verified ${changedPaths.join(", ")} ${ranInE2B ? "inside an E2B micro-VM" : "with the in-memory static check"} (attempts: ${verification.attempts}/${maxAttempts}). These exact contents go to Stage 5.`
+          : `[SandboxVerify] Verification of ${changedPaths.join(", ")} failed after ${verification.attempts}/${maxAttempts} attempts. Withholding changes from GitHub.`,
+      ];
       const toolCalls = [
+        "manifest_invariant_check",
         ...(ranInE2B ? ["e2b_cloud_sandbox", "isolated_container_runner"] : ["static_ast_fallback"]),
-        "ast_invariant_check",
         ...(verification.attempts > 1 ? ["ai_self_healing_fixer"] : []),
       ];
 
@@ -448,11 +668,13 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
 
       return {
         passed: verification.passed,
-        sandboxId: "",
         attempts: verification.attempts,
         exitCode: verification.exitCode ?? (verification.passed ? 0 : 1),
         durationFormatted: step4Timing.duration,
-        verifiedPatch: verification.verifiedFiles[0]?.content || step3Result.patchDiff,
+        // The files that passed, including any repair, are exactly what Stage 5 pushes.
+        verifiedFiles: verification.passed
+          ? verification.verifiedFiles.map((f) => ({ path: f.path, content: f.content }))
+          : [],
         logs,
         toolCalls,
         diagnostics: verification.passed
@@ -460,7 +682,7 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
           : {
               exitCode: verification.exitCode ?? 1,
               stderr: verification.stderr || verification.error || "Sandbox verification failed",
-              failedFiles: verification.failedFiles || [patchFileName],
+              failedFiles: verification.failedFiles || changedPaths,
             },
       };
     });
@@ -518,7 +740,35 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
         logs: ["[PRGenerator] Reading Auto-Open PRs setting and preparing verified changes..."],
         toolCalls: ["pre_push_safety_gate"],
       }).catch(() => Date.now());
-      const prTitle = `chore(modernization): upgrade ${step1Result.outdatedCount || 0} dependencies and verify AST invariants`;
+      const verifiedFiles = step4Result.verifiedFiles;
+      const applied = step3Result.applied;
+      const prTitle = `chore(deps): upgrade ${applied.length} package${applied.length === 1 ? "" : "s"} in package.json`;
+
+      // PR body: the exact version changes, each package's importing files from the
+      // Stage 2 AST scan, Gemini's upgrade notes, and the Stage 4 receipt.
+      const radiusByName = new Map(step2Result.blastRadius.map((b) => [b.name, b]));
+      const prBody = [
+        "## Graft Modernization Pull Request",
+        "",
+        `Repository: \`${repo.fullName}\``,
+        "",
+        "### Version changes",
+        "| Package | From | To | Drift | Files importing it |",
+        "| --- | --- | --- | --- | --- |",
+        ...applied.map((a) => {
+          const radius = radiusByName.get(a.name);
+          return `| \`${a.name}\` | \`${a.from}\` | \`${a.to}\` | ${radius?.driftType ?? "—"} | ${radius ? radius.importerCount : "—"} |`;
+        }),
+        "",
+        ...(step3Result.upgradeNotes ? ["### Upgrade notes (Gemini, grounded in the files above)", step3Result.upgradeNotes, ""] : []),
+        "### Verification",
+        `- Manifest invariant check: only the declared version values changed.`,
+        `- Sandbox verification: passed in ${step4Result.attempts} attempt(s). The verified file is the file in this PR.`,
+        `- Stage 2 parsed ${step2Result.parsedFiles} JS/TS files with the TypeScript compiler API and found ${step2Result.ruleHits} deprecated-API rule hit(s).`,
+        "",
+        "---",
+        "*Opened by the Graft modernization pipeline because Auto-Open PRs is enabled.*",
+      ].join("\n");
 
       // Read real user system settings
       const userSettings = (repo.user?.settings as Record<string, unknown> | null) || {};
@@ -529,7 +779,9 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
       let branchName = "";
       let prFailure = "";
 
-      if (autoOpenPRs) {
+      if (autoOpenPRs && verifiedFiles.length === 0) {
+        prFailure = "No verified file changes to push.";
+      } else if (autoOpenPRs) {
         // A retried step must not open a second PR for the same run.
         const existingPr = scanJobId
           ? await prisma.pullRequest.findFirst({
@@ -543,14 +795,15 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
           prNumber = existingPr.number;
           branchName = existingPr.branchName;
         } else {
-          // The shared engine checks permissions, re-verifies the real changed files in the
-          // pre-push sandbox gate, commits them, and opens the PR.
+          // The shared engine checks permissions, re-runs the pre-push sandbox gate on these
+          // exact Stage 4 files, commits them, and opens the PR.
           const pushResult = await pushGitHubMigrationPr({
             userId: repo.userId,
             repositoryId: repo.id,
             scanJobId,
             prTitle,
-            prBody: `## Graft Autonomous Modernization Pull Request\n\n- **Target Repository**: \`${repo.fullName}\`\n- **Outdated Dependencies Found**: ${step1Result.outdatedCount || 0}\n- **Stage 4 Verification**: ${step4Result.attempts} attempt(s), passed\n\n---\n*Opened by the Graft modernization pipeline because Auto-Open PRs is enabled.*`,
+            prBody,
+            files: verifiedFiles,
             source: "PIPELINE",
             notify: false,
           });
@@ -570,16 +823,21 @@ Output ONLY a unified git diff patch starting with '--- a/${manifestFile}' and '
             `[PRGenerator] Committed verified changes to branch '${branchName}'.`,
             `[PRGenerator] Opened GitHub Pull Request #${prNumber}: ${prUrl}`,
           ]
-        : autoOpenPRs
+        : verifiedFiles.length === 0
           ? [
-              `[PRGenerator] Could not open the pull request: ${prFailure || "GitHub did not accept the request."}`,
-              `[PRGenerator] Verified changes stay staged. Review them in Migration Studio and push manually.`,
+              `[PRGenerator] No verified file changes this run, so there is nothing to push.`,
+              `[PRGenerator] Flagged findings stay open for review in Migration Studio.`,
             ]
-          : [
-              `[PRGenerator] Staged for Human Review: Auto-Open PRs is disabled in System Settings.`,
-              `[PRGenerator] Verified modernization patch staged in PostgreSQL awaiting manual approval in Migration Studio.`,
-              `[PRGenerator] Nothing was pushed to GitHub.`,
-            ];
+          : autoOpenPRs
+            ? [
+                `[PRGenerator] Could not open the pull request: ${prFailure || "GitHub did not accept the request."}`,
+                `[PRGenerator] Verified changes stay staged. Review them in Migration Studio and push manually.`,
+              ]
+            : [
+                `[PRGenerator] Staged for human review: Auto-Open PRs is off in Settings.`,
+                `[PRGenerator] ${applied.length} verified version update(s) are waiting in Migration Studio. Approving there re-runs the sandbox gate on the exact file before committing.`,
+                `[PRGenerator] Nothing was pushed to GitHub.`,
+              ];
       const toolCalls = prOpened
         ? ["github_git_data_api", "github_pull_request_api", "pre_push_sandbox_gate"]
         : ["safe_staging_engine", "repo_health_updater"];

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
 import { readStageLogs } from "@/lib/automation/pipeline-stages";
+import { updatePackageJsonVersions } from "@/lib/ast/manifest-edit";
 
 export interface PushFileUpdate {
   path: string;
@@ -511,6 +512,7 @@ export async function pushGitHubMigrationPr(
       filePath: true,
       lineNumber: true,
       symbolName: true,
+      replacementSymbol: true,
       originalCode: true,
       proposedCode: true,
     },
@@ -560,16 +562,30 @@ export async function pushGitHubMigrationPr(
         let updatedText = originalFileText;
         const appliedHere: string[] = [];
 
-        for (const f of fileFindings) {
-          const next = applyFindingReplacement(
-            updatedText,
-            f.originalCode,
-            f.proposedCode,
-            f.lineNumber
+        if (filePath === "package.json") {
+          // Manifest upgrades use the same structural JSON edit as pipeline Stage 3,
+          // so the reviewed file and the pipeline-verified file are identical.
+          const edit = updatePackageJsonVersions(
+            originalFileText,
+            fileFindings.flatMap((f) =>
+              f.replacementSymbol ? [{ name: f.symbolName, version: f.replacementSymbol }] : []
+            )
           );
-          if (next !== updatedText) {
-            updatedText = next;
-            appliedHere.push(f.id);
+          updatedText = edit.content;
+          const appliedNames = new Set(edit.applied.map((a) => a.name));
+          for (const f of fileFindings) if (appliedNames.has(f.symbolName)) appliedHere.push(f.id);
+        } else {
+          for (const f of fileFindings) {
+            const next = applyFindingReplacement(
+              updatedText,
+              f.originalCode,
+              f.proposedCode,
+              f.lineNumber
+            );
+            if (next !== updatedText) {
+              updatedText = next;
+              appliedHere.push(f.id);
+            }
           }
         }
 

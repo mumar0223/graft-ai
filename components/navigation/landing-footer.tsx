@@ -12,6 +12,7 @@ import {
   Cpu,
   Layers,
   ExternalLink,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession, type SessionData } from "@/hooks/use-session";
@@ -74,15 +75,15 @@ export function LandingFooter({ initialSession }: LandingFooterProps) {
 
             {/* Subtitle */}
             <p className="text-sm sm:text-base text-zinc-300 max-w-2xl mx-auto leading-relaxed font-sans">
-              Autonomous agent swarms, 3D dependency maps, and deterministic AST codemods
-              verified in isolated cloud sandboxes before any pull request is opened.
+              Autonomous agent swarms, 3D dependency maps, AST code scanning, and deterministic
+              codemods verified in isolated cloud sandboxes before any pull request is opened.
             </p>
 
-            {/* 3 Trust / Guarantee Badges */}
+            {/* Trust / Guarantee Badges */}
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                <span>100% Compiler-Verified AST</span>
+                <span>Real AST Code Scanning</span>
               </div>
               <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3.5 py-1 text-xs font-medium text-sky-300">
                 <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
@@ -90,7 +91,11 @@ export function LandingFooter({ initialSession }: LandingFooterProps) {
               </div>
               <div className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 px-3.5 py-1 text-xs font-medium text-purple-300">
                 <Cpu className="h-3.5 w-3.5 text-purple-400" />
-                <span>Zero Regex Hallucinations</span>
+                <span>Verified File = Pushed File</span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FF2A5F]/30 bg-[#FF2A5F]/10 px-3.5 py-1 text-xs font-medium text-[#FF8FAB]">
+                <UserCheck className="h-3.5 w-3.5 text-[#FF2A5F]" />
+                <span>Human Approval Before Every PR</span>
               </div>
             </div>
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Implementation plan for Graft's modernization workflow: durable Inngest orchestration, the five-stage pipeline, Migration Studio review, Agent Studio, and the shared pull-request engine. Every task below is complete.
+Implementation plan for Graft's modernization workflow: durable Inngest orchestration, the five-stage pipeline, Migration Studio review, Agent Studio, and the shared pull-request engine. Checked tasks are built; unchecked tasks are the roadmap.
 
 ## Tasks
 
@@ -22,17 +22,17 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 4.1 Provide dual-layer session verification with a five-minute cache and PostgreSQL validation.
   - [x] 4.2 Provide Prisma 7 adapter configuration and cascade user relations.
   - [x] 4.3 Provide signup, login, logout, and session API boundaries.
-- [x] 5. Implement the AST codemod recipe registry.
-  - [x] 5.1 Dispatch approved finding rules to syntax-aware recipes.
-  - [x] 5.2 Refuse unsupported or ambiguous syntax safely.
-- [x] 6. Implement deterministic patch generation.
-  - [x] 6.1 Generate scoped reversible unified diffs.
-  - [x] 6.2 Persist source fingerprints, rule IDs, and tool versions.
-- [x] 7. Implement isolated verification and authorized GitHub integration.
-  - [x] 7.1 Run syntax, unit, regression, and typecheck gates in a sandbox.
+- [ ] 5. Implement the AST codemod recipe registry.
+  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes. (Rules detect and flag code findings; no source-code recipe rewrites them yet. The only automatic codemod is the structural package.json edit.)
+  - [x] 5.2 Refuse unsupported or ambiguous syntax safely. (The manifest codemod skips constraints that are not a plain version and invalid JSON.)
+- [ ] 6. Implement deterministic patch generation.
+  - [ ] 6.1 Generate scoped reversible unified diffs. (The manifest edit is deterministic and checked by invariants; unified diffs are not generated.)
+  - [ ] 6.2 Persist source fingerprints, rule IDs, and tool versions. (Rule IDs and the parser version appear in stage logs but are not stored on findings.)
+- [ ] 7. Implement isolated verification and authorized GitHub integration.
+  - [ ] 7.1 Run syntax, unit, regression, and typecheck gates in a sandbox. (Stage 4 runs the manifest invariant check and the E2B syntax check on the exact changed files; running the target repository's typecheck and tests is open.)
   - [x] 7.2 Redact diagnostics and clean up sandbox workspaces.
   - [x] 7.3 Push an idempotent authorized branch and create or reconcile the pull request.
-  - [x] 7.4 Add rollback metadata and branch cleanup.
+  - [ ] 7.4 Add rollback metadata and branch cleanup.
 
 - [x] 8. Harden migration runtime entry points.
   - [x] 8.1 Configure the Neon-aware Prisma pool lifecycle and idle-error handling.
@@ -130,10 +130,15 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 21.3 Replace bare Prisma reads with explicit selects across pages, SSE streams, API routes, AI tools, and the PR and security engines; never load `architectureGraph`/`fileTree` where they are not rendered.
   - [x] 21.4 Load 25 recent runs on the dashboard, read each repository's newest run with `DISTINCT ON`, and count pull requests with `groupBy`.
   - [x] 21.5 Cache `getVerifiedSession()` per render, close the run stream when its row disappears, and skip overlapping poll ticks.
+- [x] 22. Make the pipeline's middle stages real.
+  - [x] 22.1 Stage 2 parses the repository's JS/TS files with the TypeScript compiler API, flags `ReactDOM.render`, `next/router` in `app/`, and `new Buffer()`, and records each upgraded package's import blast radius.
+  - [x] 22.2 Stage 3 builds the real updated package.json with a structural JSON edit, and Gemini writes upgrade notes grounded in the importing files.
+  - [x] 22.3 Stage 4 checks manifest invariants and verifies the exact changed files; Stage 5 pushes those same files.
+  - [x] 22.4 Add Vitest unit tests and fast-check property tests, plus a Kiro hook that runs them on save.
 
 ## Notes
 
-- All tasks are complete; the plan is kept as an implementation record.
+- Checked tasks are built and kept as an implementation record. Unchecked tasks are open roadmap work; a note in parentheses says how much of each exists today.
 - The dependency graph runs one wave per top-level task: its sub-tasks are independent, and each top-level task follows the previous one.
 - The steering files in `.kiro/steering/` are the source of truth for current behavior; update them in the same change as any task here.
 
@@ -336,6 +341,15 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
         "21.3",
         "21.4",
         "21.5"
+      ]
+    },
+    {
+      "id": 21,
+      "tasks": [
+        "22.1",
+        "22.2",
+        "22.3",
+        "22.4"
       ]
     }
   ]
