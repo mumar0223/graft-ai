@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     });
   } catch {
     return NextResponse.json(
-      { error: "Failed to trigger modernization sweep. Please try again later." },
+      { error: "The sweep couldn't start. Nothing ran; try again in a moment." },
       { status: 500 }
     );
   }

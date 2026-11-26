@@ -33,7 +33,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 7.1 Verify webhook signatures and dispatch user-scoped sweeps.
   - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace. (Files are read from the GitHub tree and contents APIs, whitelisted, and parsed in Stage 2; there is no isolated clone or file fingerprint yet.)
 - [x] 8. Implement health-score calculation and durable scan reconciliation.
-  - [x] 8.1 Calculate and persist deterministic health scores.
+  - [ ] 8.1 Calculate and persist deterministic health scores. (Today the score is a Gemini estimate clamped to 60-99, with a formula fallback; a deterministic score is open. Found by spec-auditor.)
   - [x] 8.2 Add retry-safe diagnostics and dashboard progress history.
 
 - [x] 9. Harden the shared database and session runtime.
@@ -69,9 +69,9 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
 - [x] 13. Harden the 3D Codebase Architecture Map, AST scanner, cache invalidation, unscanned metrics, and auth error shield.
   - [x] 13.1 Implement hardware-accelerated 3D WebGL architecture visualization using Three.js and OrbitControls.
   - [x] 13.2 Implement real-time 3D raycasting hover tooltips and camera click-to-focus.
-  - [x] 13.3 Implement strict real-code path filtering that eliminates `.gitignore`, lockfiles, build output, media, and synthetic symbol spam.
+  - [ ] 13.3 Implement strict real-code path filtering that eliminates `.gitignore`, lockfiles, build output, media, and synthetic symbol spam. (Real tree paths are whitelisted. Open: remove the sample-path fallback used when the GitHub tree is unreachable, whitelist injected finding paths, and build graph edges from real imports. Found by spec-auditor.)
   - [x] 13.4 Implement automated PostgreSQL cache invalidation for outdated/mock graph schemas, including missing `z` coordinates.
-  - [x] 13.5 Implement zero-hardcoded metrics for newly imported repositories with `Unscanned` and em-dash states.
+  - [ ] 13.5 Implement zero-hardcoded metrics for newly imported repositories with `Unscanned` and em-dash states. (The placeholders render while `lastScanAt` is null. Open: `lastScanAt` is set when a sweep is dispatched or the map opens, and `healthScore` defaults to 95. Found by spec-auditor.)
   - [x] 13.6 Implement dual-layer auth error sanitization shielding internal stack traces, paths, hostnames, and raw database diagnostics.
 
 - [x] 14. Integrate real-time modernization orchestration with repository intelligence.
@@ -93,7 +93,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 16.5 Lock the application to permanent dark Hyper Crimson mode with global crimson scrollbars and standardized `pb-8` dashboard rhythm.
 
 - [x] 17. Refine Agent Studio repository intelligence interactions.
-  - [x] 17.1 Persist in-chat repository confirmation and reload-safe target detail telemetry.
+  - [x] 17.1 Persist in-chat repository confirmation across reloads. (The detail card's telemetry is placeholder until repository counters are written and unscanned repositories are suppressed. Found by spec-auditor.)
   - [x] 17.2 Stream Codebase Doctor topology and health into a dedicated architecture Swarm Tab.
   - [x] 17.3 Preserve user-owned conversation, repository selector, and notification presentation boundaries.
 
@@ -119,7 +119,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 20.7 Add dynamic GitHub connection state to `DashboardNavbar`, toggling between `Connect GitHub` and the connected-repository count pill.
 - [x] 21. Load map and dashboard data on demand.
   - [x] 21.1 Load the graph and file tree only for the opened repository and count findings and graph nodes in Postgres.
-  - [x] 21.2 Show accurate dashboard telemetry: deduplicated findings, real pull-request counts, uncapped run totals, local-day timeline, and the real next run.
+  - [x] 21.2 Show accurate dashboard telemetry: deduplicated findings, real pull-request counts, uncapped run totals, local-day timeline, and the real next run. (Open: the outdated-dependency total reads a counter nothing writes, and a push marks every open finding in a pushed file as PR_OPENED. Found by spec-auditor.)
 
 ## Notes
 

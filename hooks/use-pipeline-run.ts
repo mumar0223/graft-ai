@@ -210,14 +210,16 @@ export function usePipelineRun({
           job.status === "COMPLETED"
             ? {
                 type: "SUCCESS",
-                message: "All 5 stages completed and the pull request was opened.",
+                message: "All 5 stages passed and the pull request is open on GitHub.",
                 actionUrl: reviewUrl,
                 actionLabel: "Review Diffs →",
               }
             : job.status === "STAGED"
             ? {
                 type: "SUCCESS",
-                message: "Verified and staged for review. Nothing was pushed to GitHub.",
+                message: job.summary?.startsWith("No ghosts found")
+                  ? "No ghosts found: every upgradable package is already current."
+                  : "Verified and waiting for your approval. Nothing reached GitHub yet.",
                 actionUrl: reviewUrl,
                 actionLabel: "See Code Diff →",
               }
@@ -308,7 +310,7 @@ export function usePipelineRun({
           repoId: repoAtClick,
           toast: {
             type: "ERROR",
-            message: data.error || "Background pipeline worker is offline. Please try again later.",
+            message: data.error || "The pipeline worker isn't answering. Nothing started; try again in a minute.",
           },
         });
         return;
@@ -321,7 +323,7 @@ export function usePipelineRun({
       restorePrevious();
       setToastState({
         repoId: repoAtClick,
-        toast: { type: "ERROR", message: "Unable to trigger modernization sweep right now." },
+        toast: { type: "ERROR", message: "Couldn't start the sweep. Nothing ran; try again in a moment." },
       });
     } finally {
       if (mountedRef.current) setIsTriggering(false);

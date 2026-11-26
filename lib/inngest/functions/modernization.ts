@@ -22,7 +22,11 @@ import {
 import { beginPipelineStage, finishPipelineStage } from "@/lib/automation/pipeline-stage-writer";
 import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
 import { describeErrorSafely, logSafeError } from "@/lib/http/safe-error";
-import { fetchRepoFileText, scanRepositorySources } from "@/lib/ast/repo-source-scan";
+import {
+  fetchRepoFileText,
+  scanRepositorySources,
+  selectScannablePaths,
+} from "@/lib/ast/repo-source-scan";
 import {
   checkManifestInvariants,
   nextVersionSpec,
@@ -73,8 +77,8 @@ export const modernizeRepository = inngest.createFunction(
           await prisma.notification.create({
             data: {
               userId: repo.userId,
-              title: `Modernization Sweep Failed: ${repo.name}`,
-              message: "The modernization sweep stopped after all retries. No changes were pushed to GitHub.",
+              title: `The sweep ritual failed: ${repo.name}`,
+              message: "The sweep stopped after all retries. Nothing was pushed, so your code is untouched. Open the diagnostics to see which stage failed, then run it again.",
               type: "ERROR",
               details: `Failure type: ${safeReason}`,
               actionUrl: `/dashboard/automations/pipeline?repo=${repositoryId}${scanJobId ? `&job=${scanJobId}` : ""}`,
@@ -314,6 +318,7 @@ export const modernizeRepository = inngest.createFunction(
 
       // Codebase Doctor recalculates health and rebuilds the 3D graph
       let doctorHealthScore: number | null = null;
+      let doctorGraph: { nodes: number; edges: number } | null = null;
       try {
         const doctorResult = await runCodebaseDoctor({
           repositoryId: repo.id,
@@ -326,6 +331,7 @@ export const modernizeRepository = inngest.createFunction(
         });
 
         doctorHealthScore = doctorResult.healthScore;
+        doctorGraph = { nodes: doctorResult.nodes.length, edges: doctorResult.edges.length };
 
         await prisma.repository.update({
           where: { id: repo.id },
@@ -343,31 +349,101 @@ export const modernizeRepository = inngest.createFunction(
         console.warn("[Step2 AST] Doctor scan non-fatal:", err);
       }
 
-      const ruleCounts = new Map<string, number>();
-      for (const hit of astScan.hits) ruleCounts.set(hit.symbol, (ruleCounts.get(hit.symbol) ?? 0) + 1);
-      const ruleSummary = Array.from(ruleCounts.entries())
-        .map(([symbol, count]) => `${symbol} ×${count}`)
-        .join(", ");
-      const radiusSummary = blastRadius
-        .filter((b) => b.importerCount > 0)
-        .map((b) => `${b.name} (${b.importerCount} file${b.importerCount === 1 ? "" : "s"})`)
-        .join(", ");
+      // Every number below comes from this run's own scan, Stage 1 audit, or Doctor result.
+      const P = "[ASTArchaeologist]";
+      const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-      const logs = [
-        astScan.parsedFiles > 0
-          ? `[ASTArchaeologist] Parsed ${astScan.parsedFiles} JS/TS files with the TypeScript compiler API (${astScan.parserVersion}) in ${(astScan.durationMs / 1000).toFixed(2)}s${astScan.skippedFiles > 0 ? `; ${astScan.skippedFiles} skipped (size cap or unreadable)` : ""}.`
-          : `[ASTArchaeologist] No readable JS/TS source files found; source scanning covers JS/TS only (${ecosystem.toUpperCase()} manifest audited in Stage 1).`,
-        astScan.hits.length > 0
-          ? `[ASTArchaeologist] Deprecated-API rule hits: ${ruleSummary}. Flagged ${Math.min(ruleFindings.length, AST_FINDING_LIMIT)} for review.`
-          : `[ASTArchaeologist] Deprecated-API rules (ReactDOM.render, next/router in app/, new Buffer()) found no matches.`,
-        radiusSummary
-          ? `[ASTArchaeologist] Import blast radius of upgraded packages: ${radiusSummary}.`
-          : `[ASTArchaeologist] None of the upgraded packages are imported directly in the parsed files.`,
-        `[ASTArchaeologist] Saved ${detectedFindings.length} findings (${manifestTargets.length} manifest upgrades, ${Math.min(ruleFindings.length, AST_FINDING_LIMIT)} code rule hits).`,
-        doctorHealthScore !== null
-          ? `[ASTArchaeologist] Codebase Doctor rebuilt the 3D architecture graph; health score ${doctorHealthScore}%.`
-          : `[ASTArchaeologist] Codebase Doctor was unavailable; health score and graph unchanged.`,
-      ];
+      // Line 1: what was parsed, out of how many JS/TS files the repository really has
+      let parseLine: string;
+      if (realStructure.sourcePaths.length === 0) {
+        parseLine = `${P} Could not read the repository tree from GitHub, so no source files were parsed.`;
+      } else if (astScan.candidateFiles === 0) {
+        parseLine = `${P} The tree has ${plural(realStructure.sourcePaths.length, "source file")} but none are JS/TS; source scanning covers JS/TS only.`;
+      } else if (astScan.parsedFiles === 0) {
+        parseLine = `${P} Found ${plural(astScan.candidateFiles, "JS/TS file")} but none could be downloaded from GitHub.`;
+      } else {
+        const capped = astScan.candidateFiles > astScan.fileLimit;
+        parseLine =
+          `${P} Parsed ${astScan.parsedFiles} of ${plural(astScan.candidateFiles, "JS/TS file")} in ${(astScan.durationMs / 1000).toFixed(2)}s with ${astScan.parserVersion}` +
+          (capped ? ` (limit ${astScan.fileLimit} per sweep, app/, src/ and lib/ first)` : "") +
+          (astScan.unreadableFiles > 0 ? `; ${astScan.unreadableFiles} unreadable or over 200 KB` : "") +
+          ".";
+      }
+
+      // Line 2: each rule's real hit count, first location, and why it applied or not
+      const firstHit = (ruleId: string) => astScan.hits.find((h) => h.ruleId === ruleId);
+      const hitCount = (ruleId: string) => astScan.hits.filter((h) => h.ruleId === ruleId).length;
+      const describeRule = (ruleId: string, label: string, context: string, active: boolean) => {
+        if (!active) return `${label} off (${context})`;
+        const n = hitCount(ruleId);
+        const first = firstHit(ruleId);
+        return `${label} ${n}${first ? ` (first at ${first.path}:${first.line})` : ` (${context})`}`;
+      };
+      const reactDomMajor =
+        astScan.dependencyMajors["react-dom"] ?? astScan.dependencyMajors["react"] ?? 0;
+      const appRouterFiles = selectScannablePaths(realStructure.sourcePaths).filter((p) =>
+        /^(src\/)?app\//.test(p)
+      ).length;
+      const rulesLine =
+        astScan.parsedFiles === 0
+          ? `${P} Deprecated-API rules not run: no parsed files.`
+          : `${P} Rules: ` +
+            [
+              describeRule(
+                "react/dom-render",
+                "ReactDOM.render",
+                reactDomMajor === 0
+                  ? "react-dom not declared"
+                  : reactDomMajor < 18
+                    ? `react-dom ${reactDomMajor} is below 18`
+                    : `react-dom ${reactDomMajor}`,
+                reactDomMajor >= 18
+              ),
+              describeRule(
+                "next/router-in-app-dir",
+                "next/router in app/",
+                appRouterFiles > 0 ? plural(appRouterFiles, "App Router file") : "no app/ directory",
+                appRouterFiles > 0
+              ),
+              describeRule("node/new-buffer", "new Buffer()", `${astScan.parsedFiles} files checked`, true),
+            ].join(", ") +
+            ".";
+
+      // Line 3: import blast radius of the packages being upgraded
+      const imported = [...blastRadius]
+        .filter((b) => b.importerCount > 0)
+        .sort((a, b) => b.importerCount - a.importerCount);
+      const notImported = blastRadius.length - imported.length;
+      const radiusLine =
+        blastRadius.length === 0
+          ? `${P} Blast radius: no outdated packages to trace.`
+          : imported.length === 0
+            ? `${P} Blast radius: none of the ${plural(blastRadius.length, "upgraded package")} is imported directly in the parsed files.`
+            : `${P} Blast radius: ` +
+              imported
+                .slice(0, 4)
+                .map((b) => `${b.name} → ${plural(b.importerCount, "file")} (${b.importers[0]}${b.importerCount > 1 ? ", …" : ""})`)
+                .join("; ") +
+              (notImported > 0 ? `; ${notImported} other upgraded package${notImported === 1 ? " is" : "s are"} not imported directly` : "") +
+              ".";
+
+      // Line 4: what was saved, against the real totals
+      const outdatedTotal = step1Result.outdatedCount ?? manifestTargets.length;
+      const codeFindings = Math.min(ruleFindings.length, AST_FINDING_LIMIT);
+      const savedLine =
+        `${P} Saved ${manifestTargets.length} of ${plural(outdatedTotal, "outdated package")} as findings` +
+        (outdatedTotal > MANIFEST_UPGRADE_LIMIT ? ` (limit ${MANIFEST_UPGRADE_LIMIT} per sweep)` : "") +
+        `, plus ${plural(codeFindings, "code finding")}` +
+        (ruleFindings.length > AST_FINDING_LIMIT ? ` (limit ${AST_FINDING_LIMIT} of ${ruleFindings.length})` : "") +
+        ".";
+
+      // Line 5: Codebase Doctor's actual result
+      const doctorLine =
+        doctorHealthScore !== null && doctorGraph
+          ? `${P} Codebase Doctor: ${plural(doctorGraph.nodes, "graph node")}, ${plural(doctorGraph.edges, "edge")}, health ${doctorHealthScore}%.`
+          : `${P} Codebase Doctor was unavailable; health score and graph unchanged.`;
+
+      const logs = [parseLine, rulesLine, radiusLine, savedLine, doctorLine];
       const toolCalls = [
         "github_tree_reader",
         "typescript_compiler_api",
@@ -859,9 +935,11 @@ Write at most 6 short Markdown bullets: the breaking changes most likely to affe
           completedAt: new Date(),
           summary: prOpened
             ? `Autonomous Modernization Sweep completed for ${repo.name}. PR #${prNumber}: ${prUrl}`
-            : autoOpenPRs
-              ? `Modernization sweep verified clean, but the PR could not be opened. Diff staged for review.`
-              : `Modernization sweep verified clean. Diff staged in PostgreSQL awaiting human review (auto-PR disabled).`,
+            : verifiedFiles.length === 0
+              ? `No ghosts found: nothing upgradable changed this run, so there is nothing to push.`
+              : autoOpenPRs
+                ? `Modernization sweep verified clean, but the PR could not be opened. Changes staged for review.`
+                : `Modernization sweep verified clean. ${applied.length} version update(s) staged for your approval (Auto-Open PRs is off).`,
           toolCalls: toolCalls as unknown as Prisma.InputJsonValue,
         }
       );
@@ -894,11 +972,11 @@ Write at most 6 short Markdown bullets: the breaking changes most likely to affe
         await prisma.notification.create({
           data: {
             userId: repo.userId,
-            title: `Modernization Verification Failed: ${repo.name}`,
-            message: `Sandbox verification failed after ${step4Result.attempts || 3} self-healing attempts. PR dispatch aborted to protect repository integrity.`,
+            title: `The sandbox rejected a patch: ${repo.name}`,
+            message: `The patch failed verification ${step4Result.attempts || 1} time${(step4Result.attempts || 1) === 1 ? "" : "s"}, so it stays buried. Nothing reached GitHub. Open the logs to see why.`,
             type: "WARNING",
-            details: step4Result.diagnostics?.stderr?.slice(0, 500) || "Compiler verification failed",
-            actionUrl: `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
+            details: step4Result.diagnostics?.stderr?.slice(0, 500) || "Verification failed",
+            actionUrl: `/dashboard/automations/pipeline?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
             actionLabel: "Inspect Diagnostic Logs",
           },
         });
@@ -917,25 +995,33 @@ Write at most 6 short Markdown bullets: the breaking changes most likely to affe
 
     try {
       const isStaged = !step5Result.prUrl;
+      const nothingChanged = step4Result.verifiedFiles.length === 0;
       await prisma.notification.create({
         data: {
           userId: repo.userId,
-          title: isStaged
-            ? `Modernization Verified & Staged: ${repo.name}`
-            : `Modernization Sweep Completed: ${repo.name}`,
-          message: isStaged
-            ? `All sandbox invariants verified with Exit Code 0. Patch safely staged in PostgreSQL awaiting human review.`
-            : `All 5 stages completed successfully. GitHub Pull Request #${step5Result.prNumber} opened.`,
+          // "Modernization Sweep Completed" is matched by the one-time PR import; keep it.
+          title: !isStaged
+            ? `Modernization Sweep Completed: ${repo.name}`
+            : nothingChanged
+              ? `No ghosts found in ${repo.name}`
+              : `${repo.name} has risen: verified and waiting for you`,
+          message: !isStaged
+            ? `All 5 stages passed and pull request #${step5Result.prNumber} is open on GitHub.`
+            : nothingChanged
+              ? `Every package Graft can upgrade is already current. ${step2Result.ruleHits > 0 ? `${step2Result.ruleHits} deprecated-API finding(s) are waiting in Migration Studio.` : "Nothing to review."}`
+              : `Every check passed. Nothing touches GitHub until you approve it in Migration Studio.`,
           type: "SUCCESS",
           details: isStaged
-            ? "prFailure" in step5Result && step5Result.prFailure
-              ? `Auto-Open PRs is on, but the PR could not be opened: ${step5Result.prFailure.slice(0, 300)}`
-              : `Auto-PR is disabled. Review diffs and click 'Approve & Push' in Migration Studio.`
+            ? nothingChanged
+              ? `Stage 2 parsed ${step2Result.parsedFiles} JS/TS files; no package.json version changes were needed.`
+              : "prFailure" in step5Result && step5Result.prFailure
+                ? `Auto-Open PRs is on, but the PR could not be opened: ${step5Result.prFailure.slice(0, 300)}`
+                : `Auto-Open PRs is off. Review the changes and click 'Approve & Push' in Migration Studio.`
             : `Branch: ${step5Result.branchName}. PR: ${step5Result.prUrl}`,
           actionUrl:
             step5Result.prUrl ||
             `/dashboard/migration-studio/review?repo=${repo.id}${scanJobId ? `&job=${scanJobId}` : ""}`,
-          actionLabel: isStaged ? "Review & Push PR" : "View GitHub PR",
+          actionLabel: isStaged ? (nothingChanged ? "Open Migration Studio" : "Review & Push PR") : "View GitHub PR",
         },
       });
     } catch (notifErr) {

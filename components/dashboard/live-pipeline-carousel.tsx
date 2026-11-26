@@ -532,9 +532,9 @@ export function LivePipelineCarousel({
                       <div className="rounded-lg border border-[#28192D] bg-[#08050B] px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
                         <div className="space-y-0.5 min-w-0 flex-1">
                           {latestLogs.map((line, i) => (
-                            <div key={i} className="flex items-center gap-1.5 text-zinc-300 truncate">
-                              <Terminal className="h-3 w-3 text-[#FF2A5F] shrink-0" />
-                              <span className="truncate">{line}</span>
+                            <div key={i} className="flex items-start gap-1.5 text-zinc-300">
+                              <Terminal className="h-3 w-3 mt-0.5 text-[#FF2A5F] shrink-0" />
+                              <span className="leading-relaxed break-words [overflow-wrap:anywhere]">{line}</span>
                             </div>
                           ))}
                         </div>

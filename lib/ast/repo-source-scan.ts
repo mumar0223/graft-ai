@@ -21,8 +21,14 @@ export interface RepoSourceScanResult extends RepoAstSummary {
   parserVersion: string;
   /** JS/TS files in the tree before the cap. */
   candidateFiles: number;
-  /** Files skipped for size or fetch failure. */
+  /** Most files parsed in one sweep. */
+  fileLimit: number;
+  /** Selected files that could not be downloaded or were over the size limit. */
+  unreadableFiles: number;
+  /** Files not parsed: unreadable plus those beyond the file limit. */
   skippedFiles: number;
+  /** Major version of each declared dependency, as used to gate rules. */
+  dependencyMajors: Record<string, number>;
   durationMs: number;
 }
 
@@ -126,7 +132,10 @@ export async function scanRepositorySources(opts: {
     ...summarizeScans(scans),
     parserVersion: PARSER_VERSION,
     candidateFiles: candidates.length,
+    fileLimit: MAX_FILES,
+    unreadableFiles: skipped,
     skippedFiles: skipped + Math.max(0, candidates.length - selected.length),
+    dependencyMajors,
     durationMs: Date.now() - startedAt,
   };
 }

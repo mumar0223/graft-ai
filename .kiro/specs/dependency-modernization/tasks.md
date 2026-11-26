@@ -14,7 +14,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [ ] 2.2 Define severity, source evidence, and finding reconciliation fields. (Source evidence and one-open-finding reconciliation are built; there is no severity field yet.)
 - [x] 3. Register the Inngest deprecation-scan workflow.
   - [x] 3.1 Register `scanAstDeprecations` with bounded concurrency. (Retired: Stage 2 of the pipeline now persists findings.)
-  - [x] 3.2 Persist user-related findings and update repository scan counters.
+  - [x] 3.2 Persist user-related findings. (Repository scan counters `deprecatedApisCount` and `outdatedDepsCount` are not updated yet. Found by spec-auditor.)
   - [x] 3.3 Keep `originalCode` and `proposedCode` available for migration review.
 - [x] 4. Implement the focused modernization-facing landing UI baseline.
   - [x] 4.1 Ship the flagship Agent Studio hero and four alternating capability showcases.
@@ -27,7 +27,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [ ] 6.2 Detect Prisma 7 schema and client syntax.
 - [ ] 7. Implement dependency resolution and regression coverage.
   - [ ] 7.1 Normalize manifest and lockfile versions. (package.json constraints are normalized by `nextVersionSpec()`; lockfiles are not read.)
-  - [x] 7.2 Report conflicts without speculative resolution. (Constraints that are not a plain version are skipped and listed for review, never rewritten.)
+  - [ ] 7.2 Report conflicts without speculative resolution. (package.json constraints that are not a plain version are skipped and listed for review. Open: Stage 2 still saves a guessed proposal for non-npm manifests, and the Security Watch fix edits requirements.txt, go.mod, and TOML by line. Found by spec-auditor.)
   - [x] 7.3 Test unchanged, unsupported, ambiguous, and valid syntax. (`tests/source-scanner.test.ts`, `tests/manifest-edit.test.ts`, and fast-check properties in `tests/properties.test.ts`.)
   - [ ] 7.4 Test deterministic evidence hashes and finding reconciliation. (Findings carry no source hash yet.)
 
@@ -40,12 +40,12 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
 - [x] 9. Implement the deprecation analytics cockpit.
   - [x] 9.1 Add the four modernization telemetry cards.
   - [x] 9.2 Add the seven-day flagged-versus-resolved chart and stack distribution breakdown.
-  - [x] 9.3 Add the discovered deprecations audit table with modern targets, severity, and PR status.
+  - [x] 9.3 Add the discovered deprecations audit table with modern targets and PR status. (Severity is open; see 2.2.)
   - [x] 9.4 Remove AI assistant and infrastructure-status badge surfaces from the dashboard.
 
 - [x] 10. Implement the multi-ecosystem dependency sentinel.
   - [x] 10.1 Detect package.json, requirements.txt, pyproject.toml, Cargo.toml, and go.mod manifests.
-  - [x] 10.2 Parse Node.js, Python, Rust, and Go dependency declarations dynamically.
+  - [x] 10.2 Parse package.json, requirements.txt, Poetry tables, simple Cargo entries, and go.mod. (Open: PEP 621 dependency arrays, Cargo inline tables, and Go module proxy path escaping. Found by spec-auditor.)
   - [x] 10.3 Audit npm, PyPI, crates.io, and Go Proxy registries in concurrent batches of 15.
   - [x] 10.4 Classify major, minor, patch, and current drift plus deprecation/yank notices.
   - [x] 10.5 Persist real audit duration, logs, tool calls, and drift counts for the pipeline.
@@ -112,7 +112,7 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [x] 18.2 Add `syncRepositorySchedule()` and `queueScheduledSweep()` to save `nextScanAt` and send one delayed `repository/scheduled.sweep` event with an idempotency ID.
   - [x] 18.3 Validate schedule input and reject past one-time dates in `PATCH /api/repositories/[id]`; route the `set_repository_schedule` tool through the same sync path.
   - [x] 18.4 Register `scheduledRepositorySweep` with stale-event validation, next-occurrence queuing before dispatch, chain end for one-time and auto-pause, and a visible ScanJob.
-  - [x] 18.5 Limit the nightly cron to repositories without a custom schedule and re-queue missed custom schedules from the same daily run.
+  - [x] 18.5 Limit the nightly cron to repositories without a custom schedule and re-queue missed custom schedules from the same daily run. (Superseded by 18.8: every repository has its own schedule.)
   - [x] 18.6 Show the saved next run (or the push-sweep note) on the automation schedule view.
   - [x] 18.7 Default every connected repository to 12:00 AM daily in the user's local time (stored as UTC) and stop manual sweeps from overwriting the saved time.
   - [x] 18.8 Turn the nightly cron into a schedule keeper that starts no scans, and make each occurrence claimable only once.

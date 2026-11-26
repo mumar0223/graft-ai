@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "inngest-bin/**",
     "sample/**",
     "scripts/**",
+    // Intentionally outdated demo repository for Graft to scan; not application source.
+    "examples/**",
   ]),
 ]);
 

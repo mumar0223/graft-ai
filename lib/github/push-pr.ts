@@ -447,7 +447,7 @@ export async function pushGitHubMigrationPr(
     return {
       ok: false,
       status: 400,
-      error: "No GitHub access token found for this account. Please reconnect GitHub.",
+      error: "I can't reach your repos without GitHub. Reconnect it in Connect Repos and try again.",
     };
   }
 

@@ -23,7 +23,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 4.2 Provide Prisma 7 adapter configuration and cascade user relations.
   - [x] 4.3 Provide signup, login, logout, and session API boundaries.
 - [ ] 5. Implement the AST codemod recipe registry.
-  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes. (Rules detect and flag code findings; no source-code recipe rewrites them yet. The only automatic codemod is the structural package.json edit.)
+  - [ ] 5.1 Dispatch approved finding rules to syntax-aware recipes. (Rules detect and flag code findings; no syntax-aware recipe rewrites them yet. The only automatic codemod is the structural package.json edit; a user-approved AI snippet for a source finding is applied by substring replacement.)
   - [x] 5.2 Refuse unsupported or ambiguous syntax safely. (The manifest codemod skips constraints that are not a plain version and invalid JSON.)
 - [ ] 6. Implement deterministic patch generation.
   - [ ] 6.1 Generate scoped reversible unified diffs. (The manifest edit is deterministic and checked by invariants; unified diffs are not generated.)
@@ -31,7 +31,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
 - [ ] 7. Implement isolated verification and authorized GitHub integration.
   - [ ] 7.1 Run syntax, unit, regression, and typecheck gates in a sandbox. (Stage 4 runs the manifest invariant check and the E2B syntax check on the exact changed files; running the target repository's typecheck and tests is open.)
   - [x] 7.2 Redact diagnostics and clean up sandbox workspaces.
-  - [x] 7.3 Push an idempotent authorized branch and create or reconcile the pull request.
+  - [x] 7.3 Push an authorized branch and open the pull request. (Retried Stage 5 runs and security fixes reuse or skip an existing PR; general branch/PR reconciliation is open. Found by spec-auditor.)
   - [ ] 7.4 Add rollback metadata and branch cleanup.
 
 - [x] 8. Harden migration runtime entry points.
@@ -51,7 +51,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 10.2 Add protected `/dashboard/migration-studio/review` with `repo`, `file`, and `job` query state.
   - [x] 10.3 Add synchronized Split/Unified full-file diff views with syntax coloring, gutters, search, and match highlighting.
   - [x] 10.4 Add the corner-attached Changed Files explorer with nested overflow, collapse tab, and Repository/Branch footer.
-  - [x] 10.5 Add authenticated Vertex synthesis and GitHub branch/PR push APIs.
+  - [x] 10.5 Add authenticated Vertex snippet synthesis and GitHub branch/PR push APIs. (package.json findings use the structural edit; source-file findings are applied by substring replacement, not an AST codemod; see the source-codemods spec. Found by spec-auditor.)
 - [x] 11. Implement pipeline streaming, E2B verification, and notification refresh.
   - [x] 11.1 Update stages 1–5 with immediate RUNNING state, per-stage logs, tool calls, and durations.
   - [x] 11.2 Add E2B micro-VM verification (candidates under `/home/user/repo/<path>` or `/home/user/workspace/<path>`) with AST fallback.
@@ -91,7 +91,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 15.1 Wire the Stage 3 AI Codemod Synthesizer candidate into Stage 4 isolated verification through one bounded E2B micro-VM session.
   - [x] 15.2 Add up to three verification attempts with up to five Gemini repair steps per retry and preserve repaired candidate files.
   - [x] 15.3 Add the Stage 5 safety abort gate that halts PR dispatch when Stage 4 verification fails.
-  - [x] 15.4 Add actionable `exitCode`, `stderr`, `stdout`, and `failedFiles` diagnostics to push engines and failure notifications.
+  - [x] 15.4 Add actionable `exitCode`, `stderr`, `stdout`, and `failedFiles` diagnostics to the push engine. (Pipeline failure notifications carry stderr only. Found by spec-auditor.)
   - [x] 15.5 Add immediate sandbox teardown and the in-memory TypeScript AST fallback when E2B is unavailable.
   - [x] 15.6 Replace generic Sparkles icons with developer-native Bot and Workflow iconography in the updated cockpit surfaces.
 
@@ -101,7 +101,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 16.2 Implement the five single-word navbar power links: Studio, Architecture, Security, Codemods, and Pipeline, with hashless smooth scrolling to `#simulation`, `#architecture`, `#security`, `#codemods`, and `#pipeline`.
   - [x] 16.3 Rebalance the Codebase Map showcase sidebar to `w-[38%] min-w-[250px]` inside the seven-column layout.
   - [x] 16.4 Update the Security Watch showcase action to the canonical `/dashboard/vulnerabilities` route.
-  - [x] 16.5 Replace the redundant before/after slider with the high-conversion CTA card and multi-column dark footer, including live engine status and the three trust verification badges.
+  - [x] 16.5 Replace the redundant before/after slider with the high-conversion CTA card and multi-column dark footer, including live engine status and the trust verification badges. (Human approval applies while Auto-Open PRs is off, which is the default; the E2B gate falls back to a static check without `E2B_API_KEY`.)
   - [x] 16.6 Keep Agent Studio showcase workspace and sidebar copy left-aligned and remove redundant copy/speak actions from the autonomous loop tab.
 
 - [x] 17. Package Kiroween 2026 production and hackathon delivery.
@@ -127,7 +127,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
 - [x] 21. Remove dead workflows, add the "Last run" line, and load only used columns.
   - [x] 21.1 Remove `ingestRepository`, `scanAstDeprecations`, and their `repository/ingest` and `ast/scan.trigger` events. Nothing sent them; Stage 2 of the pipeline produces findings.
   - [x] 21.2 Show each repository's newest run (start time, age, trigger, status) on the automations overview and pipeline pages, hydration-safe and live for the repository on screen.
-  - [x] 21.3 Replace bare Prisma reads with explicit selects across pages, SSE streams, API routes, AI tools, and the PR and security engines; never load `architectureGraph`/`fileTree` where they are not rendered.
+  - [x] 21.3 Replace bare Prisma reads with explicit selects across most pages, SSE streams, API routes, AI tools, and the PR and security engines. (Open: GET `/api/repositories`, `/api/modernize/trigger`, `/api/migrations/synthesize`, and the pipeline's `fetch-repository-context` step still load `architectureGraph`/`fileTree`. Found by spec-auditor.)
   - [x] 21.4 Load 25 recent runs on the dashboard, read each repository's newest run with `DISTINCT ON`, and count pull requests with `groupBy`.
   - [x] 21.5 Cache `getVerifiedSession()` per render, close the run stream when its row disappears, and skip overlapping poll ticks.
 - [x] 22. Make the pipeline's middle stages real.

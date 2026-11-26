@@ -21,6 +21,19 @@
 
 ---
 
+## In 30 seconds
+
+| | |
+| :--- | :--- |
+| **What** | Graft finds the ghosts in a repository (outdated packages, known CVEs, APIs a framework already buried), shows exactly which files they haunt, verifies the fix in an isolated sandbox, and opens a pull request only after you approve it. |
+| **Who it's for** | Solo maintainers and small teams with aging JS/TS repositories who don't have time for an upgrade sprint and can't risk a blind one. |
+| **Why not Dependabot?** | Dependabot tells you a package is old. Graft tells you which of your files import it, parses your code with the TypeScript compiler for deprecated APIs, checks that the upgrade changed nothing else, verifies the exact file in a sandbox, and waits for your click. |
+| **Why it matters** | Upgrades get skipped because nobody can see the blast radius. Once the risk is visible and checked, upgrading becomes a five-minute review instead of a gamble. |
+| **Built with Kiro** | 4 specs, 5 steering docs, 4 agent hooks, a custom Spec Auditor agent, and property-based tests. The whole story is in [KIRO.md](KIRO.md). |
+| **Judges** | A 5-step guided tour is in [JUDGES.md](JUDGES.md). |
+
+---
+
 ## 🎃 Built for Kiroween 2026 (The Resurrection Category)
 
 > *"Bring your favorite dead technology back to life. Reimagine obsolete tech with today’s innovations or solving tomorrow’s problems."*
@@ -29,7 +42,7 @@ Enterprise codebases do not die with a bang; they slowly decay under the weight 
 
 Thousands of production web applications remain trapped on legacy versions (React 15–18, Next.js 12–15, deprecated Node APIs) because engineering teams fear breaking undocumented runtime behavior.
 
-**Graft AI** is an autonomous modernization cockpit built to perform **Codebase Resurrection**. Instead of relying on manual refactoring sprints or hallucinated generic AI prompts, Graft AI combines **deterministic AST (Abstract Syntax Tree) transformation engines, 3D caller-callee blast radius graphs, and autonomous Inngest agent sweeps** to safely upgrade legacy applications to modern standards (Next.js 16, React 19, modern async boundaries) with sandbox-verified GitHub pull requests that you review before anything is pushed.
+**Graft AI** is an autonomous modernization cockpit built to perform **Codebase Resurrection**. Instead of relying on manual refactoring sprints or hallucinated generic AI prompts, Graft AI combines **TypeScript-compiler AST scanning, deterministic manifest upgrades, 3D import blast radius graphs, and durable Inngest sweeps** to upgrade legacy applications safely, with sandbox-verified GitHub pull requests that you review before anything is pushed.
 
 ---
 
@@ -37,9 +50,9 @@ Thousands of production web applications remain trapped on legacy versions (Reac
 
 Graft AI transforms technical debt remediation from a dreaded multi-month slog into an automated, transparent background process:
 
-* **No Blind Hallucinations:** Most AI assistants generate code that looks right on the surface but breaks subtle lifecycle rules or triggers infinite re-renders. Graft AI verifies code against formal AST rules and sandbox validation before presenting diffs.
+* **No Blind Hallucinations:** Most AI assistants generate code that looks right on the surface but breaks subtle rules. Graft keeps the version edit deterministic, uses AI only for grounded explanations, and checks every changed file with invariants and a sandbox before you see the diff.
 * **Blast Radius Awareness:** Before changing a single line of code, Graft AI traces the entire caller-callee import graph. If modifying an export breaks five downstream components, you see the ripple effect immediately on an interactive 3D map.
-* **Wake Up to Modern Code:** Through scheduled nightly Inngest sweeps, Graft AI audits repositories while the team sleeps, detects new security CVEs and deprecated APIs, synthesizes verified AST codemods, and stages pull requests ready for morning review.
+* **Wake Up to Modern Code:** Through scheduled nightly Inngest sweeps, Graft AI audits repositories while the team sleeps, detects new security CVEs and deprecated APIs, prepares verified upgrades, and stages them for your morning review.
 
 ---
 
@@ -144,10 +157,11 @@ Graft AI was built **100% exclusively in Kiro IDE**, leveraging Kiro's native AI
 Rather than jumping between external web chats, terminals, documentation pages, and code editors, Kiro IDE provided a unified native development environment. Kiro Agent retained full workspace context, reasoning simultaneously across Next.js 16 server actions, Prisma schemas, Inngest background functions, and Three.js canvas components.
 
 ### 2. Spec-Driven Development (`.kiro/specs/`) vs. "Vibe Coding"
-Instead of unguided prompt-and-pray development, every major system in Graft AI was planned and executed using Kiro's Spec-Driven framework. Inside `.kiro/specs/`, three comprehensive specifications governed development:
+Instead of unguided prompt-and-pray development, every major system in Graft AI was planned and executed using Kiro's Spec-Driven framework. Inside `.kiro/specs/`, four specifications govern development:
 * **`code-migration`** (`requirements.md`, `design.md`, `tasks.md`): The five-stage pipeline, sandbox verification, Migration Studio review, and the shared pull-request engine.
 * **`dependency-modernization`** (`requirements.md`, `design.md`, `tasks.md`): OSV vulnerability scanning, semver upgrade rules, and automated pull request generation.
-* **`repository-intelligence`** (`requirements.md`, `design.md`, `tasks.md`): Caller-callee dependency mapping, circular import detection, and Three.js 3D visual topology.
+* **`repository-intelligence`** (`requirements.md`, `design.md`, `tasks.md`): GitHub import, source scanning, Codebase Doctor health scores, and Three.js 3D visual topology.
+* **`source-codemods`** (`requirements.md`, `design.md`, `tasks.md`): The roadmap for automatic source codemods and the target typecheck gate. Every task is open.
 
 Each spec's `tasks.md` is honest about scope: checked tasks are built, and unchecked tasks (with a note on how much exists today) are the roadmap.
 
@@ -158,7 +172,10 @@ To ensure rapid iteration without regressions, custom event-driven hooks were co
 * **Inngest Workflow Lint (`analyzer-integration.json`):** Runs `npx eslint lib/inngest/functions` whenever a durable workflow is saved, adding lint coverage on top of the global typecheck.
 * **Unit & Property Tests (`unit-tests.json`):** Runs `npx vitest run` whenever the AST engine, automation helpers, or a test file is saved.
 
-### 5. Property-Based Testing
+### 5. Custom Agent: the Spec Auditor (`.kiro/agents/spec-auditor.md`)
+A read-only Kiro agent that checks every checked task in `.kiro/specs/` against the real code and returns file-and-line evidence for any claim that isn't built. Its first full run flagged 15 overclaimed tasks, and each one was reworded or unchecked. Details are in [KIRO.md](KIRO.md#custom-agent-the-spec-auditor).
+
+### 6. Property-Based Testing
 `tests/properties.test.ts` uses [fast-check](https://fast-check.dev/) to test the parts where a hand-picked example is not enough. It generates hundreds of random `package.json` files and checks that the manifest codemod always yields valid JSON, changes nothing it was not asked to, and gives the same result when applied twice. It also feeds random text to the AST scanner (it must never throw) and checks schedule math across every UTC offset.
 
 The first run found a real bug that the unit tests had missed: a package declared in both `dependencies` and `devDependencies` with different constraints made the invariant check reject a correct edit. The fix keys expected versions by section, and the counterexample is kept as a regression test.

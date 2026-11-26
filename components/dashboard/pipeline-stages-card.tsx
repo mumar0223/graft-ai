@@ -352,7 +352,7 @@ export function PipelineStagesCard({
               <div className="p-2 rounded-lg border border-border/70 bg-background/80 text-[10px] font-mono text-foreground space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
                 {selectedLogs.length > 0 ? (
                   selectedLogs.map((log, i) => (
-                    <div key={i} className="truncate">
+                    <div key={i} className="leading-relaxed break-words [overflow-wrap:anywhere]">
                       {log}
                     </div>
                   ))
