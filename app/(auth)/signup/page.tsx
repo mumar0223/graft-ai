@@ -3,19 +3,24 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers, ArrowRight, Lock, Mail, User, AlertCircle, Loader2 } from "lucide-react";
+import { Layers, ArrowRight, Lock, Mail, User, Loader2 } from "lucide-react";
+import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 
 export default function SignupPage() {
   const router = useRouter();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<FloatingToastState | null>(null);
   const [loading, setLoading] = React.useState(false);
+  const dismissToast = React.useCallback(() => setToast(null), []);
+  const setError = React.useCallback((message: string) => {
+    setToast({ type: "ERROR", message });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setToast(null);
     setLoading(true);
 
     try {
@@ -72,12 +77,8 @@ export default function SignupPage() {
         </p>
       </div>
 
-      {error && (
-        <div className="mb-6 flex items-start gap-2.5 rounded-lg border border-red-500/30 bg-red-950/20 p-3 text-xs text-red-400">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
+      {/* Sign-up errors float over the page so the form never shifts */}
+      <FloatingToast toast={toast} onDismiss={dismissToast} />
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">

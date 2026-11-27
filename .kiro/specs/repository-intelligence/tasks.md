@@ -25,7 +25,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 5.1 Provide signup, login, logout, and session endpoints with `/login` and `/signup` pages.
   - [x] 5.2 Provide the five-minute Layer 1 cache, PostgreSQL Layer 2 verification, secure cookie, and PBKDF2 password hashing.
 - [x] 6. Implement repository registration and delegated GitHub authorization.
-  - [x] 6.1 Validate GitHub ownership and initiate OAuth with `repo`, `read:user`, and `user:email` scopes.
+  - [x] 6.1 Validate GitHub ownership and initiate GitHub App user authorization with a one-time `state` cookie checked in the callback.
   - [x] 6.2 Exchange the authorization code in the callback and persist the access token securely to `User.githubAccessToken`.
   - [x] 6.3 Implement `/api/github/repos` live proxy and `/api/repositories` user-scoped CRUD endpoints.
   - [x] 6.4 Implement dedicated `/dashboard/connect` and `/dashboard/connect/import` sub-pages with zero mock repository data.

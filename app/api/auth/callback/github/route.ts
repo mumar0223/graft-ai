@@ -4,8 +4,13 @@ import { getVerifiedSession, createSession, invalidateCachedSession, SESSION_COO
 import { syncUserRepositoryWebhooks } from "@/lib/github/webhook-registrar";
 import { cookies } from "next/headers";
 import { logSafeError } from "@/lib/http/safe-error";
+import {
+  OAUTH_STATE_COOKIE,
+  OAUTH_STATE_COOKIE_PATH,
+  isValidOAuthState,
+} from "@/lib/auth/oauth-state";
 
-export async function GET(req: Request) {
+export async function GET(req: Request): Promise<NextResponse> {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
@@ -13,10 +18,42 @@ export async function GET(req: Request) {
 
   const origin = url.origin;
 
+  // The state cookie is single-use: read it, then clear it before anything else.
+  const stateCookieStore = await cookies();
+  const expectedState = stateCookieStore.get(OAUTH_STATE_COOKIE)?.value;
+  stateCookieStore.set(OAUTH_STATE_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: OAUTH_STATE_COOKIE_PATH,
+    maxAge: 0,
+  });
+
   if (error || !code) {
-    console.error("GitHub OAuth Error:", error, errorDescription);
+    // Log only GitHub's short error code, never the description text.
+    console.error(
+      `[OAuth] GitHub authorization error: ${typeof error === "string" ? error.slice(0, 64) : "missing_code"}`
+    );
     return NextResponse.redirect(
       new URL(`/dashboard/connect?error=${encodeURIComponent(errorDescription || "GitHub authorization cancelled.")}`, origin)
+    );
+  }
+
+  // Accept the code only when GitHub returns the state this browser was given.
+  if (!isValidOAuthState(expectedState, url.searchParams.get("state"))) {
+    // GitHub's post-install redirect carries no state. The install already
+    // happened on GitHub, so show the repositories without using this code.
+    if (url.searchParams.get("installation_id")) {
+      return NextResponse.redirect(new URL("/dashboard/connect/import", origin));
+    }
+    console.error("[OAuth] GitHub callback rejected: state mismatch or expired");
+    return NextResponse.redirect(
+      new URL(
+        `/dashboard/connect?error=${encodeURIComponent(
+          "GitHub sign-in expired or did not start from Graft. Click Connect GitHub to try again."
+        )}`,
+        origin
+      )
     );
   }
 
@@ -24,7 +61,7 @@ export async function GET(req: Request) {
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
 
   if (!clientId || !clientSecret) {
-    console.error("Missing GITHUB_CLIENT_ID or GITHUB_CLIENT_SECRET in .env");
+    console.error("[OAuth] GitHub sign-in is not configured (client ID or secret missing)");
     return NextResponse.redirect(
       new URL("/dashboard/connect?error=Missing+GitHub+credentials+in+environment", origin)
     );

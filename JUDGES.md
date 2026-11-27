@@ -2,17 +2,19 @@
 
 Graft finds the ghosts in a repository, shows which files they haunt, verifies the fix in a sandbox, and opens a pull request only after you approve it. This page gets you through the one flow that matters in about five minutes.
 
-Login details for a demo account are in the private Devpost submission form. The demo account has a deliberately outdated repository already connected, with old `react`/`axios` versions and the three deprecated APIs the scanner detects.
+Login details for a demo account are in the private Devpost submission form. The demo account has a repository already connected.
 
 ## The hero flow
 
-1. **Security Watch** (sidebar). Open the demo repository. It lists packages with known advisories, such as `axios` 0.21, the versions to avoid, and the safe target for each.
+1. **Security Watch** (sidebar). Open the demo repository. It lists packages with known advisories, the versions to avoid, and the safe target for each. If it shows no advisories, the repository's packages are already safe. That is a valid result, not a bug.
 2. **Nightly Automations → Run Sweep.** Watch the five stages run live. Each stage's timer, tool calls, and logs come from that stage's own saved record.
-3. **Click Stage 2, Deep AST Archaeologist.** Its log reports what the TypeScript compiler actually parsed in that run: files parsed out of the repository's total, each rule's hit count with its first file and line (`ReactDOM.render`, `next/router` inside `app/`, `new Buffer()`), and which files import each package being upgraded.
-4. **Stage 5 → See Code Diff.** Migration Studio shows the exact `package.json` change. Only the targeted version values changed; the `uuid` range (`>=3.0.0`) was left alone on purpose, because it is not a plain version.
+3. **Click Stage 2, Deep AST Archaeologist.** Its log reports what the TypeScript compiler actually parsed in that run: files parsed out of the repository's total, each rule's hit count (with the first file and line when there is a hit), and which files import each package being upgraded.
+4. **Stage 5 → See Code Diff.** Migration Studio shows the exact `package.json` change. Only the targeted version values change; ranges, tags, and `file:`/`workspace:` references are left alone on purpose.
 5. **Approve & Push to GitHub.** Graft re-runs the sandbox gate on that exact file, then opens the pull request. The PR body lists each version change, its blast radius, Gemini's upgrade notes, and the verification result.
 
-Nothing reaches GitHub before step 5. Auto-Open PRs is off by default.
+Nothing reaches GitHub before step 5. Approve opens a real pull request on the demo repository, and you are free to do it.
+
+Please leave Auto-Open PRs off in Settings, so every pull request still needs the Approve click.
 
 ## Where the Kiro work lives
 

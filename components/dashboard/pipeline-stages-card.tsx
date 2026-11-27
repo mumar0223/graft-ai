@@ -14,7 +14,8 @@ import {
   Layers,
   FileDiff,
 } from "lucide-react";
-import { usePipelineRun, useServerNow } from "@/hooks/use-pipeline-run";
+import { usePipelineRun, useServerNow, toFloatingToast } from "@/hooks/use-pipeline-run";
+import { FloatingToast } from "@/components/ui/floating-toast";
 import {
   PIPELINE_STAGE_DEFINITIONS,
   STAGE_BADGE_CLASS,
@@ -65,6 +66,7 @@ export function PipelineStagesCard({
     selectedStageId,
     selectStage,
   } = usePipelineRun({ repositoryId: selectedRepo.id, repositoryName: selectedRepo.name });
+  const floatingToast = React.useMemo(() => toFloatingToast(toast, "Review Diffs →"), [toast]);
 
   // Report the live run (or a restored one after a failed trigger) to the repository list.
   const onRunChangeRef = React.useRef(onRunChange);
@@ -157,43 +159,8 @@ export function PipelineStagesCard({
         </div>
       </div>
 
-      {/* Completion / Error Toast Banner */}
-      {toast && (
-        <div
-          className={`rounded-xl p-3 text-xs font-mono flex items-center justify-between gap-3 shadow-lg transition-all ${
-            toast.type === "SUCCESS"
-              ? "border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.2)]"
-              : "border border-red-500/40 bg-red-950/40 text-red-300 shadow-[0_0_15px_rgba(239,68,68,0.2)]"
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {toast.type === "SUCCESS" ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            ) : (
-              <AlertTriangle className="h-4 w-4 text-red-400 shrink-0" />
-            )}
-            <span className="truncate">{toast.message}</span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {toast.actionUrl && (
-              <Link
-                href={toast.actionUrl}
-                className="px-2.5 py-1 rounded-md bg-emerald-500 text-white font-bold text-[11px] hover:bg-emerald-600 transition-all shadow-sm"
-              >
-                {toast.actionLabel || "Review Diffs →"}
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={dismissToast}
-              className="text-zinc-500 hover:text-white transition-colors"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Completion / error feedback floats over the page so the card never shifts */}
+      <FloatingToast toast={floatingToast} onDismiss={dismissToast} />
 
       {/* Loading skeleton until the server confirms this repo's run (or that it has none) */}
       {!run && loading ? (

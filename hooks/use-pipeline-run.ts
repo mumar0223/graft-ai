@@ -6,6 +6,7 @@ import {
   isTerminalRunStatus,
 } from "@/lib/automation/pipeline-stages";
 import type { LastRunSummary } from "@/lib/automation/last-run";
+import type { FloatingToastState } from "@/components/ui/floating-toast";
 
 export interface PipelineRunSnapshot {
   id: string;
@@ -27,6 +28,24 @@ export interface PipelineToast {
   message: string;
   actionUrl?: string;
   actionLabel?: string;
+}
+
+/**
+ * Maps a pipeline toast to the shared floating toast. Memoize the result on
+ * `toast`: a new object each render would restart the toast's dismiss timer.
+ */
+export function toFloatingToast(
+  toast: PipelineToast | null,
+  defaultActionLabel: string
+): FloatingToastState | null {
+  if (!toast) return null;
+  return {
+    type: toast.type,
+    message: toast.message,
+    ...(toast.actionUrl
+      ? { actionHref: toast.actionUrl, actionLabel: toast.actionLabel || defaultActionLabel }
+      : {}),
+  };
 }
 
 interface UsePipelineRunOptions {

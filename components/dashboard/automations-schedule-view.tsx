@@ -7,7 +7,6 @@ import {
   Clock,
   Calendar as CalendarIcon,
   FolderGit2,
-  CheckCircle2,
   Save,
   PauseCircle,
   PlayCircle,
@@ -18,6 +17,7 @@ import { PipelineStagesCard } from "./pipeline-stages-card";
 import { CustomDropdown, type DropdownOption } from "@/components/ui/custom-dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 
 export interface RepositoryOption {
   id: string;
@@ -155,7 +155,8 @@ export function AutomationsScheduleView({
   );
 
   const [isSaving, setIsSaving] = React.useState(false);
-  const [saveToast, setSaveToast] = React.useState<string | null>(null);
+  const [saveToast, setSaveToast] = React.useState<FloatingToastState | null>(null);
+  const dismissSaveToast = React.useCallback(() => setSaveToast(null), []);
   // UTC instant of the saved run; null only for "On Push" repositories.
   const [savedNextScanAt, setSavedNextScanAt] = React.useState<string | null>(
     selectedRepo?.nextScanAt ?? null
@@ -221,14 +222,20 @@ export function AutomationsScheduleView({
         schedule?: { nextScanAt: string | null; queued: boolean; message: string | null };
       };
       if (!res.ok) {
-        setSaveToast(payload.error || "Failed to save schedule. Please try again.");
+        setSaveToast({
+          type: "ERROR",
+          message: payload.error || "Failed to save schedule. Please try again.",
+        });
         return;
       }
       setSavedNextScanAt(payload.schedule?.nextScanAt ?? null);
-      setSaveToast(payload.schedule?.message || "Schedule saved. The next run is queued at the time shown below.");
-      setTimeout(() => setSaveToast(null), 5000);
+      setSaveToast({
+        type: "SUCCESS",
+        message:
+          payload.schedule?.message || "Schedule saved. The next run is queued at the time shown below.",
+      });
     } catch {
-      setSaveToast("Failed to save schedule. Please try again.");
+      setSaveToast({ type: "ERROR", message: "Failed to save schedule. Please try again." });
     } finally {
       setIsSaving(false);
     }
@@ -309,12 +316,8 @@ export function AutomationsScheduleView({
           </div>
         </div>
 
-        {saveToast && (
-          <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-950/20 text-xs font-mono text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span>{saveToast}</span>
-          </div>
-        )}
+        {/* Save feedback floats over the page so the form never shifts */}
+        <FloatingToast toast={saveToast} onDismiss={dismissSaveToast} />
 
         {/* 2-COLUMN LAYOUT: Left is Policy Form, Right is Real 5-Stage Pipeline Card */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

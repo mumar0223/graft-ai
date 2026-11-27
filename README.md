@@ -212,7 +212,7 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 ### Prerequisites
 * **Node.js:** `v20.x` or higher
 * **PostgreSQL:** Running database instance (local or hosted e.g. Neon, Supabase)
-* **GitHub OAuth App:** Client ID and Secret with `repo` scope permissions
+* **GitHub App:** Client ID and Secret. Permissions: Contents and Pull requests (read and write), Webhooks (read and write), Dependabot alerts (read), Metadata (read), and account Email addresses (read). Set the callback URL to `<your-url>/api/auth/callback/github`, turn off user token expiration, and install the App on the repositories you want to scan.
 * **Google Cloud:** A Vertex AI service account (client email and private key)
 
 ### 1. Clone the Repository
@@ -232,7 +232,7 @@ cp .env.example .env.local
 Required keys in `.env.local` (or `.env`):
 * `DATABASE_URL`: Neon or PostgreSQL connection string (`?sslmode=require`)
 * `NEXT_PUBLIC_APP_URL`: Public base URL of the deployment (`http://localhost:3000` locally). Webhook registration is skipped when it is unset.
-* `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth application credentials
+* `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub App client credentials
 * `GOOGLE_VERTEX_PROJECT` / `GOOGLE_VERTEX_LOCATION`: Google Cloud project configuration
 * `GOOGLE_CLIENT_EMAIL` / `GOOGLE_PRIVATE_KEY`: Google Cloud service account credentials
 * `GOOGLE_VERTEX_MODEL`: `gemini-3.7-flash`

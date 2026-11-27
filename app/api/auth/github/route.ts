@@ -1,31 +1,41 @@
 import { NextResponse } from "next/server";
-import { getVerifiedSession } from "@/lib/auth/session";
+import {
+  OAUTH_STATE_COOKIE,
+  OAUTH_STATE_COOKIE_PATH,
+  OAUTH_STATE_MAX_AGE_SECONDS,
+  createOAuthState,
+} from "@/lib/auth/oauth-state";
 
-export async function GET(req: Request) {
-  const session = await getVerifiedSession();
-
+/**
+ * Starts the GitHub App user authorization flow. A GitHub App ignores OAuth
+ * scopes: access comes from the App's permissions and from the repositories
+ * it is installed on.
+ */
+export async function GET(req: Request): Promise<NextResponse> {
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId) {
     return NextResponse.json(
-      { error: "GITHUB_CLIENT_ID is not configured in .env." },
+      { error: "GitHub sign-in is not configured." },
       { status: 500 }
     );
   }
 
   const origin = new URL(req.url).origin;
   const redirectUri = `${origin}/api/auth/callback/github`;
+  const state = createOAuthState();
 
-  // Standard GitHub OAuth Authorization URL
   const githubAuthUrl = new URL("https://github.com/login/oauth/authorize");
   githubAuthUrl.searchParams.set("client_id", clientId);
   githubAuthUrl.searchParams.set("redirect_uri", redirectUri);
-  githubAuthUrl.searchParams.set("scope", "repo,read:user,user:email");
-  // Pass user ID if linking existing account, otherwise pass "login" for guest signin/signup
-  githubAuthUrl.searchParams.set(
-    "state",
-    session.isAuthenticated && session.user ? session.user.id : "login"
-  );
+  githubAuthUrl.searchParams.set("state", state);
 
-  return NextResponse.redirect(githubAuthUrl.toString());
+  const res = NextResponse.redirect(githubAuthUrl.toString());
+  res.cookies.set(OAUTH_STATE_COOKIE, state, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: OAUTH_STATE_COOKIE_PATH,
+    maxAge: OAUTH_STATE_MAX_AGE_SECONDS,
+  });
+  return res;
 }
-

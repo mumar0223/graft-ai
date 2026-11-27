@@ -1,6 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
+import { logSafeError } from "@/lib/http/safe-error";
+
+const LOCAL_DEV_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/graft";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -8,9 +11,12 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient(): PrismaClient {
-  const connectionString =
-    process.env.DATABASE_URL ||
-    "postgresql://postgres:postgres@localhost:5432/graft";
+  const configuredUrl = process.env.DATABASE_URL;
+  // Production fails closed; only local development falls back to a local database.
+  if (!configuredUrl && process.env.NODE_ENV === "production") {
+    throw new Error("DATABASE_URL is not set.");
+  }
+  const connectionString = configuredUrl || LOCAL_DEV_DATABASE_URL;
 
   const isNeon = connectionString.includes("neon.tech");
 
@@ -24,8 +30,9 @@ function createPrismaClient(): PrismaClient {
       connectionTimeoutMillis: 5000,
     });
 
+  // Raw pg errors can name the database host, so log only the class and code.
   pool.on("error", (err) => {
-    console.error("Unexpected error on idle PostgreSQL pool client:", err);
+    logSafeError("Prisma idle pool client error", err);
   });
 
   if (process.env.NODE_ENV !== "production") {

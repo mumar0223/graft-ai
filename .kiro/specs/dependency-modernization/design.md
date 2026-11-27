@@ -261,11 +261,11 @@ sequenceDiagram
 
 ## FloatingToast and Zero-Layout-Shift Feedback
 
-`components/ui/floating-toast.tsx` is a client-side overlay boundary for scan, reconnect, fork, and PR outcomes. It returns no flow element when empty and otherwise uses fixed bottom-right positioning, a bounded width, severity-specific Obsidian palettes, a dismiss button, and an action link. Internal actions use Next `Link`; external actions are restricted to HTTP(S) and use opener protection. Timeout defaults are longer for actionable errors and successes so the user can follow the remediation path.
+`components/ui/floating-toast.tsx` is a client-side overlay boundary for scan, reconnect, fork, PR, pipeline, schedule, and sign-in outcomes. Migration Studio push errors, the pipeline card and full pipeline page completion toasts, schedule saves, and login/signup errors use it instead of inline banners. It returns no flow element when empty and otherwise uses fixed bottom-right positioning, a bounded width, severity-specific Obsidian palettes, a dismiss button, and an action link. Internal actions use Next `Link`; external actions are restricted to HTTP(S) and use opener protection. Timeout defaults are longer for actionable errors and successes so the user can follow the remediation path.
 
 ## Auto-Fork and Cross-Repository PR Engine
 
-`resolvePushWriteTarget()` first resolves the user-owned repository and authenticated token, checks the GitHub OAuth scopes and repository permissions, and chooses one of two write paths:
+`resolvePushWriteTarget()` first resolves the user-owned repository and authenticated token, checks the repository's `permissions.push` (and the `x-oauth-scopes` header only when it lists scopes, as classic OAuth tokens do; GitHub App user tokens send it empty), and chooses one of two write paths:
 
 1. A user with push, maintain, or admin permission writes to the upstream repository.
 2. A read-only or external repository creates or reuses a user fork, waits for the fork's default branch ref, writes the commit to the fork, and sets the Pull Request head to the fork owner while preserving the upstream base.

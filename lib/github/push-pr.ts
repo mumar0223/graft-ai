@@ -201,7 +201,7 @@ async function readSafeGitHubErrorReason(
     }
     if (/Resource not accessible/i.test(ghMessage)) {
       return {
-        message: `GitHub token does not have write permission while ${context} (${ghMessage}). Reconnect GitHub with full 'repo' scope.`,
+        message: `Graft cannot write to this repository while ${context}. Install the Graft GitHub App on it with Contents and Pull requests set to Read and write, then try again.`,
         reconnectRequired: true,
       };
     }
@@ -247,11 +247,14 @@ async function resolvePushWriteTarget(opts: {
       permissions?: { push?: boolean; admin?: boolean; maintain?: boolean };
     };
 
-    if (scopesHeader !== null) {
-      const scopes = scopesHeader
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+    // Classic OAuth tokens list their scopes in this header. GitHub App user
+    // tokens send it empty because their access comes from the App's
+    // permissions and installations, which `repoMeta.permissions` reflects.
+    const scopes = (scopesHeader ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (scopes.length > 0) {
       const hasWriteScope = repoMeta.private
         ? scopes.includes("repo")
         : scopes.includes("repo") || scopes.includes("public_repo");
@@ -261,7 +264,7 @@ async function resolvePushWriteTarget(opts: {
           ok: false,
           status: 403,
           reconnectRequired: true,
-          error: `Connected GitHub token has scope(s) [${scopes.join(", ") || "none"}] and lacks '${
+          error: `Connected GitHub token has scope(s) [${scopes.join(", ")}] and lacks '${
             repoMeta.private ? "repo" : "repo / public_repo"
           }' write access. Click Reconnect GitHub to grant PR write permissions.`,
         };

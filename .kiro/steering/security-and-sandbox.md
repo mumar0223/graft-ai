@@ -14,7 +14,8 @@ inclusion: always
 ## Database Pool and Auth Errors
 
 - Use `@prisma/adapter-pg` with an explicit `pg.Pool`. For Neon connection strings, enable the configured SSL option; retain bounded pool settings of 10 connections, 30 seconds idle timeout, and a connection timeout.
-- Register an idle-pool error listener and reuse the development pool through the global cache so connection drops do not become unhandled process errors or duplicate pools.
+- Register an idle-pool error listener that logs only through `logSafeError()`, and reuse the development pool through the global cache so connection drops do not become unhandled process errors or duplicate pools.
+- Fail closed in production when `DATABASE_URL` is absent. The localhost fallback is for local development only and is never used when `NODE_ENV` is `production`.
 - Catch Prisma `P1000` credential failures at auth API boundaries and return a clear, redacted response. Never include `DATABASE_URL`, passwords, tokens, `.env` paths, or raw database errors in client responses or logs.
 
 ## Secrets and OAuth
@@ -103,8 +104,9 @@ inclusion: always
 
 ## GitHub Scope, Fork, and Reconnect Security
 
-- GitHub OAuth requests use the minimum current scopes needed for repository analysis and authorized write operations: `repo`, `read:user`, and `user:email`. The access token remains server-side and is never copied into session JSON, browser props, logs, notifications, or AI messages.
-- Before a branch or PR write, inspect the token scope header and repository permissions. A missing `repo`/`public_repo` write scope, expired token, organization OAuth restriction, or GitHub 401/403 must produce a sanitized response with `reconnectRequired` when reconnecting is the corrective action.
+- GitHub access uses a GitHub App with the minimum permissions Graft calls: Contents and Pull requests (read and write) for the PR branch and PR, Webhooks (read and write) for the per-repository hook, Dependabot alerts (read), Metadata (read), and account Email addresses (read). Do not grant unused permissions. The access token remains server-side and is never copied into session JSON, browser props, logs, notifications, or AI messages.
+- The sign-in `state` is a random one-time value in an HTTP-only cookie, compared in constant time in the callback. A missing or mismatched `state` never exchanges the code, so a third party cannot finish a sign-in in someone else's browser.
+- Before a branch or PR write, check the repository's `permissions.push`. The scope header is checked only when it lists scopes (classic OAuth tokens); GitHub App user tokens send it empty. A missing write permission, an uninstalled App, an expired token, an organization restriction, or GitHub 401/403 must produce a sanitized response with `reconnectRequired` when reconnecting or installing the App is the corrective action.
 - If the authenticated user cannot push to the upstream repository, the PR engine may create or reuse a fork owned by that user, wait for its default branch ref to initialize, write only to the fork, and open a cross-repository PR back to the upstream default branch. A failed fork or initialization check stops the operation; it must not broaden authorization or fall back to another user's repository.
 - GitHub error handling may include a short permission reason and status-specific remediation, but must remove provider URLs, tokens, host details, raw response bodies, and stack traces.
 

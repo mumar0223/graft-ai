@@ -16,7 +16,8 @@ import {
   Lock,
   FileDiff,
 } from "lucide-react";
-import { snapshotToLastRun, usePipelineRun, useServerNow } from "@/hooks/use-pipeline-run";
+import { snapshotToLastRun, toFloatingToast, usePipelineRun, useServerNow } from "@/hooks/use-pipeline-run";
+import { FloatingToast } from "@/components/ui/floating-toast";
 import {
   PIPELINE_STAGE_DEFINITIONS,
   STAGE_BADGE_CLASS,
@@ -75,6 +76,7 @@ export function AutomationsPipelineView({
     initialJobId,
   });
 
+  const floatingToast = React.useMemo(() => toFloatingToast(toast, "Review Staged Diffs →"), [toast]);
   const serverNow = useServerNow(isRunning, serverOffsetMs);
   const currentRunningStage = run?.stage || 0;
 
@@ -155,43 +157,8 @@ export function AutomationsPipelineView({
           </div>
         </div>
 
-        {/* Completion / Error Toast Banner */}
-        {toast && (
-          <div
-            className={`rounded-2xl p-4 text-xs font-mono flex items-center justify-between gap-3 shadow-lg transition-all ${
-              toast.type === "SUCCESS"
-                ? "border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-                : "border border-red-500/40 bg-red-950/40 text-red-300 shadow-[0_0_20px_rgba(239,68,68,0.2)]"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              {toast.type === "SUCCESS" ? (
-                <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
-              ) : (
-                <AlertTriangle className="h-5 w-5 text-red-400 shrink-0" />
-              )}
-              <span className="font-semibold text-sm">{toast.message}</span>
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0">
-              {toast.actionUrl && (
-                <Link
-                  href={toast.actionUrl}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-500 text-white font-bold text-xs hover:bg-emerald-600 transition-all shadow-md"
-                >
-                  {toast.actionLabel || "Review Staged Diffs →"}
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={dismissToast}
-                className="text-muted-foreground hover:text-foreground transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Completion / error feedback floats over the page so the cockpit never shifts */}
+        <FloatingToast toast={floatingToast} onDismiss={dismissToast} />
 
         {/* Repository Identity Card */}
         <div className="p-4 rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl flex flex-wrap items-center justify-between gap-4 shadow-xl">

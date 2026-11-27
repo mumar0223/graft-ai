@@ -73,6 +73,8 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
   - [x] 13.5 Add GitHub scope diagnostics, `reconnectRequired` responses, direct-write permission checks, user-fork creation, fork readiness polling, and cross-repository PR fallback.
   - [x] 13.6 Add live manifest/open-PR pre-checks that skip already-patched targets and duplicate security remediation PRs.
   - [x] 13.7 Gate the AI security-fix PR tool behind an in-chat approval card (no model-supplied confirmation flag) and keep ordinary scan/audit flows read-only.
+  - [x] 13.8 Accept GitHub App user tokens: check the scope header only when it lists scopes, decide write access from `permissions.push`, and word permission errors as "install the Graft GitHub App on this repository".
+  - [x] 13.9 Replace inline feedback banners with `FloatingToast`: the Migration Studio push error (with a Connect Repos action on `reconnectRequired`), pipeline card and full pipeline page toasts, schedule saves, and login/signup errors.
 
 - [x] 14. Add Security Watch news marquee and AI Markdown cards.
   - [x] 14.1 Keep live `NEWS` articles separate from `RELEASE_ADVISORY` package cards.
@@ -247,7 +249,9 @@ Implementation plan for dependency and security modernization: multi-ecosystem m
         "13.4",
         "13.5",
         "13.6",
-        "13.7"
+        "13.7",
+        "13.8",
+        "13.9"
       ]
     },
     {

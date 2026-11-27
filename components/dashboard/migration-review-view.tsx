@@ -11,7 +11,6 @@ import {
   FolderOpen,
   FileCode,
   CheckCircle2,
-  AlertTriangle,
   ExternalLink,
   Columns,
   Rows,
@@ -20,6 +19,7 @@ import {
   Search,
   RotateCw,
 } from "lucide-react";
+import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 
 export interface DeprecationFindingItem {
   id: string;
@@ -116,7 +116,8 @@ export function MigrationReviewView({
     const match = job?.summary?.match(/https:\/\/github\.com\/[^\s]+/);
     return match ? match[0] : null;
   });
-  const [pushError, setPushError] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<FloatingToastState | null>(null);
+  const dismissToast = React.useCallback(() => setToast(null), []);
 
   // Copy states
   const [copiedDiff, setCopiedDiff] = React.useState<boolean>(false);
@@ -372,7 +373,7 @@ export function MigrationReviewView({
   // Handle Approve & Push to GitHub
   const handleApproveAndPush = async () => {
     setIsPushing(true);
-    setPushError(null);
+    setToast(null);
 
     try {
       const res = await fetch("/api/migrations/push", {
@@ -384,17 +385,31 @@ export function MigrationReviewView({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to push to GitHub");
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        reconnectRequired?: boolean;
+        prUrl?: string;
+      };
+      if (!res.ok || !data.prUrl) {
+        setToast({
+          type: "ERROR",
+          message: data.error || "Failed to push the pull request to GitHub.",
+          ...(data.reconnectRequired
+            ? { actionHref: "/dashboard/connect", actionLabel: "Open Connect Repos" }
+            : {}),
+        });
+        return;
       }
 
       setPushedPrUrl(data.prUrl);
       setFindings((prev) => prev.map((f) => ({ ...f, status: "PR_OPENED" })));
       // On-demand notification refresh for the navbar bell
       window.dispatchEvent(new CustomEvent("graft:fetch-notifications"));
-    } catch (err: any) {
-      setPushError(err.message || "Failed to push pull request");
+    } catch {
+      setToast({
+        type: "ERROR",
+        message: "Could not reach Graft to push the pull request. Check your connection and try again.",
+      });
     } finally {
       setIsPushing(false);
     }
@@ -532,22 +547,8 @@ export function MigrationReviewView({
         </div>
       </div>
 
-      {/* Push Error Bar */}
-      {pushError && (
-        <div className="bg-red-950/60 border-y border-red-500/30 px-6 py-2 flex items-center justify-between text-xs font-mono text-red-300 shrink-0">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
-            <span>{pushError}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPushError(null)}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+      {/* Push feedback floats over the page so the code box never shifts */}
+      <FloatingToast toast={toast} onDismiss={dismissToast} />
 
       {/* ========================================================= */}
       {/* 2-PANE STAGE: Main Code Box + Corner-Attached Right Sidebar */}

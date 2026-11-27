@@ -29,7 +29,10 @@ export async function POST(req: Request) {
     });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json(
+        { error: result.error, reconnectRequired: result.reconnectRequired === true },
+        { status: result.status }
+      );
     }
 
     return NextResponse.json({

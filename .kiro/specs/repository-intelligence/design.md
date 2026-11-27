@@ -161,7 +161,7 @@ sequenceDiagram
 
 The runtime foundation now hardens the Prisma 7 adapter connection and session-aware client shell:
 
-- `lib/prisma.ts` detects Neon connection strings, configures the `pg.Pool` with the configured SSL option, caps connections at 10, uses a 30-second idle timeout and 5-second connection timeout, registers an idle error listener, and reuses the pool in development.
+- `lib/prisma.ts` detects Neon connection strings, configures the `pg.Pool` with the configured SSL option, caps connections at 10, uses a 30-second idle timeout and 5-second connection timeout, registers an idle error listener that logs through `logSafeError()`, reuses the pool in development, and throws in production when `DATABASE_URL` is missing.
 - `lib/auth/session.ts` treats a valid five-minute Layer 1 cache entry as the immediate `getVerifiedSession()` fast path. Cache misses or expired entries fall through to PostgreSQL session verification and repopulate Layer 1.
 - `hooks/use-session.ts` provides `{ isAuthenticated, user, isLoading, mutate }`, hydrates from `/api/auth/session` on mount, and revalidates on window focus.
 - The landing navbar and CTA controls use the hook for real-time authenticated/guest navigation while retaining clean programmatic scrolling without URL hash changes.
@@ -179,7 +179,7 @@ The current protected shell is a two-panel operations cockpit:
 
 ### OAuth and Persistence
 
-The custom GitHub connection flow begins at `GET /api/auth/github`, requires a verified Graft session, and requests the implemented `repo`, `read:user`, and `user:email` scopes. `GET /api/auth/callback/github` exchanges the code at GitHub, reads the authenticated profile and primary email, then updates or creates the Graft user with `githubUsername` and `githubAccessToken`. The access token is a server-side credential used only for GitHub API calls.
+The custom GitHub connection flow begins at `GET /api/auth/github`, which starts a GitHub App user authorization with a random one-time `state` held in an HTTP-only cookie; the callback rejects a mismatched `state`. A GitHub App has no OAuth scopes: access comes from the App's permissions and the repositories it is installed on. `GET /api/auth/callback/github` exchanges the code at GitHub, reads the authenticated profile and primary email, then updates or creates the Graft user with `githubUsername` and `githubAccessToken`. The access token is a server-side credential used only for GitHub API calls.
 
 `lib/auth/session.ts` includes `githubAccessToken` in the user shape cached by Layer 1 and selected by Layer 2. Client-facing session responses and component props must sanitize this field before hydration.
 
@@ -209,7 +209,7 @@ sequenceDiagram
     participant Repos as /api/repositories
 
     User->>Connect: Open protected connection page
-    Connect->>OAuth: Redirect with repo, read:user, user:email scopes
+    Connect->>OAuth: Redirect to GitHub App authorization with one-time state
     OAuth-->>Callback: Authorization code
     Callback->>OAuth: Exchange code and fetch profile
     Callback->>Prisma: Persist githubUsername and githubAccessToken

@@ -100,17 +100,18 @@ Dependency Modernization detects obsolete dependencies and source patterns acros
 **User Story:** As a security-conscious maintainer, I want remediation PRs to survive GitHub permission differences, so that safe fixes work for both directly writable repositories and read-only upstream repositories.
 
 #### Acceptance Criteria
-1. WHEN the authenticated GitHub token lacks the required repository write scope or is expired THE SYSTEM SHALL return a sanitized permission response and identify when reconnecting GitHub is required.
-2. WHEN the user can read but not push to the upstream repository THE SYSTEM SHALL create or reuse an authorized user fork, wait for its default branch to initialize, write only to that fork, and open a cross-repository Pull Request.
-3. WHEN the fork, branch head, or Pull Request operation fails THE SYSTEM SHALL stop without broadening authorization and SHALL NOT expose raw GitHub response bodies, tokens, or provider traces.
-4. WHEN a security fix is requested THE SYSTEM SHALL re-check the live manifest and open Pull Requests before writing, and SHALL skip an already-patched target or duplicate security PR.
-5. WHEN a security write is requested through an AI tool THE SYSTEM SHALL show a pending PR approval card and write to GitHub only after the user's server-verified Approve click; scans, audits, recommendations, and generated diffs SHALL NOT write to GitHub.
+1. WHEN the authenticated GitHub token lacks write permission on the repository (a missing classic `repo` scope, or a GitHub App that is not installed on it or lacks Contents/Pull requests write) or is expired THE SYSTEM SHALL return a sanitized permission response and identify when reconnecting GitHub or installing the App is required.
+2. WHEN a GitHub App user token returns an empty `x-oauth-scopes` header THE SYSTEM SHALL decide write access from the repository's `permissions.push` instead of rejecting the token.
+3. WHEN the user can read but not push to the upstream repository THE SYSTEM SHALL create or reuse an authorized user fork, wait for its default branch to initialize, write only to that fork, and open a cross-repository Pull Request.
+4. WHEN the fork, branch head, or Pull Request operation fails THE SYSTEM SHALL stop without broadening authorization and SHALL NOT expose raw GitHub response bodies, tokens, or provider traces.
+5. WHEN a security fix is requested THE SYSTEM SHALL re-check the live manifest and open Pull Requests before writing, and SHALL skip an already-patched target or duplicate security PR.
+6. WHEN a security write is requested through an AI tool THE SYSTEM SHALL show a pending PR approval card and write to GitHub only after the user's server-verified Approve click; scans, audits, recommendations, and generated diffs SHALL NOT write to GitHub.
 
 ### Requirement 13: Zero-Layout-Shift Operation Feedback
 **User Story:** As a user running scans, I want operation feedback that does not move the interface, so that Security Watch errors and remediation outcomes remain easy to act on.
 
 #### Acceptance Criteria
-1. WHEN a scan, reconnect, fork, or PR operation reports feedback THE SYSTEM SHALL render `FloatingToast` as a fixed overlay without changing document layout flow.
+1. WHEN a scan, reconnect, fork, PR, pipeline, schedule-save, or sign-in operation reports feedback THE SYSTEM SHALL render `FloatingToast` as a fixed overlay without changing document layout flow.
 2. WHEN the toast is SUCCESS, ERROR, or INFO THE SYSTEM SHALL use the corresponding emerald, rose, or Hyper Crimson severity palette and expose a dismiss action.
 3. WHEN an action link is external THE SYSTEM SHALL allow only HTTP(S) URLs and render `target="_blank" rel="noopener noreferrer"`.
 4. WHEN a toast contains a sanitized action URL THE SYSTEM SHALL preserve it long enough for the user to follow it, then auto-dismiss using the operation-aware timeout.
