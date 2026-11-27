@@ -16,6 +16,9 @@ export const TERMINAL_RUN_STATUSES = ["COMPLETED", "STAGED", "FAILED"] as const;
 /** A run with no stage progress for this long is treated as lost and marked FAILED. */
 export const STALE_RUN_MS = 10 * 60 * 1000;
 
+/** Cap for the staged PR description saved on `step5.prBody`. */
+export const STAGED_PR_BODY_MAX_CHARS = 12000;
+
 export interface StageLogEntry {
   logs?: string[];
   toolCalls?: string[];
@@ -37,6 +40,13 @@ export interface StageLogEntry {
   prUrl?: string;
   prNumber?: number;
   branchName?: string;
+  /**
+   * Stage 5, staged runs only: the PR title and description the pipeline built
+   * (version table, blast radius, Gemini upgrade notes, verification). The
+   * Approve push reuses them so a reviewed PR is as detailed as an automatic one.
+   */
+  prTitle?: string;
+  prBody?: string;
 }
 
 export interface PipelineRunLike {

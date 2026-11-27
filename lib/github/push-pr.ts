@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { verifyAndSelfHealWithE2B } from "@/lib/sandbox/e2b-verifier";
-import { readStageLogs } from "@/lib/automation/pipeline-stages";
+import { readStageLogs, STAGED_PR_BODY_MAX_CHARS } from "@/lib/automation/pipeline-stages";
 import { updatePackageJsonVersions } from "@/lib/ast/manifest-edit";
 import { applyExactSnippetEdit } from "@/lib/ast/snippet-edit";
 
@@ -100,6 +100,31 @@ async function recordOpenedPullRequest(opts: {
       select: { id: true },
     })
     .catch(() => {});
+}
+
+/**
+ * Reads the PR title and description a staged pipeline run saved on its Stage 5
+ * record. Scoped to the user and repository; returns null when the run is not
+ * theirs or saved no description.
+ */
+async function loadStagedPrDescription(
+  userId: string,
+  repositoryId: string,
+  scanJobId: string
+): Promise<{ title: string; body: string } | null> {
+  const job = await prisma.scanJob
+    .findFirst({
+      where: { id: scanJobId, userId, repositoryId },
+      select: { stageLogs: true },
+    })
+    .catch(() => null);
+  if (!job) return null;
+  const step5 = readStageLogs(job.stageLogs).step5;
+  const title = typeof step5?.prTitle === "string" ? step5.prTitle.trim().slice(0, 250) : "";
+  const body =
+    typeof step5?.prBody === "string" ? step5.prBody.trim().slice(0, STAGED_PR_BODY_MAX_CHARS) : "";
+  if (!title || !body) return null;
+  return { title, body };
 }
 
 export interface PrePushDiagnostics {
@@ -607,8 +632,15 @@ export async function pushGitHubMigrationPr(
     .replace(/[^a-zA-Z0-9/_-]/g, "-") ||
     `graft/modernize-${repo.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${branchSuffix}`;
 
+  // An approved staged run reuses the description its pipeline built.
+  const staged =
+    !opts.prBody?.trim() && scanJobId
+      ? await loadStagedPrDescription(userId, repo.id, scanJobId)
+      : null;
+
   const prTitle =
     opts.prTitle?.trim() ||
+    staged?.title ||
     `chore(modernization): update ${fileChangesMap.size} file${fileChangesMap.size === 1 ? "" : "s"}`;
 
   const commitMessage = opts.commitMessage?.trim() || prTitle;
@@ -724,9 +756,15 @@ export async function pushGitHubMigrationPr(
     }
 
     const defaultChangesList = committedFiles.map((f) => `- \`${f}\``).join("\n");
+    const approvedFooter =
+      (opts.source ?? "REVIEW") === "REVIEW"
+        ? "*Approved in Graft Migration Studio before this pull request was opened.*"
+        : "*Approved in Graft before this pull request was opened.*";
     const baseBodyText =
       opts.prBody?.trim() ||
-      `## Graft Modernization Pull Request\n\n### Updated Files:\n${defaultChangesList}\n\n---\n*Created via Graft Modernization Engine.*`;
+      (staged
+        ? `${staged.body}\n\n### Files in this pull request\n${defaultChangesList}\n\n---\n${approvedFooter}`
+        : `## Graft Modernization Pull Request\n\n### Updated Files:\n${defaultChangesList}\n\n---\n*Created via Graft Modernization Engine.*`);
 
     const verificationNote = e2bVerification.badge
       ? `\n\n> 🛡️ **Verification**: ${e2bVerification.badge}`

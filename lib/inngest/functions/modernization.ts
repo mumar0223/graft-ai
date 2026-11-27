@@ -20,6 +20,7 @@ import {
   normalizeUtcOffsetMinutes,
 } from "@/lib/automation/schedule";
 import { beginPipelineStage, finishPipelineStage } from "@/lib/automation/pipeline-stage-writer";
+import { STAGED_PR_BODY_MAX_CHARS } from "@/lib/automation/pipeline-stages";
 import { pushGitHubMigrationPr } from "@/lib/github/push-pr";
 import { describeErrorSafely, logSafeError } from "@/lib/http/safe-error";
 import {
@@ -858,7 +859,9 @@ Write at most 6 short Markdown bullets: the breaking changes most likely to affe
       // PR body: the exact version changes, each package's importing files from the
       // Stage 2 AST scan, Gemini's upgrade notes, and the Stage 4 receipt.
       const radiusByName = new Map(step2Result.blastRadius.map((b) => [b.name, b]));
-      const prBody = [
+      // The core description has no closing line: an automatic PR and an approved
+      // PR end differently, so each path adds its own.
+      const prBodyCore = [
         "## Graft Modernization Pull Request",
         "",
         `Repository: \`${repo.fullName}\``,
@@ -876,10 +879,8 @@ Write at most 6 short Markdown bullets: the breaking changes most likely to affe
         `- Manifest invariant check: only the declared version values changed.`,
         `- Sandbox verification: passed in ${step4Result.attempts} attempt(s). The verified file is the file in this PR.`,
         `- Stage 2 parsed ${step2Result.parsedFiles} JS/TS files with the TypeScript compiler API and found ${step2Result.ruleHits} deprecated-API rule hit(s).`,
-        "",
-        "---",
-        "*Opened by the Graft modernization pipeline because Auto-Open PRs is enabled.*",
       ].join("\n");
+      const prBody = `${prBodyCore}\n\n---\n*Opened by the Graft modernization pipeline because Auto-Open PRs is enabled.*`;
 
       // Read real user system settings
       const userSettings = (repo.user?.settings as Record<string, unknown> | null) || {};
@@ -962,6 +963,10 @@ Write at most 6 short Markdown bullets: the breaking changes most likely to affe
           toolCalls,
           status: prOpened ? "completed" : "staged",
           ...(prOpened ? { prUrl, prNumber: prNumber ?? undefined, branchName } : {}),
+          // Saved for the Approve push in Migration Studio, which reuses this description.
+          ...(!prOpened && verifiedFiles.length > 0
+            ? { prTitle, prBody: prBodyCore.slice(0, STAGED_PR_BODY_MAX_CHARS) }
+            : {}),
           ...(prFailure ? { error: prFailure.slice(0, 300) } : {}),
         },
         {

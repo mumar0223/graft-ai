@@ -135,6 +135,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 22.2 Stage 3 builds the real updated package.json with a structural JSON edit, and Gemini writes upgrade notes grounded in the importing files.
   - [x] 22.3 Stage 4 checks manifest invariants and verifies the exact changed files; Stage 5 pushes those same files.
   - [x] 22.4 Add Vitest unit tests and fast-check property tests, plus a Kiro hook that runs them on save.
+  - [x] 22.5 Save a staged run's PR title and description on `step5` and reuse them for the Migration Studio Approve push, so an approved PR carries the version table, blast radius, Gemini upgrade notes, and verification results.
 - [x] 23. Make scan state honest and pipeline dispatch safe.
   - [x] 23.1 Compute the health score deterministically with `computeHealthScore()` in `lib/automation/health-score.ts`; Gemini writes only a one-sentence summary.
   - [x] 23.2 Write `lastScanAt` (and the health score) only from Stage 2 after it read the real source tree, and show `Unscanned` instead of the default score for unscanned repositories on the automations overview, the map route, and the Agent Studio repository selector.
@@ -358,7 +359,8 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
         "22.1",
         "22.2",
         "22.3",
-        "22.4"
+        "22.4",
+        "22.5"
       ]
     },
     {
