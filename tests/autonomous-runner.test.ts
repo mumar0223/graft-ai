@@ -8,7 +8,6 @@ import {
   runAutonomousStreamSession,
 } from "@/lib/ai/autonomous-runner";
 import { toSseToolCall, upsertById } from "@/lib/ai/stream-events";
-import { buildStreamDebugReport, describeErrorForDebug, redactDebugText } from "@/lib/ai/stream-debug";
 
 const USAGE = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -27,11 +26,16 @@ function textParts(text: string): LanguageModelV4StreamPart[] {
   ];
 }
 
-function modelWith(...rounds: LanguageModelV4StreamPart[][]): MockLanguageModelV4 {
+function toolCallParts(id: string): LanguageModelV4StreamPart[] {
+  return [{ type: "tool-call", toolCallId: id, toolName: "ping_tool", input: "{}" }, finish("tool-calls")];
+}
+
+/** Each entry is one model call (one step); the last entry repeats. */
+function modelWith(...calls: LanguageModelV4StreamPart[][]): MockLanguageModelV4 {
   let call = 0;
   return new MockLanguageModelV4({
     doStream: async () => {
-      const chunks = rounds[Math.min(call, rounds.length - 1)];
+      const chunks = calls[Math.min(call, calls.length - 1)];
       call++;
       return { stream: simulateReadableStream({ chunks }) };
     },
@@ -87,7 +91,7 @@ describe("compactWorkingMessages", () => {
 });
 
 describe("runAutonomousStreamSession", () => {
-  it("throws a sanitized error when the stream fails before any text", async () => {
+  it("throws a fixed-message error when the stream fails before any text or tool activity", async () => {
     const model = modelWith([{ type: "error", error: new Error("raw provider detail at db.internal") }, finish("error")]);
     const run = runAutonomousStreamSession({ model, system: "s", initialMessages: [{ role: "user", content: "q" }] });
     await expect(run).rejects.toBeInstanceOf(AutonomousStreamError);
@@ -107,81 +111,40 @@ describe("runAutonomousStreamSession", () => {
     expect(model.doStreamCalls).toHaveLength(1);
   });
 
-  it("disables tool calls on the final round even after preamble text", async () => {
-    const model = modelWith([...textParts("Final answer"), finish("stop")]);
-    await runAutonomousStreamSession({
+  // Regression: the runner used to set toolChoice "none" on its final round. Gemini still
+  // returned a tool call, AI SDK raised AI_ToolChoiceViolationError, and the Studio turn failed.
+  it("lets the model call tools on the final round and never restricts toolChoice", async () => {
+    const model = modelWith(toolCallParts("c1"));
+    const result = await runAutonomousStreamSession({
       model,
       system: "s",
       initialMessages: [{ role: "user", content: "q" }],
       tools,
-      options: { maxRounds: 1 },
+      options: { maxRounds: 1, maxStepsPerRound: 2 },
     });
-    expect(model.doStreamCalls[0].toolChoice).toEqual({ type: "none" });
+    expect(result.totalRounds).toBe(1);
+    expect(model.doStreamCalls.length).toBeGreaterThan(0);
+    for (const call of model.doStreamCalls) {
+      expect(call.toolChoice).not.toEqual({ type: "none" });
+    }
   });
 
-  it("allows tools before the deadline and disables them after the soft deadline", async () => {
-    const open = modelWith([...textParts("Answer"), finish("stop")]);
-    await runAutonomousStreamSession({
-      model: open,
-      system: "s",
-      initialMessages: [{ role: "user", content: "q" }],
-      tools,
-      options: { maxRounds: 3 },
-    });
-    expect(open.doStreamCalls[0].toolChoice).not.toEqual({ type: "none" });
-
-    const late = modelWith([...textParts("Answer"), finish("stop")]);
-    await runAutonomousStreamSession({
-      model: late,
-      system: "s",
-      initialMessages: [{ role: "user", content: "q" }],
-      tools,
-      options: { maxRounds: 3, maxDurationMs: 0 },
-    });
-    expect(late.doStreamCalls[0].toolChoice).toEqual({ type: "none" });
-  });
-});
-
-describe("stream debug report (temporary diagnostic)", () => {
-  it("redacts credentials and connection details", () => {
-    const raw = [
-      "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
-      "Authorization: Bearer ya29.a0AfH6SMBsecretvalue",
-      "db postgresql://user:pass@ep-host.neon.tech/graft?sslmode=require",
-      "call https://aiplatform.googleapis.com/v1/projects/p/models/m:streamGenerateContent?alt=sse&key=AIzaSyA1234567890abcdefghijklmnopqrstu",
-      '"private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEv\\n-----END PRIVATE KEY-----\\n"',
-    ].join("\n");
-    const redacted = redactDebugText(raw);
-    expect(redacted).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz");
-    expect(redacted).not.toContain("secretvalue");
-    expect(redacted).not.toContain("user:pass");
-    expect(redacted).not.toContain("AIzaSy");
-    expect(redacted).not.toContain("MIIEv");
-    expect(redacted).toContain("streamGenerateContent?<query>");
-  });
-
-  it("includes provider status and response body, and the runner attaches its trace", async () => {
-    const providerError = Object.assign(new Error("Resource exhausted"), {
-      name: "AI_APICallError",
-      statusCode: 429,
-      responseBody: '{"error":{"status":"RESOURCE_EXHAUSTED"}}',
-    });
-    const described = describeErrorForDebug(providerError);
-    expect(described).toContain("AI_APICallError: Resource exhausted");
-    expect(described).toContain("statusCode: 429");
-    expect(described).toContain("RESOURCE_EXHAUSTED");
-
-    const model = modelWith([{ type: "error", error: providerError }, finish("error")]);
-    const error = await runAutonomousStreamSession({
+  it("continues to the next round when a round fails after tools ran", async () => {
+    const model = modelWith(
+      toolCallParts("c1"),
+      [{ type: "error", error: new Error("transient") }, finish("error")],
+      [...textParts("Final briefing"), finish("stop")]
+    );
+    const result = await runAutonomousStreamSession({
       model,
       system: "s",
       initialMessages: [{ role: "user", content: "q" }],
-    }).catch((err: unknown) => err);
-    expect(error).toBeInstanceOf(AutonomousStreamError);
-    const report = buildStreamDebugReport(error, (error as AutonomousStreamError).trace);
-    expect(report).toContain("round 1");
-    expect(report).toContain("RESOURCE_EXHAUSTED");
-    expect(report.length).toBeLessThanOrEqual(3100);
+      tools,
+      options: { maxRounds: 3, maxStepsPerRound: 2 },
+    });
+    expect(result.fullAssistantText).toBe("Final briefing");
+    expect(result.isComplete).toBe(true);
+    expect(result.totalRounds).toBe(2);
   });
 });
 

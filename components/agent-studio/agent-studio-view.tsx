@@ -29,8 +29,6 @@ export interface StudioMessageItem {
   isStreaming?: boolean;
   isError?: boolean;
   error?: string;
-  /** TEMPORARY diagnostic report, present only with AI_STREAM_DEBUG_ERRORS=true on the server. */
-  errorDetail?: string;
 }
 
 interface AgentStudioViewProps {
@@ -496,6 +494,32 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     }
   };
 
+  /**
+   * Loads the saved conversation after a failed stream (the same request a reload makes).
+   * Returns true when the saved conversation ends with an assistant turn, which is then shown.
+   */
+  const recoverSavedTurn = async (chatId: string): Promise<boolean> => {
+    if (!chatId || chatId.startsWith("draft-")) return false;
+    try {
+      const res = await fetch(`/api/ai/studio/chats/${chatId}`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      const loaded: StudioMessageItem[] = Array.isArray(data?.conversation?.messages)
+        ? data.conversation.messages
+        : [];
+      if (loaded[loaded.length - 1]?.role !== "assistant") return false;
+      conversationMessagesMap.current.set(chatId, loaded);
+      if (activeViewKeyRef.current === chatId) {
+        setMessages(loaded);
+        setContinuationMessageId(null);
+        setStreamingAssistant(null);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // Helper to execute SSE stream in background parallel registry
   const executeStream = async (bodyPayload: any, streamTargetChatId: string, clientKey?: string) => {
     let currentAssignedChatId = streamTargetChatId;
@@ -528,9 +552,8 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       setStreamingAssistant(initialSession.streamingAssistant);
     }
 
-    // TEMPORARY diagnostic: filled only when the server runs with AI_STREAM_DEBUG_ERRORS=true.
-    let errorDetail: string | undefined;
-    let debugErrorsEnabled = false;
+    // `done` is the terminal event: once it arrives, nothing after it may replace the finished turn.
+    let receivedDone = false;
 
     try {
       const res = await fetch("/api/ai/studio/stream", {
@@ -542,10 +565,6 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       });
 
       if (!res.ok) {
-        const failure: unknown = await res.json().catch(() => null);
-        if (failure && typeof failure === "object" && typeof (failure as { debug?: unknown }).debug === "string") {
-          errorDetail = `HTTP ${res.status}\n${(failure as { debug: string }).debug}`;
-        }
         throw new Error(`AI stream failed with HTTP ${res.status}`);
       }
 
@@ -560,7 +579,6 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       let currentTools: ToolCallItem[] = [];
       let currentTabs: SubAgentResultTab[] = [];
       let currentInteractiveUi: StudioInteractiveUi | null = null;
-      let receivedDone = false;
       let streamFailed = false;
 
       const updateLiveSession = () => {
@@ -635,7 +653,6 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             const data = JSON.parse(dataStr);
 
             if (eventName === "conversation_init") {
-              if (data.debugErrors === true) debugErrorsEnabled = true;
               const realId = data.conversationId;
               if (realId && realId !== currentAssignedChatId) {
                 const oldSession = activeStreamsRef.current.get(currentAssignedChatId);
@@ -743,7 +760,6 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             } else if (eventName === "error") {
               // Thrown after this try so the parse catch below cannot swallow it.
               streamFailed = true;
-              if (typeof data.debug === "string") errorDetail = data.debug;
             }
           } catch (parseErr) {
             console.warn("Failed to parse SSE event data:", parseErr);
@@ -751,6 +767,11 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         }
         if (streamFailed) {
           throw new Error("AI Studio stream error event received");
+        }
+        if (receivedDone) {
+          // `done` is the last event; stop reading so a late connection reset cannot surface.
+          await reader.cancel().catch(() => {});
+          break;
         }
       }
 
@@ -783,11 +804,12 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       if (err?.name === "AbortError") {
         return;
       }
+      // The finished turn is already on screen; a late connection error must not replace it.
+      if (receivedDone) return;
       console.error("Failed to stream AI message:", err);
-      if (!errorDetail && debugErrorsEnabled) {
-        // No server error event arrived: the connection itself failed or closed.
-        errorDetail = `Browser-side failure (the server sent no error event):\n${err?.name ?? "Error"}: ${err?.message ?? String(err)}`;
-      }
+      // The server saves the turn before `done`, so a dropped connection may have lost only the
+      // last events. Show the saved turn, exactly as a reload would, before falling back to Retry.
+      if (await recoverSavedTurn(currentAssignedChatId)) return;
       const errMsg: StudioMessageItem = {
         id: clientKey || `err-${Date.now()}`,
         clientKey,
@@ -796,7 +818,6 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         isStreaming: false,
         isError: true,
         error: "Something went wrong. Please try again.",
-        errorDetail,
         createdAt: new Date().toISOString(),
       };
 
@@ -1082,34 +1103,18 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                           </div>
                         ) : msg.isError ? (
                           /* Error Card with in-place Retry button (No OpenAI names! Matches Image 3) */
-                          <div className="w-full rounded-2xl border border-rose-900/60 bg-rose-950/20 px-4 py-3 shadow-lg animate-in fade-in duration-150">
-                            <div className="flex items-center justify-between gap-3 select-none">
-                              <span className="text-xs text-rose-400 font-sans">
-                                {msg.error || "Something went wrong. Please try again."}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleRetry(msg.id)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-all cursor-pointer"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                                <span>Retry</span>
-                              </button>
-                            </div>
-                            {msg.errorDetail ? (
-                              /* TEMPORARY diagnostic (AI_STREAM_DEBUG_ERRORS=true): redacted server or browser error report */
-                              <div className="mt-3 border-t border-rose-900/40 pt-2">
-                                <div className="mb-1 flex items-center justify-between gap-2">
-                                  <span className="font-mono text-[10px] uppercase tracking-wider text-rose-300/70">
-                                    Debug detail
-                                  </span>
-                                  <CopyMessageButton text={msg.errorDetail} compact />
-                                </div>
-                                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text rounded-lg bg-black/30 p-2 font-mono text-[10.5px] leading-relaxed text-rose-200/90 [&::-webkit-scrollbar-thumb]:bg-crimson/50 [&::-webkit-scrollbar-track]:bg-transparent">
-                                  {msg.errorDetail}
-                                </pre>
-                              </div>
-                            ) : null}
+                          <div className="w-full rounded-2xl border border-rose-900/60 bg-rose-950/20 px-4 py-3 flex items-center justify-between gap-3 shadow-lg select-none animate-in fade-in duration-150">
+                            <span className="text-xs text-rose-400 font-sans">
+                              {msg.error || "Something went wrong. Please try again."}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRetry(msg.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-all cursor-pointer"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>Retry</span>
+                            </button>
                           </div>
                         ) : (
                           /* Assistant Message (Unified Continuous React Turn) */

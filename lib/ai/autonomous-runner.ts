@@ -1,7 +1,6 @@
 import { streamText, isStepCount, type LanguageModel, type ToolSet } from "ai";
 import type { RawLlmMessage } from "./conversation-history";
 import { describeErrorSafely, logSafeError } from "@/lib/http/safe-error";
-import { describeErrorForDebug, StreamDebugTrace } from "./stream-debug";
 
 export interface AutonomousStreamCallbacks {
   onThoughtDelta?: (delta: string) => void;
@@ -14,12 +13,6 @@ export interface AutonomousStreamOptions {
   maxStepsPerRound?: number;
   temperature?: number;
   rolePromptContext?: string;
-  /** When the time budget started (defaults to now). Routes pass the request start time. */
-  startedAtMs?: number;
-  /** Soft deadline: after this, no more tool calls; the model must write its answer. */
-  maxDurationMs?: number;
-  /** Hard stop: the model stream is aborted and partial text is returned. */
-  hardStopMs?: number;
 }
 
 export interface AutonomousStreamResult {
@@ -29,25 +22,17 @@ export interface AutonomousStreamResult {
   isComplete: boolean;
 }
 
-/** Leaves headroom inside the 300s route limit for the final answer and persistence. */
-export const DEFAULT_SOFT_DEADLINE_MS = 180_000;
-export const DEFAULT_HARD_STOP_MS = 270_000;
-
 const COMPACT_THRESHOLD_CHARS = 500;
 const COMPACT_PREVIEW_CHARS = 300;
 const RECENT_MESSAGES_KEPT_INTACT = 6;
+/** Short pause before continuing after a failed round, so a rate limit can clear. */
+const ERROR_ROUND_BACKOFF_MS = 1000;
 
-/**
- * Thrown when the model stream fails before any answer text was written. The message is
- * fixed; `trace` holds redacted turn events for the temporary debug report only.
- */
+/** Thrown only when a turn failed without producing any text or tool activity. Message is fixed. */
 export class AutonomousStreamError extends Error {
-  readonly trace: string[];
-
-  constructor(trace: string[] = []) {
+  constructor() {
     super("The model stream failed.");
     this.name = "AutonomousStreamError";
-    this.trace = trace;
   }
 }
 
@@ -173,12 +158,25 @@ export function compactWorkingMessages<T extends { role: string; content: unknow
   });
 }
 
+function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
 /**
  * Autonomous continuation streaming engine.
  *
- * When a round ends on tool calls without an answer, the engine runs continuation rounds
- * in the SAME assistant bubble over the SAME SSE stream. The last round, and every step
- * after the soft deadline, runs with `toolChoice: "none"` so the model must write its answer.
+ * Each round runs up to `maxStepsPerRound` model/tool steps. When a round ends without a
+ * finished answer, the engine runs a continuation round in the SAME assistant bubble over
+ * the SAME SSE stream, up to `maxRounds`. The model may call tools in every round.
  */
 export async function runAutonomousStreamSession(params: {
   model: LanguageModel;
@@ -191,19 +189,12 @@ export async function runAutonomousStreamSession(params: {
 }): Promise<AutonomousStreamResult> {
   const { model, system, initialMessages, tools, abortSignal: providedSignal, callbacks, options = {} } = params;
 
+  const abortSignal = providedSignal ?? new AbortController().signal;
+
   const maxRounds = options.maxRounds ?? 5;
   const maxStepsPerRound = options.maxStepsPerRound ?? 10;
   const temperature = options.temperature ?? 0.2;
   const roleContext = options.rolePromptContext ?? "investigation and modernization";
-
-  const startedAtMs = options.startedAtMs ?? Date.now();
-  const softDeadline = startedAtMs + (options.maxDurationMs ?? DEFAULT_SOFT_DEADLINE_MS);
-  const hardStopDelay = Math.max(0, startedAtMs + (options.hardStopMs ?? DEFAULT_HARD_STOP_MS) - Date.now());
-  const pastSoftDeadline = () => Date.now() >= softDeadline;
-
-  const hardStop = new AbortController();
-  const hardStopTimer = setTimeout(() => hardStop.abort(), hardStopDelay);
-  const abortSignal = providedSignal ? AbortSignal.any([providedSignal, hardStop.signal]) : hardStop.signal;
 
   // Working state across continuation rounds
   let currentMessages: Array<RawLlmMessage | Record<string, unknown>> = [...initialMessages];
@@ -212,142 +203,102 @@ export async function runAutonomousStreamSession(params: {
   let round = 0;
   let isComplete = false;
   const seenToolSignatures = new Map<string, number>();
-  const trace = new StreamDebugTrace();
 
-  try {
-    while (round < maxRounds && !abortSignal.aborted && !isComplete) {
-      round++;
-      const isFinalRound = round >= maxRounds || pastSoftDeadline();
+  while (round < maxRounds && !abortSignal.aborted && !isComplete) {
+    round++;
 
-      if (round > 1) {
-        callbacks?.onContinuationRound?.(round);
-      }
-
-      let streamError: unknown = null;
-      const roundResult = streamText({
-        model,
-        system,
-        messages: currentMessages as never,
-        tools,
-        // Tools stay declared (the history holds tool calls); "none" stops new calls.
-        toolChoice: tools && isFinalRound ? "none" : undefined,
-        prepareStep: () => (tools && pastSoftDeadline() ? { toolChoice: "none" as const } : {}),
-        stopWhen: isStepCount(maxStepsPerRound),
-        abortSignal,
-        temperature,
-        onError: ({ error }) => logSafeError("AutonomousRunner", error, "warn"),
-      });
-
-      let stepInRound = 0;
-      const where = () => `round ${round}${isFinalRound ? " (final)" : ""} step ${stepInRound}`;
-      try {
-        for await (const part of roundResult.fullStream) {
-          if (abortSignal.aborted) break;
-
-          if (part.type === "start-step") {
-            stepInRound++;
-          } else if (part.type === "finish-step") {
-            if (part.finishReason !== "tool-calls" && part.finishReason !== "stop") {
-              trace.add(`${where()}: step finished with finishReason=${part.finishReason} raw=${part.rawFinishReason ?? "none"}`);
-            }
-          } else if (part.type === "tool-error") {
-            trace.add(`${where()}: tool-error in ${part.toolName} -> ${describeErrorForDebug(part.error)}`);
-          } else if (part.type === "reasoning-delta") {
-            if (part.text) {
-              fullThoughtsText += part.text;
-              callbacks?.onThoughtDelta?.(part.text);
-            }
-          } else if (part.type === "text-delta") {
-            if (part.text) {
-              fullAssistantText += part.text;
-              callbacks?.onTextDelta?.(part.text);
-            }
-          } else if (part.type === "tool-call") {
-            // Track repeated tool signatures for loop detection
-            const sig = `${part.toolName}:${JSON.stringify(part.input ?? {})}`;
-            seenToolSignatures.set(sig, (seenToolSignatures.get(sig) ?? 0) + 1);
-          } else if (part.type === "error") {
-            streamError = part.error;
-            trace.add(`${where()}: error stream part -> ${describeErrorForDebug(part.error)}`);
-          }
-        }
-      } catch (partErr) {
-        streamError = partErr;
-        trace.add(`${where()}: fullStream threw -> ${describeErrorForDebug(partErr)}`);
-      }
-
-      if (abortSignal.aborted) break;
-
-      if (streamError !== null) {
-        trace.add(
-          `${where()}: round ended on a stream error; answer text so far: ${fullAssistantText.trim().length} chars; tool calls this turn: ${seenToolSignatures.size}`
-        );
-        // Keep what was already written; with nothing written, let the route show its error card.
-        if (fullAssistantText.trim()) break;
-        throw new AutonomousStreamError(trace.list());
-      }
-
-      const responseMessages = await Promise.resolve(roundResult.responseMessages).catch((err: unknown) => {
-        trace.add(`${where()}: responseMessages rejected -> ${describeErrorForDebug(err)}`);
-        return [];
-      });
-      const finishReason = await Promise.resolve(roundResult.finishReason).catch((err: unknown) => {
-        trace.add(`${where()}: finishReason rejected -> ${describeErrorForDebug(err)}`);
-        return "unknown";
-      });
-      trace.add(
-        `${where()}: round finished, finishReason=${finishReason}, ${responseMessages.length} response messages, answer text ${fullAssistantText.trim().length} chars`
-      );
-
-      const hasEmittedText = fullAssistantText.trim().length > 0;
-
-      // Finished writing and not paused on pending tool calls: complete.
-      if (finishReason === "stop" && hasEmittedText) {
-        isComplete = true;
-        break;
-      }
-
-      if (isFinalRound) {
-        isComplete = true;
-        break;
-      }
-
-      // Continuation needed: append assistant tool calls + tool results to working context
-      for (const msg of responseMessages) {
-        currentMessages.push(msg as Record<string, unknown>);
-      }
-
-      let hasRepeatedLoop = false;
-      for (const count of seenToolSignatures.values()) {
-        if (count >= 3) {
-          hasRepeatedLoop = true;
-          break;
-        }
-      }
-
-      currentMessages = compactWorkingMessages(currentMessages as Array<{ role: string; content: unknown }>);
-
-      const continuationInstruction = pastSoftDeadline()
-        ? `The time budget for this turn is used up and no more tools are available. Using only the tool results above, write your complete, grounded response for this ${roleContext} now.`
-        : hasRepeatedLoop
-          ? `Continue your ${roleContext} from where you left off based on the tool results above. Notice: You have already inspected some target files repeatedly. Proceed with synthesizing your findings or inspect other unexamined modules. If you have gathered sufficient information, synthesize your complete, grounded response now.`
-          : `Continue your ${roleContext} from where you left off based on the tool results above. If you need to inspect more files or trace dependencies, continue using tools. If you have gathered sufficient information, synthesize your complete, grounded response now.`;
-
-      currentMessages.push({
-        role: "user",
-        content: continuationInstruction,
-      });
+    if (round > 1) {
+      callbacks?.onContinuationRound?.(round);
     }
-  } finally {
-    clearTimeout(hardStopTimer);
-  }
 
-  // Hit the hard stop (not a client abort) before any answer: say so instead of leaving a blank bubble.
-  if (hardStop.signal.aborted && !providedSignal?.aborted && !fullAssistantText.trim()) {
-    const notice =
-      "This turn reached its time limit before the final answer was written. The tool results above are saved. Send a follow-up message to continue from them.";
-    fullAssistantText = notice;
-    callbacks?.onTextDelta?.(notice);
+    let streamError: unknown = null;
+    const roundResult = streamText({
+      model,
+      system,
+      messages: currentMessages as never,
+      tools,
+      stopWhen: isStepCount(maxStepsPerRound),
+      abortSignal,
+      temperature,
+      onError: ({ error }) => logSafeError("AutonomousRunner", error, "warn"),
+    });
+
+    try {
+      for await (const part of roundResult.fullStream) {
+        if (abortSignal.aborted) break;
+
+        if (part.type === "reasoning-delta") {
+          if (part.text) {
+            fullThoughtsText += part.text;
+            callbacks?.onThoughtDelta?.(part.text);
+          }
+        } else if (part.type === "text-delta") {
+          if (part.text) {
+            fullAssistantText += part.text;
+            callbacks?.onTextDelta?.(part.text);
+          }
+        } else if (part.type === "tool-call") {
+          // Track repeated tool signatures for loop detection
+          const sig = `${part.toolName}:${JSON.stringify(part.input ?? {})}`;
+          seenToolSignatures.set(sig, (seenToolSignatures.get(sig) ?? 0) + 1);
+        } else if (part.type === "error") {
+          streamError = part.error;
+        }
+      }
+    } catch (partErr) {
+      streamError = partErr;
+    }
+
+    if (abortSignal.aborted) break;
+
+    // Steps that finished before an error still resolve; with no finished step these reject.
+    const responseMessages = await Promise.resolve(roundResult.responseMessages).catch(() => []);
+    const finishReason = await Promise.resolve(roundResult.finishReason).catch(() => "unknown");
+
+    const hasEmittedText = fullAssistantText.trim().length > 0;
+    const hasToolActivity = seenToolSignatures.size > 0 || responseMessages.length > 0;
+
+    if (streamError !== null) {
+      // The answer was being written: keep it rather than re-prompting into a duplicate.
+      if (hasEmittedText) break;
+      // Nothing produced at all: there is nothing to continue from.
+      if (!hasToolActivity) throw new AutonomousStreamError();
+      // Tools already ran: continue from their results in the next round.
+    } else if (finishReason === "stop" && hasEmittedText) {
+      // Finished writing and not paused on pending tool calls: complete.
+      isComplete = true;
+      break;
+    }
+
+    if (round >= maxRounds) break;
+
+    // Continuation needed: append assistant tool calls + tool results to working context
+    for (const msg of responseMessages) {
+      currentMessages.push(msg as Record<string, unknown>);
+    }
+
+    let hasRepeatedLoop = false;
+    for (const count of seenToolSignatures.values()) {
+      if (count >= 3) {
+        hasRepeatedLoop = true;
+        break;
+      }
+    }
+
+    currentMessages = compactWorkingMessages(currentMessages as Array<{ role: string; content: unknown }>);
+
+    const continuationInstruction = hasRepeatedLoop
+      ? `Continue your ${roleContext} from where you left off based on the tool results above. Notice: You have already inspected some target files repeatedly. Proceed with synthesizing your findings or inspect other unexamined modules. If you have gathered sufficient information, synthesize your complete, grounded response now.`
+      : `Continue your ${roleContext} from where you left off based on the tool results above. If you need to inspect more files or trace dependencies, continue using tools. If you have gathered sufficient information, synthesize your complete, grounded response now.`;
+
+    currentMessages.push({
+      role: "user",
+      content: continuationInstruction,
+    });
+
+    if (streamError !== null) {
+      await waitUnlessAborted(ERROR_ROUND_BACKOFF_MS, abortSignal);
+    }
   }
 
   return {

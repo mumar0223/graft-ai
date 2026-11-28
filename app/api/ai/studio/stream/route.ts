@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { AutonomousStreamError, runAutonomousStreamSession } from "@/lib/ai/autonomous-runner";
-import { buildStreamDebugReport, isStreamDebugEnabled } from "@/lib/ai/stream-debug";
+import { runAutonomousStreamSession } from "@/lib/ai/autonomous-runner";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getStudioTools, type StudioInteractiveUi } from "@/lib/ai/studio-tools";
 import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
@@ -23,11 +22,10 @@ import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 import { SSE_KEEPALIVE_MS, toSseToolCall, toSseToolCalls } from "@/lib/ai/stream-events";
 
 export const dynamic = "force-dynamic";
-// Vercel function limit for this route. The runner stops tools at 180s and the model at 270s.
+// Vercel function limit for this route (the Hobby maximum). Other hosts ignore it.
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
-  const requestStartedAt = Date.now();
   const session = await getVerifiedSession();
   if (!session.isAuthenticated || !session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -216,6 +214,8 @@ export async function POST(req: NextRequest) {
     }
 
     const encoder = new TextEncoder();
+    // Narrowed copy for the nested finishTurn() below (closures lose the narrowing of `convId`).
+    const studioConversationId: string = convId;
 
     const stream = new ReadableStream({
       async start(controller) {
@@ -260,7 +260,6 @@ export async function POST(req: NextRequest) {
         keepAliveTimer = setInterval(() => enqueueRaw(": ping\n\n"), SSE_KEEPALIVE_MS);
 
         const currentUi = () => redactInteractiveUiForClient(activeInteractiveUi ?? continuationUi);
-        const debugErrors = isStreamDebugEnabled();
 
         // Notify client of conversationId and message continuation target
         sendEvent("conversation_init", {
@@ -271,7 +270,6 @@ export async function POST(req: NextRequest) {
           baseDuration,
           baseThoughts,
           baseContent: prCard ? baseContent : undefined,
-          ...(debugErrors ? { debugErrors: true } : {}),
         });
         if (continuationUi) {
           // Show the answered card immediately so the old buttons never reappear.
@@ -283,6 +281,8 @@ export async function POST(req: NextRequest) {
         }
 
         const startTime = Date.now();
+        // True once anything visible streamed (tool calls, tabs, text, PR receipt); a later failure then saves it.
+        let producedOutput = false;
 
         try {
           // 3b. PR approval: the server executes the decision before the model resumes.
@@ -340,6 +340,8 @@ export async function POST(req: NextRequest) {
               interactiveUi: currentUi(),
             });
 
+            // The receipt is saved and shown; a later model failure must not replace it with an error.
+            producedOutput = true;
             rawMessages = buildRawConversationMessages(
               recentRows,
               buildPrContinuationPrompt(prCard, result)
@@ -352,6 +354,7 @@ export async function POST(req: NextRequest) {
             userId: session.user!.id,
             utcOffsetMinutes,
             onToolDelta: ({ toolCall, subAgentTab, interactiveUi }) => {
+              producedOutput = true;
               toolCallsMap.set(toolCall.id, toolCall);
               if (subAgentTab) {
                 const existingIdx = subAgentTabs.findIndex((t) => t.id === subAgentTab.id);
@@ -432,6 +435,7 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
                   sendEvent("thought_delta", { delta });
                 },
                 onTextDelta: (delta) => {
+                  producedOutput = true;
                   sendEvent("text_delta", { delta });
                 },
               },
@@ -440,20 +444,37 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
                 maxStepsPerRound: 10,
                 temperature: 0.2,
                 rolePromptContext: "autonomous codebase modernization and architecture inspection",
-                startedAtMs: requestStartedAt,
               },
             });
 
+          await finishTurn(fullAssistantText, sessionThoughts || fullThoughtsText);
+        } catch {
+          if (!req.signal.aborted && !isClosed) {
+            if (producedOutput) {
+              // Tabs and tool calls already streamed: save them and finish normally instead of wiping them.
+              console.error("[Agent Studio Stream] Generation failed after output; saving what streamed.");
+              await finishTurn("", fullThoughtsText);
+            } else {
+              console.error("[Agent Studio Stream] Generation failed.");
+              sendEvent("error", { error: "An error occurred while generating a response. Please try again later." });
+            }
+          }
+          safeClose();
+        } finally {
+          if (keepAliveTimer) clearInterval(keepAliveTimer);
+          req.signal.removeEventListener("abort", onAbort);
+        }
+
+        /** Saves the assistant row (create, or update for continuations), then sends `done`. */
+        async function finishTurn(assistantText: string, sessionThoughts: string): Promise<void> {
           const currentDuration = Math.max(1, Math.round((Date.now() - startTime) / 1000));
           const totalDuration = baseDuration + currentDuration;
-          const combinedThoughts = [baseThoughts, (sessionThoughts || fullThoughtsText).trim()]
-            .filter(Boolean)
-            .join("\n");
+          const combinedThoughts = [baseThoughts, sessionThoughts.trim()].filter(Boolean).join("\n");
 
           // PR approvals keep the text written before the card and append the follow-up.
           const finalContent = prCard
-            ? [baseContent, fullAssistantText.trim()].filter(Boolean).join("\n\n")
-            : fullAssistantText;
+            ? [baseContent, assistantText.trim()].filter(Boolean).join("\n\n")
+            : assistantText;
 
           let finalAssistantMessageId = assistantMessageId;
 
@@ -482,7 +503,7 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
               // Normal initial turn -> persist and capture real ID for the client
               const createdMsg = await prisma.agentStudioMessage.create({
                 data: {
-                  conversationId: convId,
+                  conversationId: studioConversationId,
                   role: "assistant",
                   content: finalContent,
                   thinking: JSON.stringify({
@@ -501,7 +522,7 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
           }
 
           sendEvent("done", {
-            conversationId: convId,
+            conversationId: studioConversationId,
             assistantMessageId: finalAssistantMessageId,
             durationSeconds: totalDuration,
             thoughts: combinedThoughts,
@@ -511,23 +532,6 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
           });
 
           safeClose();
-        } catch (err: unknown) {
-          if (!req.signal.aborted && !isClosed) {
-            console.error("[Agent Studio Stream] Generation failed.");
-            // TEMPORARY: redacted failure report, only while AI_STREAM_DEBUG_ERRORS=true.
-            const debug = debugErrors
-              ? buildStreamDebugReport(err, err instanceof AutonomousStreamError ? err.trace : [])
-              : undefined;
-            if (debug) console.error(`[Agent Studio Stream][debug]\n${debug}`);
-            sendEvent("error", {
-              error: "An error occurred while generating a response. Please try again later.",
-              ...(debug ? { debug } : {}),
-            });
-          }
-          safeClose();
-        } finally {
-          if (keepAliveTimer) clearInterval(keepAliveTimer);
-          req.signal.removeEventListener("abort", onAbort);
         }
       },
     });
@@ -539,13 +543,10 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
         Connection: "keep-alive",
       },
     });
-  } catch (err: unknown) {
+  } catch {
     console.error("[Agent Studio Stream] Request setup failed.");
-    // TEMPORARY: redacted failure report, only while AI_STREAM_DEBUG_ERRORS=true.
-    const debug = isStreamDebugEnabled() ? buildStreamDebugReport(err) : undefined;
-    if (debug) console.error(`[Agent Studio Stream][debug]\n${debug}`);
     return NextResponse.json(
-      { error: "Failed to start Agent Studio stream", ...(debug ? { debug } : {}) },
+      { error: "Failed to start Agent Studio stream" },
       { status: 500 }
     );
   }

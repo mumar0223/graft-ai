@@ -20,11 +20,10 @@ import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
 import { SSE_KEEPALIVE_MS, toSseToolCall, toSseToolCalls } from "@/lib/ai/stream-events";
 
 export const dynamic = "force-dynamic";
-// Vercel function limit for this route. The runner stops tools at 180s and the model at 270s.
+// Vercel function limit for this route (the Hobby maximum). Other hosts ignore it.
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
-  const requestStartedAt = Date.now();
   const session = await getVerifiedSession();
   if (!session.isAuthenticated || !session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -354,7 +353,6 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
                 maxStepsPerRound: 10,
                 temperature: 0.2,
                 rolePromptContext: "codebase investigation and vulnerability remediation",
-                startedAtMs: requestStartedAt,
               },
             });
 

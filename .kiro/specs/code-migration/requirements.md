@@ -145,8 +145,8 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 5. WHEN a repository selector tool is confirmed THE SYSTEM SHALL update the existing assistant message in place without creating duplicate user or assistant bubbles.
 6. WHEN no tool calls exist THE SYSTEM SHALL hide ThinkingAccordion; WHEN tool calls exist THE SYSTEM SHALL show only tool action logs and never raw reasoning paragraphs.
 7. WHEN a stream or chat load fails THE SYSTEM SHALL show an in-place dark-rose retryable error card and keep the textarea available for new input.
-8. WHEN a turn passes 180 seconds THE SYSTEM SHALL stop further tool calls and have the model write its final answer, and WHEN it reaches 270 seconds THE SYSTEM SHALL stop the model and save the partial answer before the 300-second route limit.
-9. WHEN the model stream reports an error THE SYSTEM SHALL keep any text already written or show the retryable error card, and SHALL NOT start another continuation round.
+8. WHEN the Lead Architect runs THE SYSTEM SHALL let it call tools on every step and round, and SHALL NOT restrict `toolChoice` or stop the turn on a timer.
+9. WHEN the model stream reports an error after tools ran THE SYSTEM SHALL continue from their results in the next round; WHEN tabs, tool calls, or text already streamed THE SYSTEM SHALL save them and finish the turn instead of showing the error card; and WHEN the connection drops after the turn was saved THE SYSTEM SHALL show the saved turn.
 10. WHEN a sub-agent tab streams THE SYSTEM SHALL send only that tab and its tool call over SSE, not every tab's Markdown.
 
 ### Requirement 14: Durable Agent Studio Confirmations and Streaming
