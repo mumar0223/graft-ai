@@ -17,10 +17,14 @@ import {
   type PrConfirmationCard,
 } from "@/lib/ai/pr-confirmation-types";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
+import { SSE_KEEPALIVE_MS, toSseToolCall, toSseToolCalls } from "@/lib/ai/stream-events";
 
 export const dynamic = "force-dynamic";
+// Vercel function limit for this route. The runner stops tools at 180s and the model at 270s.
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
+  const requestStartedAt = Date.now();
   const session = await getVerifiedSession();
   if (!session.isAuthenticated || !session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -162,8 +166,13 @@ export async function POST(req: NextRequest) {
     const stream = new ReadableStream({
       async start(controller) {
         let isClosed = false;
+        let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
 
         const safeClose = () => {
+          if (keepAliveTimer) {
+            clearInterval(keepAliveTimer);
+            keepAliveTimer = null;
+          }
           if (isClosed) return;
           isClosed = true;
           try {
@@ -179,22 +188,27 @@ export async function POST(req: NextRequest) {
 
         req.signal.addEventListener("abort", onAbort);
 
-        const sendEvent = (event: string, data: unknown) => {
+        const enqueueRaw = (chunk: string) => {
           if (isClosed || req.signal.aborted) return;
           try {
-            controller.enqueue(
-              encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-            );
+            controller.enqueue(encoder.encode(chunk));
           } catch {
             // Stream closed by client
             safeClose();
           }
         };
 
+        const sendEvent = (event: string, data: unknown) => {
+          enqueueRaw(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+
+        // SSE comment lines keep the connection open during long silent tools; clients ignore them.
+        keepAliveTimer = setInterval(() => enqueueRaw(": ping\n\n"), SSE_KEEPALIVE_MS);
+
         const currentUi = () => redactInteractiveUiForClient(activeInteractiveUi ?? continuationUi);
         const emitToolState = () =>
           sendEvent("tool_update", {
-            toolCalls: Array.from(toolCallsMap.values()),
+            toolCalls: toSseToolCalls(toolCallsMap.values()),
             subAgentTabs,
             interactiveUi: currentUi(),
           });
@@ -273,9 +287,14 @@ export async function POST(req: NextRequest) {
                   subAgentTabs.push(subAgentTab);
                 }
               }
-              if (interactiveUi) activeInteractiveUi = interactiveUi;
+              if (interactiveUi) {
+                activeInteractiveUi = interactiveUi;
+                emitToolState();
+                return;
+              }
 
-              emitToolState();
+              // Only the changed tool call and tab, not every tab's markdown on every chunk.
+              sendEvent("tool_delta", { toolCall: toSseToolCall(toolCall), tab: subAgentTab });
             },
           });
 
@@ -320,6 +339,7 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
               system: systemPrompt,
               initialMessages: rawMessages,
               tools,
+              abortSignal: req.signal,
               callbacks: {
                 onThoughtDelta: (delta) => {
                   fullThoughtsText += delta;
@@ -334,6 +354,7 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
                 maxStepsPerRound: 10,
                 temperature: 0.2,
                 rolePromptContext: "codebase investigation and vulnerability remediation",
+                startedAtMs: requestStartedAt,
               },
             });
 
@@ -373,7 +394,7 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
             assistantMessageId: finalAssistantMessageId,
             durationSeconds,
             thoughts: accumulatedThoughts,
-            toolCalls: Array.from(toolCallsMap.values()),
+            toolCalls: toSseToolCalls(toolCallsMap.values()),
             subAgentTabs,
             interactiveUi: redactInteractiveUiForClient(resolvedUi),
           });
@@ -386,6 +407,7 @@ STRICT RULES FOR GROUNDING, PARALLEL INSPECTION & OUTPUT:
           }
           safeClose();
         } finally {
+          if (keepAliveTimer) clearInterval(keepAliveTimer);
           req.signal.removeEventListener("abort", onAbort);
         }
       },

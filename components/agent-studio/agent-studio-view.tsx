@@ -13,6 +13,7 @@ import { SwarmTabs } from "@/components/ai/swarm-tabs";
 import { MarkdownRenderer } from "@/components/ai/markdown-renderer";
 import { CopyMessageButton, SpeakMessageButton } from "@/components/ai/message-actions";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
+import { upsertById, type ToolDeltaEvent } from "@/lib/ai/stream-events";
 import type { StudioInteractiveUi } from "@/lib/ai/studio-tools";
 
 export interface StudioMessageItem {
@@ -550,6 +551,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       let currentTabs: SubAgentResultTab[] = [];
       let currentInteractiveUi: StudioInteractiveUi | null = null;
       let receivedDone = false;
+      let streamFailed = false;
 
       const updateLiveSession = () => {
         const updatedAssistant = {
@@ -668,6 +670,11 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
               if (Array.isArray(data.subAgentTabs)) currentTabs = data.subAgentTabs;
               if (data.interactiveUi) currentInteractiveUi = data.interactiveUi;
               updateLiveSession();
+            } else if (eventName === "tool_delta") {
+              const delta = data as Partial<ToolDeltaEvent>;
+              if (delta.toolCall?.id) currentTools = upsertById(currentTools, delta.toolCall);
+              if (delta.tab?.id) currentTabs = upsertById(currentTabs, delta.tab);
+              updateLiveSession();
             } else if (eventName === "text_delta") {
               currentText += data.delta;
               updateLiveSession();
@@ -723,11 +730,15 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
 
               fetchConversations();
             } else if (eventName === "error") {
-              throw new Error(data.error || "AI Studio stream error event received");
+              // Thrown after this try so the parse catch below cannot swallow it.
+              streamFailed = true;
             }
           } catch (parseErr) {
             console.warn("Failed to parse SSE event data:", parseErr);
           }
+        }
+        if (streamFailed) {
+          throw new Error("AI Studio stream error event received");
         }
       }
 

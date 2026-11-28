@@ -76,6 +76,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 13.6 Implement autonomous continuation through `runAutonomousStreamSession` with bounded exponential-backoff/jitter retry helpers across the AI stream and sub-agent calls.
   - [x] 13.7 Harden AI Archaeologist sidebar lifecycle with `loadedTargetRef`, monotonic `loadSeqRef`, URL-match guards, synchronous reload loading state, and Option C graph-selection reset.
   - [x] 13.8 Remove settings ghost fields and wire `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` through settings validation and Stage 4/5 pipeline behavior.
+  - [x] 13.9 Bound and harden the autonomous runner: compact array-shaped tool results, force `toolChoice: "none"` on the final round, end on `fullStream` error parts with a sanitized error, add the 180s soft deadline and 270s hard stop, export `maxDuration = 300`, pass `req.signal`, send 15-second `: ping` keep-alives, and stream single-tab `tool_delta` events in both AI routes and clients (`tests/autonomous-runner.test.ts`).
 
 - [x] 14. Implement shared grounded AI tools, rendering parity, and safe write boundaries.
   - [x] 14.1 Add chunked real GitHub file listing, search, parallel reads, and grounded sub-agent context.
