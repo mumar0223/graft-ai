@@ -92,7 +92,7 @@ Status: partly built. Stage 2 parses supported JS/TS files with the TypeScript c
 2. WHEN a user selects a repository THE SYSTEM SHALL update `?repo=<id>` through browser history without a full page reload and render the direct-background architecture canvas.
 3. WHEN the architecture graph is active THE SYSTEM SHALL provide All Nodes, Deprecated Only, Controllers & Routes, and Root Configs filters, zoom/pan controls, a floating legend, and a node inspector.
 4. WHEN the code-files view is active THE SYSTEM SHALL provide an icon-only back control, full-width file search, and a recursive file tree with deprecation and AI-inspecting indicators.
-5. WHEN a selected repository is explored THE SYSTEM SHALL show a persistent footer with repository identity, branch, language, health score, and Nightly AST Armed status without overlapping on smaller screens.
+5. WHEN a selected repository is explored THE SYSTEM SHALL show a persistent footer with repository identity, branch, language, health score, and the repository's real sweep state (Scheduled, On every push, or Paused, from `scanEnabled` and `scanFrequency`) without overlapping on smaller screens.
 6. WHEN the AI Archaeologist sidebar streams a response THE SYSTEM SHALL preserve accumulated text through the done event, persist conversation state, and show multi-agent tabs only when multiple sub-agents execute concurrently.
 7. WHEN Markdown content renders in the AI explorer THE SYSTEM SHALL avoid invalid paragraph/pre nesting and support react-markdown v10 code-node behavior without hydration errors.
 

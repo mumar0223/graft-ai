@@ -62,7 +62,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 12.2 Remove top breadcrumb bars and wrapper card borders from the map canvas so it sits directly on the `#09060C` background with a radial neon dotted grid and full available space.
   - [x] 12.3 Implement floating Architecture Graph and Code Files controls with icon-only back buttons, title/search controls, and node filter pills.
   - [x] 12.4 Implement the collapsible bottom-left Legend accordion with scrollable `max-h-48 overflow-y-auto` entries for Healthy Module, Utility/Helper, Root Config, Deprecated API, AI Inspecting, and Dependency Call Edges.
-  - [x] 12.5 Implement the persistent repository footer with repository identity, branch, language, health badge, Nightly AST Armed status, `min-h-11 max-h-24 overflow-y-auto`, and flex wrapping.
+  - [x] 12.5 Implement the persistent repository footer with repository identity, branch, language, health badge, the real sweep state from `describeSweepState()` (Scheduled, On every push, or Paused), `min-h-11 max-h-24 overflow-y-auto`, and flex wrapping.
   - [x] 12.6 Implement the multi-agent Vertex AI Archaeologist sidebar with `@ai-sdk/google-vertex` and Gemini 3.7 Flash, conversation history, new conversation, sticking edge tabs, sidebar-confined history sheet, accumulated streaming text, and conditional SwarmTabs.
   - [x] 12.7 Harden React 19 and Next.js 16 Markdown/HTML hydration with react-markdown v10-safe code detection, unwrapped pre nodes, and div paragraph blocks.
 

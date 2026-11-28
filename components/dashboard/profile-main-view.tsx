@@ -657,7 +657,9 @@ export function ProfileMainView({ user: initialUser, stats }: ProfileMainViewPro
                     GitHub Integration
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Personal Access Token & OAuth active
+                    {currentUser.hasGithubToken
+                      ? "Connected through the Graft GitHub App"
+                      : "Connect GitHub to scan and open pull requests"}
                   </p>
                 </div>
               </div>

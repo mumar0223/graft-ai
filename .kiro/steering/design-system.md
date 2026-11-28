@@ -63,6 +63,7 @@ inclusion: always
 - Keep the map canvas on `#09060C` with a radial neon dotted grid, no breadcrumb bar, no wrapper card border, and full available height and width.
 - Use floating top-left graph/file controls, a bottom-left collapsible legend, and a responsive repository footer. The footer uses `min-h-11 max-h-24 overflow-y-auto` and `flex-wrap`.
 - The legend uses `Layers`, `Legend`, `max-h-48 overflow-y-auto`, and the six graph state definitions documented in the Repository Intelligence design.
+- Status labels show real state, never fixed text. The map grid card and footer show the sweep state from `describeSweepState()` (Scheduled, On every push, Paused), GitHub's reported language or `—` (no TypeScript default and no framework guess), and "Sandbox-verified before push" for pull requests. No surface claims a fixed schedule time such as "Nightly at 02:00 UTC": each repository has its own schedule. The Settings E2B description names the real fixed checks (TypeScript parse and `node --check`, `py_compile`, `cargo check`, `go vet`) and states that the target's test suite is not run. Landing showcase mocks follow the same wording.
 - The dedicated `AiChatSidebar` is the only dashboard surface allowed to contain AI chat input. It is 380px open, has an edge-sticking tab, an in-sidebar history sheet, and conditional `SwarmTabs` for concurrent sub-agents.
 - Use `@ai-sdk/google-vertex` for the Vertex AI Archaeologist and keep `MarkdownRenderer` compatible with react-markdown v10 and React 19 hydration rules.
 

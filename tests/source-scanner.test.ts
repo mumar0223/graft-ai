@@ -17,6 +17,14 @@ describe("toPackageName", () => {
     expect(toPackageName("@scope/pkg/deep/path")).toBe("@scope/pkg");
   });
 
+  // Regression from the fast-check idempotence property (seed 176722561):
+  // "a /b" used to return "a ", which then normalized again to "a".
+  it("rejects specifiers containing whitespace", () => {
+    for (const spec of ["a /b", "react dom", "@scope /pkg", "pkg\tname"]) {
+      expect(toPackageName(spec)).toBeNull();
+    }
+  });
+
   it("ignores relative paths, built-ins, URLs, and subpath imports", () => {
     for (const spec of ["./a", "../b", "/abs", "node:fs", "https://x.dev/m.js", "#internal", "@", "@scope", ""]) {
       expect(toPackageName(spec)).toBeNull();

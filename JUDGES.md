@@ -31,7 +31,7 @@ Please leave Auto-Open PRs off in Settings, so every pull request still needs th
 
 ```bash
 npm install
-npm test          # 55 tests, including fast-check property tests
+npm test          # 66 tests, including fast-check property tests
 npx tsc --noEmit
 ```
 

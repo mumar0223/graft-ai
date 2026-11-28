@@ -162,11 +162,11 @@ export function SettingsMainView({ user, initialSettings }: SettingsMainViewProp
                       Isolated Container Verification (E2B Cloud Micro-VMs)
                     </h3>
                     <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                      Always execute AI-generated codemods inside isolated cloud micro-VM sandboxes before staging diffs.
+                      Check every changed file inside an isolated cloud micro-VM before it is staged or pushed. When off, Graft runs a faster in-memory syntax check instead.
                     </p>
                     <div className="mt-2 text-[11px] font-mono text-muted-foreground/80 bg-secondary/40 p-2.5 rounded-lg border border-border/40">
                       <span className="text-emerald-400 font-semibold">How it works: </span>
-                      Graft spins up a dedicated Linux micro-VM with Node.js, Python, Rust, and Go runtimes to test whether modified packages compile and run tests in complete isolation before proposing changes.
+                      Graft starts a Linux micro-VM, writes the changed files into it, and runs a fixed check for the repository&apos;s ecosystem: a TypeScript parse and node --check for JS/TS, py_compile for Python, cargo check for Rust, or go vet for Go. It does not run your test suite.
                     </div>
                   </div>
                 </div>

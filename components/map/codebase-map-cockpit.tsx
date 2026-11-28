@@ -31,8 +31,21 @@ export interface RepositoryOption {
   deprecatedApisCount?: number | null;
   verifiedFixedCount?: number | null;
   lastScanAt?: string | null;
+  /** Whether this repository's sweeps are on, and how they are triggered ("webhook" = On Push). */
+  scanEnabled?: boolean;
+  scanFrequency?: string | null;
   architectureGraph?: { nodes: GraphNode[]; edges: GraphEdge[] } | null;
   fileTree?: FileNodeItem[] | null;
+}
+
+/** Real sweep state for a repository, from its saved schedule. */
+function describeSweepState(repo: RepositoryOption | null | undefined): {
+  label: string;
+  active: boolean;
+} {
+  if (!repo || repo.scanEnabled === false) return { label: "Paused", active: false };
+  if (repo.scanFrequency === "webhook") return { label: "On every push", active: true };
+  return { label: "Scheduled", active: true };
 }
 
 interface CodebaseMapCockpitProps {
@@ -301,7 +314,7 @@ export function CodebaseMapCockpit({
                               {repo.defaultBranch}
                             </span>
                             <span>•</span>
-                            <span>{repo.language || "TypeScript"}</span>
+                            <span>{repo.language || "—"}</span>
                           </div>
                         </div>
                       </div>
@@ -425,7 +438,7 @@ export function CodebaseMapCockpit({
                       : "—"}
                   </p>
                   <p className="text-[10.5px] text-muted-foreground">
-                    Auto-resurrected
+                    Patched or in a PR
                   </p>
                 </div>
 
@@ -448,10 +461,10 @@ export function CodebaseMapCockpit({
                     Language Stack
                   </span>
                   <p className="text-lg font-bold text-foreground font-mono truncate">
-                    {previewRepo?.language || "TypeScript"}
+                    {previewRepo?.language || "—"}
                   </p>
                   <p className="text-[10.5px] text-muted-foreground">
-                    React 19 / Next 15
+                    Primary language on GitHub
                   </p>
                 </div>
               </div>
@@ -462,8 +475,12 @@ export function CodebaseMapCockpit({
                   <span className="text-muted-foreground">
                     AST Modernization Sweep:
                   </span>
-                  <span className="text-emerald-400 font-semibold">
-                    Active &amp; Armed
+                  <span
+                    className={`font-semibold ${
+                      describeSweepState(previewRepo).active ? "text-emerald-400" : "text-muted-foreground"
+                    }`}
+                  >
+                    {describeSweepState(previewRepo).label}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs font-mono">
@@ -476,10 +493,10 @@ export function CodebaseMapCockpit({
                 </div>
                 <div className="flex items-center justify-between text-xs font-mono">
                   <span className="text-muted-foreground">
-                    Autonomous PR Engine:
+                    Pull Requests:
                   </span>
                   <span className="text-foreground font-semibold">
-                    Nightly at 02:00 UTC
+                    Sandbox-verified before push
                   </span>
                 </div>
               </div>
@@ -599,7 +616,7 @@ export function CodebaseMapCockpit({
             <span className="text-muted-foreground hidden sm:inline">•</span>
 
             <span className="text-muted-foreground hidden sm:inline">
-              {selectedRepo?.language || "TypeScript"}
+              {selectedRepo?.language || "—"}
             </span>
           </div>
 
@@ -619,11 +636,11 @@ export function CodebaseMapCockpit({
 
             <div className="hidden md:inline-flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${selectedRepo?.lastScanAt ? "bg-emerald-400" : "bg-muted-foreground"}`}
+                className={`h-1.5 w-1.5 rounded-full ${
+                  describeSweepState(selectedRepo).active ? "bg-emerald-400" : "bg-muted-foreground"
+                }`}
               />
-              <span>
-                {selectedRepo?.lastScanAt ? "Nightly AST Armed" : "Scan Queued"}
-              </span>
+              <span>Sweeps: {describeSweepState(selectedRepo).label}</span>
             </div>
           </div>
         </div>

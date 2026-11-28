@@ -1748,7 +1748,7 @@ export function CodebaseMapShowcase() {
 
               <div className="hidden md:inline-flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>Nightly AST Armed</span>
+                <span>Sweeps: Scheduled</span>
               </div>
             </div>
           </div>

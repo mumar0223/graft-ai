@@ -261,7 +261,7 @@ The Code Files control uses an icon-only ArrowLeft back button followed by the f
 
 ### Dedicated Repository Footer
 
-The footer persists across graph and file views with `min-h-11 max-h-24 overflow-y-auto`, `flex-wrap`, and responsive truncation. Its left side contains repository name, full path, default branch, and language stack. Its right side contains a pulsing green `<score>% Health` badge (or `Unscanned` when `lastScanAt` is null) and `Nightly AST Armed` status. The footer must remain readable and avoid overlap on smaller screens.
+The footer persists across graph and file views with `min-h-11 max-h-24 overflow-y-auto`, `flex-wrap`, and responsive truncation. Its left side contains repository name, full path, default branch, and language stack. Its right side contains a pulsing green `<score>% Health` badge (or `Unscanned` when `lastScanAt` is null) and `Sweeps: <state>`, where `describeSweepState()` reads `scanEnabled` and `scanFrequency` and returns Scheduled, On every push, or Paused. The language shows GitHub's reported language, or `—` when GitHub has none; it is never defaulted to TypeScript. The footer must remain readable and avoid overlap on smaller screens.
 
 ### Vertex AI Archaeologist
 

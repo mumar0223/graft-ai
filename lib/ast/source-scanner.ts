@@ -47,6 +47,9 @@ const SNIPPET_LIMIT = 300;
 export function toPackageName(specifier: string): string | null {
   const spec = specifier.trim();
   if (!spec || spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("#")) return null;
+  // Package names never contain whitespace. Without this, "a /b" gave "a ", and
+  // re-reading that gave "a" (found by the toPackageName idempotence property).
+  if (/\s/.test(spec)) return null;
   if (spec.startsWith("node:") || /^[a-z]+:\/\//i.test(spec)) return null;
   const parts = spec.split("/");
   if (spec.startsWith("@")) {

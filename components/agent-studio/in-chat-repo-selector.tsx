@@ -195,12 +195,12 @@ export function InChatRepoSelector({
             </div>
           )}
 
-          {/* Language & Nightly Status */}
-          <div className="ml-auto inline-flex items-center gap-1.5 text-zinc-400 font-mono text-[10.5px]">
-            <span>{selectedRepo.language || "TypeScript"}</span>
-            <span>•</span>
-            <span className="text-zinc-500">Nightly AST Armed</span>
-          </div>
+          {/* Primary language as reported by GitHub (omitted when GitHub has none) */}
+          {selectedRepo.language && (
+            <div className="ml-auto inline-flex items-center gap-1.5 text-zinc-400 font-mono text-[10.5px]">
+              <span>{selectedRepo.language}</span>
+            </div>
+          )}
         </div>
       )}
     </div>
