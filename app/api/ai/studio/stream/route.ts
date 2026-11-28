@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { runAutonomousStreamSession } from "@/lib/ai/autonomous-runner";
+import { AutonomousStreamError, runAutonomousStreamSession } from "@/lib/ai/autonomous-runner";
+import { buildStreamDebugReport, isStreamDebugEnabled } from "@/lib/ai/stream-debug";
 import { getVertexModel } from "@/lib/ai/vertex-client";
 import { getStudioTools, type StudioInteractiveUi } from "@/lib/ai/studio-tools";
 import { buildRawConversationMessages } from "@/lib/ai/conversation-history";
@@ -259,6 +260,7 @@ export async function POST(req: NextRequest) {
         keepAliveTimer = setInterval(() => enqueueRaw(": ping\n\n"), SSE_KEEPALIVE_MS);
 
         const currentUi = () => redactInteractiveUiForClient(activeInteractiveUi ?? continuationUi);
+        const debugErrors = isStreamDebugEnabled();
 
         // Notify client of conversationId and message continuation target
         sendEvent("conversation_init", {
@@ -269,6 +271,7 @@ export async function POST(req: NextRequest) {
           baseDuration,
           baseThoughts,
           baseContent: prCard ? baseContent : undefined,
+          ...(debugErrors ? { debugErrors: true } : {}),
         });
         if (continuationUi) {
           // Show the answered card immediately so the old buttons never reappear.
@@ -508,10 +511,18 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
           });
 
           safeClose();
-        } catch {
+        } catch (err: unknown) {
           if (!req.signal.aborted && !isClosed) {
             console.error("[Agent Studio Stream] Generation failed.");
-            sendEvent("error", { error: "An error occurred while generating a response. Please try again later." });
+            // TEMPORARY: redacted failure report, only while AI_STREAM_DEBUG_ERRORS=true.
+            const debug = debugErrors
+              ? buildStreamDebugReport(err, err instanceof AutonomousStreamError ? err.trace : [])
+              : undefined;
+            if (debug) console.error(`[Agent Studio Stream][debug]\n${debug}`);
+            sendEvent("error", {
+              error: "An error occurred while generating a response. Please try again later.",
+              ...(debug ? { debug } : {}),
+            });
           }
           safeClose();
         } finally {
@@ -528,10 +539,13 @@ CRITICAL GROUNDING, PARALLEL EXECUTION & SAFETY RULES:
         Connection: "keep-alive",
       },
     });
-  } catch {
+  } catch (err: unknown) {
     console.error("[Agent Studio Stream] Request setup failed.");
+    // TEMPORARY: redacted failure report, only while AI_STREAM_DEBUG_ERRORS=true.
+    const debug = isStreamDebugEnabled() ? buildStreamDebugReport(err) : undefined;
+    if (debug) console.error(`[Agent Studio Stream][debug]\n${debug}`);
     return NextResponse.json(
-      { error: "Failed to start Agent Studio stream" },
+      { error: "Failed to start Agent Studio stream", ...(debug ? { debug } : {}) },
       { status: 500 }
     );
   }

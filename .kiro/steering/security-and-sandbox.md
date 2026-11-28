@@ -168,6 +168,7 @@ inclusion: always
 - Queries feeding client components select explicit fields. Do not use bare `findMany()` or `include` of JSON-heavy columns when the page does not render them.
 - `/api/auth/session` and every server-to-client session snapshot use `toClientSession()`: `isAuthenticated` plus safe user fields. The `Session` row and its `sessionToken` never leave the server, so the HTTP-only cookie stays unreadable to page scripts.
 - Never return `err.message`, `String(err)`, or stacks from API routes, and never store them in notifications, ScanJobs, vulnerability reports, or AI tool output. Prisma messages can contain database hostnames (P1001) and schema names. Use fixed messages and `logSafeError()` / `describeErrorSafely()`. Catch clauses use `unknown`, and any classification reads are typed and stay internal.
+- TEMPORARY exception: `/api/ai/studio/stream` returns a provider error report only while `AI_STREAM_DEBUG_ERRORS=true` is set, and only after `redactDebugText()` removes private keys, connection strings, `Bearer` values, GitHub, Google, and E2B tokens, and URL query strings, capped at 3,000 characters. Leave the variable unset in normal operation, and remove it and `lib/ai/stream-debug.ts` once the Agent Studio failure is diagnosed.
 - OAuth callback failures log only GitHub's `error` code, never the response body.
 
 ## Pipeline Stream and PR Record Ownership

@@ -29,6 +29,8 @@ export interface StudioMessageItem {
   isStreaming?: boolean;
   isError?: boolean;
   error?: string;
+  /** TEMPORARY diagnostic report, present only with AI_STREAM_DEBUG_ERRORS=true on the server. */
+  errorDetail?: string;
 }
 
 interface AgentStudioViewProps {
@@ -526,6 +528,10 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       setStreamingAssistant(initialSession.streamingAssistant);
     }
 
+    // TEMPORARY diagnostic: filled only when the server runs with AI_STREAM_DEBUG_ERRORS=true.
+    let errorDetail: string | undefined;
+    let debugErrorsEnabled = false;
+
     try {
       const res = await fetch("/api/ai/studio/stream", {
         method: "POST",
@@ -536,6 +542,10 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       });
 
       if (!res.ok) {
+        const failure: unknown = await res.json().catch(() => null);
+        if (failure && typeof failure === "object" && typeof (failure as { debug?: unknown }).debug === "string") {
+          errorDetail = `HTTP ${res.status}\n${(failure as { debug: string }).debug}`;
+        }
         throw new Error(`AI stream failed with HTTP ${res.status}`);
       }
 
@@ -625,6 +635,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             const data = JSON.parse(dataStr);
 
             if (eventName === "conversation_init") {
+              if (data.debugErrors === true) debugErrorsEnabled = true;
               const realId = data.conversationId;
               if (realId && realId !== currentAssignedChatId) {
                 const oldSession = activeStreamsRef.current.get(currentAssignedChatId);
@@ -732,6 +743,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             } else if (eventName === "error") {
               // Thrown after this try so the parse catch below cannot swallow it.
               streamFailed = true;
+              if (typeof data.debug === "string") errorDetail = data.debug;
             }
           } catch (parseErr) {
             console.warn("Failed to parse SSE event data:", parseErr);
@@ -772,6 +784,10 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         return;
       }
       console.error("Failed to stream AI message:", err);
+      if (!errorDetail && debugErrorsEnabled) {
+        // No server error event arrived: the connection itself failed or closed.
+        errorDetail = `Browser-side failure (the server sent no error event):\n${err?.name ?? "Error"}: ${err?.message ?? String(err)}`;
+      }
       const errMsg: StudioMessageItem = {
         id: clientKey || `err-${Date.now()}`,
         clientKey,
@@ -780,6 +796,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
         isStreaming: false,
         isError: true,
         error: "Something went wrong. Please try again.",
+        errorDetail,
         createdAt: new Date().toISOString(),
       };
 
@@ -1065,18 +1082,34 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                           </div>
                         ) : msg.isError ? (
                           /* Error Card with in-place Retry button (No OpenAI names! Matches Image 3) */
-                          <div className="w-full rounded-2xl border border-rose-900/60 bg-rose-950/20 px-4 py-3 flex items-center justify-between gap-3 shadow-lg select-none animate-in fade-in duration-150">
-                            <span className="text-xs text-rose-400 font-sans">
-                              {msg.error || "Something went wrong. Please try again."}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRetry(msg.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-all cursor-pointer"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              <span>Retry</span>
-                            </button>
+                          <div className="w-full rounded-2xl border border-rose-900/60 bg-rose-950/20 px-4 py-3 shadow-lg animate-in fade-in duration-150">
+                            <div className="flex items-center justify-between gap-3 select-none">
+                              <span className="text-xs text-rose-400 font-sans">
+                                {msg.error || "Something went wrong. Please try again."}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRetry(msg.id)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-all cursor-pointer"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>Retry</span>
+                              </button>
+                            </div>
+                            {msg.errorDetail ? (
+                              /* TEMPORARY diagnostic (AI_STREAM_DEBUG_ERRORS=true): redacted server or browser error report */
+                              <div className="mt-3 border-t border-rose-900/40 pt-2">
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                  <span className="font-mono text-[10px] uppercase tracking-wider text-rose-300/70">
+                                    Debug detail
+                                  </span>
+                                  <CopyMessageButton text={msg.errorDetail} compact />
+                                </div>
+                                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text rounded-lg bg-black/30 p-2 font-mono text-[10.5px] leading-relaxed text-rose-200/90 [&::-webkit-scrollbar-thumb]:bg-crimson/50 [&::-webkit-scrollbar-track]:bg-transparent">
+                                  {msg.errorDetail}
+                                </pre>
+                              </div>
+                            ) : null}
                           </div>
                         ) : (
                           /* Assistant Message (Unified Continuous React Turn) */

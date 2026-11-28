@@ -1,6 +1,7 @@
 import { streamText, isStepCount, type LanguageModel, type ToolSet } from "ai";
 import type { RawLlmMessage } from "./conversation-history";
 import { describeErrorSafely, logSafeError } from "@/lib/http/safe-error";
+import { describeErrorForDebug, StreamDebugTrace } from "./stream-debug";
 
 export interface AutonomousStreamCallbacks {
   onThoughtDelta?: (delta: string) => void;
@@ -36,11 +37,17 @@ const COMPACT_THRESHOLD_CHARS = 500;
 const COMPACT_PREVIEW_CHARS = 300;
 const RECENT_MESSAGES_KEPT_INTACT = 6;
 
-/** Thrown when the model stream fails before any answer text was written. Carries no provider detail. */
+/**
+ * Thrown when the model stream fails before any answer text was written. The message is
+ * fixed; `trace` holds redacted turn events for the temporary debug report only.
+ */
 export class AutonomousStreamError extends Error {
-  constructor() {
+  readonly trace: string[];
+
+  constructor(trace: string[] = []) {
     super("The model stream failed.");
     this.name = "AutonomousStreamError";
+    this.trace = trace;
   }
 }
 
@@ -205,6 +212,7 @@ export async function runAutonomousStreamSession(params: {
   let round = 0;
   let isComplete = false;
   const seenToolSignatures = new Map<string, number>();
+  const trace = new StreamDebugTrace();
 
   try {
     while (round < maxRounds && !abortSignal.aborted && !isComplete) {
@@ -230,11 +238,21 @@ export async function runAutonomousStreamSession(params: {
         onError: ({ error }) => logSafeError("AutonomousRunner", error, "warn"),
       });
 
+      let stepInRound = 0;
+      const where = () => `round ${round}${isFinalRound ? " (final)" : ""} step ${stepInRound}`;
       try {
         for await (const part of roundResult.fullStream) {
           if (abortSignal.aborted) break;
 
-          if (part.type === "reasoning-delta") {
+          if (part.type === "start-step") {
+            stepInRound++;
+          } else if (part.type === "finish-step") {
+            if (part.finishReason !== "tool-calls" && part.finishReason !== "stop") {
+              trace.add(`${where()}: step finished with finishReason=${part.finishReason} raw=${part.rawFinishReason ?? "none"}`);
+            }
+          } else if (part.type === "tool-error") {
+            trace.add(`${where()}: tool-error in ${part.toolName} -> ${describeErrorForDebug(part.error)}`);
+          } else if (part.type === "reasoning-delta") {
             if (part.text) {
               fullThoughtsText += part.text;
               callbacks?.onThoughtDelta?.(part.text);
@@ -250,22 +268,36 @@ export async function runAutonomousStreamSession(params: {
             seenToolSignatures.set(sig, (seenToolSignatures.get(sig) ?? 0) + 1);
           } else if (part.type === "error") {
             streamError = part.error;
+            trace.add(`${where()}: error stream part -> ${describeErrorForDebug(part.error)}`);
           }
         }
       } catch (partErr) {
         streamError = partErr;
+        trace.add(`${where()}: fullStream threw -> ${describeErrorForDebug(partErr)}`);
       }
 
       if (abortSignal.aborted) break;
 
       if (streamError !== null) {
+        trace.add(
+          `${where()}: round ended on a stream error; answer text so far: ${fullAssistantText.trim().length} chars; tool calls this turn: ${seenToolSignatures.size}`
+        );
         // Keep what was already written; with nothing written, let the route show its error card.
         if (fullAssistantText.trim()) break;
-        throw new AutonomousStreamError();
+        throw new AutonomousStreamError(trace.list());
       }
 
-      const responseMessages = await Promise.resolve(roundResult.responseMessages).catch(() => []);
-      const finishReason = await Promise.resolve(roundResult.finishReason).catch(() => "unknown");
+      const responseMessages = await Promise.resolve(roundResult.responseMessages).catch((err: unknown) => {
+        trace.add(`${where()}: responseMessages rejected -> ${describeErrorForDebug(err)}`);
+        return [];
+      });
+      const finishReason = await Promise.resolve(roundResult.finishReason).catch((err: unknown) => {
+        trace.add(`${where()}: finishReason rejected -> ${describeErrorForDebug(err)}`);
+        return "unknown";
+      });
+      trace.add(
+        `${where()}: round finished, finishReason=${finishReason}, ${responseMessages.length} response messages, answer text ${fullAssistantText.trim().length} chars`
+      );
 
       const hasEmittedText = fullAssistantText.trim().length > 0;
 

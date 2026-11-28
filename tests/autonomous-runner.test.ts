@@ -8,6 +8,7 @@ import {
   runAutonomousStreamSession,
 } from "@/lib/ai/autonomous-runner";
 import { toSseToolCall, upsertById } from "@/lib/ai/stream-events";
+import { buildStreamDebugReport, describeErrorForDebug, redactDebugText } from "@/lib/ai/stream-debug";
 
 const USAGE = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -138,6 +139,49 @@ describe("runAutonomousStreamSession", () => {
       options: { maxRounds: 3, maxDurationMs: 0 },
     });
     expect(late.doStreamCalls[0].toolChoice).toEqual({ type: "none" });
+  });
+});
+
+describe("stream debug report (temporary diagnostic)", () => {
+  it("redacts credentials and connection details", () => {
+    const raw = [
+      "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+      "Authorization: Bearer ya29.a0AfH6SMBsecretvalue",
+      "db postgresql://user:pass@ep-host.neon.tech/graft?sslmode=require",
+      "call https://aiplatform.googleapis.com/v1/projects/p/models/m:streamGenerateContent?alt=sse&key=AIzaSyA1234567890abcdefghijklmnopqrstu",
+      '"private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEv\\n-----END PRIVATE KEY-----\\n"',
+    ].join("\n");
+    const redacted = redactDebugText(raw);
+    expect(redacted).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz");
+    expect(redacted).not.toContain("secretvalue");
+    expect(redacted).not.toContain("user:pass");
+    expect(redacted).not.toContain("AIzaSy");
+    expect(redacted).not.toContain("MIIEv");
+    expect(redacted).toContain("streamGenerateContent?<query>");
+  });
+
+  it("includes provider status and response body, and the runner attaches its trace", async () => {
+    const providerError = Object.assign(new Error("Resource exhausted"), {
+      name: "AI_APICallError",
+      statusCode: 429,
+      responseBody: '{"error":{"status":"RESOURCE_EXHAUSTED"}}',
+    });
+    const described = describeErrorForDebug(providerError);
+    expect(described).toContain("AI_APICallError: Resource exhausted");
+    expect(described).toContain("statusCode: 429");
+    expect(described).toContain("RESOURCE_EXHAUSTED");
+
+    const model = modelWith([{ type: "error", error: providerError }, finish("error")]);
+    const error = await runAutonomousStreamSession({
+      model,
+      system: "s",
+      initialMessages: [{ role: "user", content: "q" }],
+    }).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(AutonomousStreamError);
+    const report = buildStreamDebugReport(error, (error as AutonomousStreamError).trace);
+    expect(report).toContain("round 1");
+    expect(report).toContain("RESOURCE_EXHAUSTED");
+    expect(report.length).toBeLessThanOrEqual(3100);
   });
 });
 
