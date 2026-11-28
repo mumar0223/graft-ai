@@ -78,6 +78,7 @@ Implementation plan for Graft's modernization workflow: durable Inngest orchestr
   - [x] 13.8 Remove settings ghost fields and wire `isolatedContainer`, `autoOpenPRs`, and `strictInvariants` through settings validation and Stage 4/5 pipeline behavior.
   - [x] 13.9 Harden the autonomous runner: compact array-shaped tool results, handle `fullStream` error parts (keep partial text, continue after tool activity, fail only with no output), export `maxDuration = 300`, pass `req.signal`, send 15-second `: ping` keep-alives, and stream single-tab `tool_delta` events in both AI routes and clients (`tests/autonomous-runner.test.ts`).
   - [x] 13.10 Fix long Agent Studio turns ending on the Retry card: remove every `toolChoice` restriction and time-based stop from the runner (`AI_ToolChoiceViolationError` regression test), save streamed tabs and tool calls on a late failure, stop reading at `done`, and show the saved turn after a dropped connection.
+  - [x] 13.11 Shrink the AI streams for slow connections: `tool_delta` sends only appended tab text (`createToolDeltaEncoder()`/`applyToolDelta()`, property-tested round trip) and a tool call only when it changed, in both AI routes and clients; recovery merges the saved turn into the existing Studio bubble without remounting it.
 
 - [x] 14. Implement shared grounded AI tools, rendering parity, and safe write boundaries.
   - [x] 14.1 Add chunked real GitHub file listing, search, parallel reads, and grounded sub-agent context.

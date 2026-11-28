@@ -13,7 +13,7 @@ import { SwarmTabs } from "@/components/ai/swarm-tabs";
 import { MarkdownRenderer } from "@/components/ai/markdown-renderer";
 import { CopyMessageButton, SpeakMessageButton } from "@/components/ai/message-actions";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
-import { upsertById, type ToolDeltaEvent } from "@/lib/ai/stream-events";
+import { applyToolDelta, type ToolDeltaEvent } from "@/lib/ai/stream-events";
 import type { StudioInteractiveUi } from "@/lib/ai/studio-tools";
 
 export interface StudioMessageItem {
@@ -495,10 +495,16 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
   };
 
   /**
-   * Loads the saved conversation after a failed stream (the same request a reload makes).
-   * Returns true when the saved conversation ends with an assistant turn, which is then shown.
+   * Loads the saved conversation after a failed stream (the same request a reload makes) and
+   * puts the saved assistant turn into the existing bubble. The bubble keeps its React key, so
+   * nothing remounts: an open ThinkingAccordion stays open and the selected Swarm Tab stays
+   * selected. Returns false when nothing was saved for this turn.
    */
-  const recoverSavedTurn = async (chatId: string): Promise<boolean> => {
+  const recoverSavedTurn = async (
+    chatId: string,
+    clientKey: string | undefined,
+    targetMsgId: string | null
+  ): Promise<boolean> => {
     if (!chatId || chatId.startsWith("draft-")) return false;
     try {
       const res = await fetch(`/api/ai/studio/chats/${chatId}`);
@@ -507,10 +513,21 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       const loaded: StudioMessageItem[] = Array.isArray(data?.conversation?.messages)
         ? data.conversation.messages
         : [];
-      if (loaded[loaded.length - 1]?.role !== "assistant") return false;
-      conversationMessagesMap.current.set(chatId, loaded);
+      // A continuation updates its own row; a new turn is the last saved message.
+      const saved = targetMsgId ? loaded.find((m) => m.id === targetMsgId) : loaded[loaded.length - 1];
+      if (saved?.role !== "assistant") return false;
+
+      const isBubble = (m: StudioMessageItem) =>
+        Boolean(clientKey && (m.clientKey === clientKey || m.id === clientKey)) ||
+        Boolean(targetMsgId && m.id === targetMsgId);
+      const prevMsgs = conversationMessagesMap.current.get(chatId) || [];
+      const updatedMsgs = prevMsgs.some(isBubble)
+        ? prevMsgs.map((m) => (isBubble(m) ? { ...saved, clientKey: m.clientKey, isStreaming: false } : m))
+        : loaded;
+
+      conversationMessagesMap.current.set(chatId, updatedMsgs);
       if (activeViewKeyRef.current === chatId) {
-        setMessages(loaded);
+        setMessages(updatedMsgs);
         setContinuationMessageId(null);
         setStreamingAssistant(null);
       }
@@ -699,9 +716,9 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
               if (data.interactiveUi) currentInteractiveUi = data.interactiveUi;
               updateLiveSession();
             } else if (eventName === "tool_delta") {
-              const delta = data as Partial<ToolDeltaEvent>;
-              if (delta.toolCall?.id) currentTools = upsertById(currentTools, delta.toolCall);
-              if (delta.tab?.id) currentTabs = upsertById(currentTabs, delta.tab);
+              const next = applyToolDelta(currentTools, currentTabs, data as ToolDeltaEvent);
+              currentTools = next.toolCalls;
+              currentTabs = next.tabs;
               updateLiveSession();
             } else if (eventName === "text_delta") {
               currentText += data.delta;
@@ -809,7 +826,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       console.error("Failed to stream AI message:", err);
       // The server saves the turn before `done`, so a dropped connection may have lost only the
       // last events. Show the saved turn, exactly as a reload would, before falling back to Retry.
-      if (await recoverSavedTurn(currentAssignedChatId)) return;
+      if (await recoverSavedTurn(currentAssignedChatId, clientKey, targetMsgId)) return;
       const errMsg: StudioMessageItem = {
         id: clientKey || `err-${Date.now()}`,
         clientKey,

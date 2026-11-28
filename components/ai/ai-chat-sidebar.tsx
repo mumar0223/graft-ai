@@ -18,7 +18,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { ChatMessageItem, ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
-import { upsertById, type ToolDeltaEvent } from "@/lib/ai/stream-events";
+import { applyToolDelta, type ToolDeltaEvent } from "@/lib/ai/stream-events";
 import { ThinkingAccordion } from "./thinking-accordion";
 import { SwarmTabs } from "./swarm-tabs";
 import { MarkdownRenderer } from "./markdown-renderer";
@@ -653,17 +653,19 @@ export function AiChatSidebar({
               onFileReviewRef.current?.(files);
             }
           } else if (eventType === "tool_delta") {
-            const delta = data as Partial<ToolDeltaEvent>;
+            const delta = data as ToolDeltaEvent;
             const previousToolCall = delta.toolCall?.id
               ? currentTools.find((tc) => tc.id === delta.toolCall?.id)
               : undefined;
-            if (delta.toolCall?.id) currentTools = upsertById(currentTools, delta.toolCall);
-            if (delta.tab?.id) currentTabs = upsertById(currentTabs, delta.tab);
+            const next = applyToolDelta(currentTools, currentTabs, delta);
+            currentTools = next.toolCalls;
+            currentTabs = next.tabs;
             updateLiveSession();
-            // Re-highlight the graph only when the inspected files changed, not on every markdown chunk.
+            // Re-highlight the graph only when a tool call's inspected files changed, not on every markdown chunk.
             const filesChanged =
-              !previousToolCall ||
-              (previousToolCall.files ?? []).join("\n") !== (delta.toolCall?.files ?? []).join("\n");
+              Boolean(delta.toolCall) &&
+              (!previousToolCall ||
+                (previousToolCall.files ?? []).join("\n") !== (delta.toolCall?.files ?? []).join("\n"));
             if (filesChanged) {
               const files = extractInspectedFilesFromToolCalls(currentTools);
               if (files.length > 0) {

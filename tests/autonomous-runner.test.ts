@@ -7,7 +7,9 @@ import {
   compactWorkingMessages,
   runAutonomousStreamSession,
 } from "@/lib/ai/autonomous-runner";
-import { toSseToolCall, upsertById } from "@/lib/ai/stream-events";
+import fc from "fast-check";
+import { applyToolDelta, createToolDeltaEncoder, toSseToolCall, upsertById } from "@/lib/ai/stream-events";
+import type { SubAgentResultTab, ToolCallItem } from "@/lib/ai/types";
 
 const USAGE = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -158,5 +160,66 @@ describe("stream-events helpers", () => {
 
     const sse = toSseToolCall({ id: "t", toolName: "x", status: "completed", result: { markdown: "big" } });
     expect(sse).not.toHaveProperty("result");
+  });
+});
+
+describe("tool_delta encoding", () => {
+  const baseTab = (markdown: string, status: SubAgentResultTab["status"] = "calling"): SubAgentResultTab => ({
+    id: "tab-1",
+    title: "AST: repo",
+    type: "ast_deprecation",
+    icon: "file-code",
+    summary: "Auditing...",
+    markdown,
+    status,
+  });
+  const call: ToolCallItem = { id: "tool-1", toolName: "AST Audit", status: "calling", summary: "Auditing..." };
+
+  it("sends the whole tab first, then only appended text, and the tool call only when it changes", () => {
+    const encode = createToolDeltaEncoder();
+    const first = encode(call, baseTab("Hello"));
+    expect(first?.tab?.markdown).toBe("Hello");
+    expect(first?.toolCall).toBeDefined();
+
+    const second = encode(call, baseTab("Hello world"));
+    expect(second).toEqual({ tabAppend: { id: "tab-1", text: " world" } });
+
+    expect(encode(call, baseTab("Hello world"))).toBeNull();
+
+    const done = encode({ ...call, status: "completed", result: { big: true } }, baseTab("Final", "completed"));
+    expect(done?.tab?.markdown).toBe("Final");
+    expect(done?.toolCall).not.toHaveProperty("result");
+  });
+
+  it("client state always equals the server's markdown, including rewrites and the final tab", () => {
+    const step = fc.oneof(
+      fc.record({ kind: fc.constant("append" as const), text: fc.string({ maxLength: 40 }) }),
+      fc.record({ kind: fc.constant("rewrite" as const), text: fc.string({ maxLength: 60 }) })
+    );
+    fc.assert(
+      fc.property(fc.array(step, { maxLength: 30 }), fc.string({ maxLength: 80 }), (steps, finalText) => {
+        const encode = createToolDeltaEncoder();
+        let serverMarkdown = "";
+        let clientTools: ToolCallItem[] = [];
+        let clientTabs: SubAgentResultTab[] = [];
+        const send = (tab: SubAgentResultTab) => {
+          const delta = encode(call, tab);
+          if (delta) ({ toolCalls: clientTools, tabs: clientTabs } = applyToolDelta(clientTools, clientTabs, delta));
+          expect(clientTabs.find((t) => t.id === tab.id)?.markdown).toBe(tab.markdown);
+        };
+        send(baseTab(serverMarkdown));
+        for (const s of steps) {
+          serverMarkdown = s.kind === "append" ? serverMarkdown + s.text : s.text;
+          send(baseTab(serverMarkdown));
+        }
+        send(baseTab(finalText, "completed"));
+        expect(clientTools).toHaveLength(1);
+      })
+    );
+  });
+
+  it("skips an append for a tab the client does not have", () => {
+    const next = applyToolDelta([], [], { tabAppend: { id: "missing", text: "x" } });
+    expect(next.tabs).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ import {
   type PrConfirmationCard,
 } from "@/lib/ai/pr-confirmation-types";
 import type { ToolCallItem, SubAgentResultTab } from "@/lib/ai/types";
-import { SSE_KEEPALIVE_MS, toSseToolCall, toSseToolCalls } from "@/lib/ai/stream-events";
+import { SSE_KEEPALIVE_MS, createToolDeltaEncoder, toSseToolCalls } from "@/lib/ai/stream-events";
 
 export const dynamic = "force-dynamic";
 // Vercel function limit for this route (the Hobby maximum). Other hosts ignore it.
@@ -260,6 +260,7 @@ export async function POST(req: NextRequest) {
         keepAliveTimer = setInterval(() => enqueueRaw(": ping\n\n"), SSE_KEEPALIVE_MS);
 
         const currentUi = () => redactInteractiveUiForClient(activeInteractiveUi ?? continuationUi);
+        const encodeToolDelta = createToolDeltaEncoder();
 
         // Notify client of conversationId and message continuation target
         sendEvent("conversation_init", {
@@ -366,6 +367,8 @@ export async function POST(req: NextRequest) {
               }
               if (interactiveUi) {
                 activeInteractiveUi = interactiveUi;
+                // The full state below covers this update; record it so later appends start from it.
+                encodeToolDelta(toolCall, subAgentTab);
                 sendEvent("tool_update", {
                   toolCalls: toSseToolCalls(toolCallsMap.values()),
                   subAgentTabs,
@@ -374,8 +377,9 @@ export async function POST(req: NextRequest) {
                 return;
               }
 
-              // Only the changed tool call and tab, not every tab's markdown on every chunk.
-              sendEvent("tool_delta", { toolCall: toSseToolCall(toolCall), tab: subAgentTab });
+              // Only what changed: new tab text as an append, a tool call only when it changed.
+              const delta = encodeToolDelta(toolCall, subAgentTab);
+              if (delta) sendEvent("tool_delta", delta);
             },
           });
 
