@@ -142,7 +142,9 @@ inclusion: always
 
 ## Webhook Authentication and Autonomous Remediation Boundary
 
-- Webhook registration and removal are skipped when `NEXT_PUBLIC_APP_URL` is unset or not an http(s) URL. Hooks are never registered against a fallback domain.
+- Webhook registration and removal are skipped when `getPublicAppUrl()` returns null: `NEXT_PUBLIC_APP_URL` unset, not an http(s) URL, or in production a local or private host. Hooks are never registered against a fallback domain or a host GitHub cannot reach.
+- Stale Graft hook cleanup deletes only hooks whose path is `/api/webhooks/github`, that subscribe to all three Graft events, and whose URL differs from the current one, and runs only in production. Hooks from other tools are never touched.
+- The GitHub OAuth `redirect_uri` comes from `getPublicAppUrl()` when set, so a proxy-rewritten `req.url` cannot send the code to an internal host. The start route moves the browser to the app URL before setting the state cookie, guarded by `canonical=1` against redirect loops.
 - Repository connection registers `/api/webhooks/github` through `lib/github/webhook-registrar.ts` using the authenticated user's server-side OAuth token. Subscribe to `push`, `dependabot_alert`, and `repository_vulnerability_alert`, avoid duplicate hook URLs, and never require a developer to configure the hook manually in GitHub settings.
 - The webhook route must validate `x-hub-signature-256` with constant-time HMAC SHA-256 and return HTTP 503 in production when `GITHUB_WEBHOOK_SECRET` is absent. `Repository.fullName` is globally unique, so a signed delivery resolves to exactly one owner. It must return HTTP 202 quickly and use Next.js `after()` for the live audit and remediation work.
 - Webhook background work may mark the user-owned vulnerability report RUNNING, run the OSV/registry audit, and pass eligible remediation files through the E2B gate and shared PR engine. Automatic remediation PRs run only when the repository owner's `settings.autoOpenPRs` is exactly `true` (default `false`). Otherwise the audit is persisted for review and no GitHub write occurs.

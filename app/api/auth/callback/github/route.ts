@@ -4,6 +4,7 @@ import { getVerifiedSession, createSession, invalidateCachedSession, SESSION_COO
 import { syncUserRepositoryWebhooks } from "@/lib/github/webhook-registrar";
 import { cookies } from "next/headers";
 import { logSafeError } from "@/lib/http/safe-error";
+import { getPublicAppUrl } from "@/lib/http/app-url";
 import {
   OAUTH_STATE_COOKIE,
   OAUTH_STATE_COOKIE_PATH,
@@ -16,7 +17,8 @@ export async function GET(req: Request): Promise<NextResponse> {
   const error = url.searchParams.get("error");
   const errorDescription = url.searchParams.get("error_description");
 
-  const origin = url.origin;
+  // Must equal the origin /api/auth/github used for redirect_uri.
+  const origin = getPublicAppUrl() ?? url.origin;
 
   // The state cookie is single-use: read it, then clear it before anything else.
   const stateCookieStore = await cookies();

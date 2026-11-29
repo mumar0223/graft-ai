@@ -348,7 +348,7 @@ sequenceDiagram
 
 `POST /api/repositories` creates the user-owned repository and invokes `autoRegisterRepositoryWebhook()` with the server-side OAuth token. The registrar lists existing hooks to avoid duplicate URLs and creates the Graft endpoint with push, Dependabot, and repository vulnerability alert events. `/api/webhooks/github` validates the signature, recognizes supported event types, marks the report RUNNING, and schedules OSV/registry auditing through `after()` before returning HTTP 202. Eligible remediation candidates enter the shared E2B and PR boundaries.
 
-Webhook registration must be idempotent and timeout-bounded. The event route verifies the HMAC signature, returns 503 in production when the secret is absent, resolves the repository through the globally unique `Repository.fullName` (one owner per repository), redacts provider diagnostics, and opens automatic remediation PRs only when the owner's `settings.autoOpenPRs` is `true`. Registration is skipped when `NEXT_PUBLIC_APP_URL` is not configured.
+Webhook registration must be idempotent and timeout-bounded. The event route verifies the HMAC signature, returns 503 in production when the secret is absent, resolves the repository through the globally unique `Repository.fullName` (one owner per repository), redacts provider diagnostics, and opens automatic remediation PRs only when the owner's `settings.autoOpenPRs` is `true`. Registration is skipped when `getPublicAppUrl()` (`lib/http/app-url.ts`) returns null: `NEXT_PUBLIC_APP_URL` unset, not http(s), or in production a local or private host. In production the registrar also removes stale Graft hooks left on an older host (`isStaleGraftHook()` in `lib/github/webhook-match.ts`).
 
 ## Developer-Native Visual Language
 

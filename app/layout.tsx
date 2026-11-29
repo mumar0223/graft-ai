@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { getPublicAppUrl } from "@/lib/http/app-url";
+
+// Unset: Next.js falls back to the Vercel production/preview URL (or localhost in dev).
+const appUrl = getPublicAppUrl();
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -20,7 +24,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://graft.ai"),
+  metadataBase: appUrl ? new URL(appUrl) : undefined,
   title: {
     default: "GRAFT AI — Autonomous Codebase Modernization & AST Resurrection Engine",
     template: "%s | GRAFT AI",

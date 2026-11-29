@@ -1,5 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { describeErrorSafely } from "@/lib/http/safe-error";
+import { getPublicAppUrl } from "@/lib/http/app-url";
+import {
+  GRAFT_WEBHOOK_EVENTS,
+  GRAFT_WEBHOOK_PATH,
+  isStaleGraftHook,
+  type GitHubHookSummary,
+} from "@/lib/github/webhook-match";
 
 /**
  * Universal GitHub Webhook Auto-Registrar & Lifecycle Manager
@@ -26,22 +33,43 @@ export interface WebhookConfig {
 
 /**
  * Resolves the public webhook target from NEXT_PUBLIC_APP_URL. Returns null URLs when the
- * variable is missing or not an http(s) URL so callers never register hooks against a
- * domain this deployment does not own.
+ * variable is missing, not an http(s) URL, or (in production) a local or private host, so
+ * callers never register hooks against a domain this deployment does not own.
  */
 export function getWebhookConfig(): WebhookConfig {
   const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET || "";
-  const raw = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
-  if (!raw) return { appUrl: null, webhookUrl: null, webhookSecret };
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return { appUrl: null, webhookUrl: null, webhookSecret };
+  const appUrl = getPublicAppUrl();
+  if (!appUrl) return { appUrl: null, webhookUrl: null, webhookSecret };
+  return { appUrl, webhookUrl: `${appUrl}${GRAFT_WEBHOOK_PATH}`, webhookSecret };
+}
+
+/**
+ * Deletes Graft hooks that point at an older host (for example a local tunnel used
+ * during development). Runs only in production so a local run never removes the
+ * deployed hook. Best effort: returns how many hooks were removed.
+ */
+async function removeStaleGraftHooks(
+  repoFullName: string,
+  hooks: GitHubHookSummary[],
+  webhookUrl: string,
+  ghHeaders: Record<string, string>
+): Promise<number> {
+  if (process.env.NODE_ENV !== "production") return 0;
+  const stale = hooks.filter((h) => isStaleGraftHook(h, webhookUrl));
+  let removed = 0;
+  for (const hook of stale) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repoFullName}/hooks/${hook.id}`, {
+        method: "DELETE",
+        headers: ghHeaders,
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 204 || res.ok) removed++;
+    } catch (err: unknown) {
+      console.warn(`[WebhookRegistrar] Stale hook cleanup notice for ${repoFullName}: ${describeErrorSafely(err)}`);
     }
-  } catch {
-    return { appUrl: null, webhookUrl: null, webhookSecret };
   }
-  return { appUrl: raw, webhookUrl: `${raw}/api/webhooks/github`, webhookSecret };
+  return removed;
 }
 
 /**
@@ -82,10 +110,9 @@ export async function autoRegisterRepositoryWebhook(opts: {
     );
 
     if (listRes.ok) {
-      const hooks = (await listRes.json()) as Array<{
-        id: number;
-        config?: { url?: string };
-      }>;
+      const hooks = (await listRes.json()) as GitHubHookSummary[];
+
+      await removeStaleGraftHooks(repoFullName, hooks, webhookUrl, ghHeaders);
 
       const existingHook = hooks.find((h) => h.config?.url === webhookUrl);
       if (existingHook) {
@@ -96,10 +123,10 @@ export async function autoRegisterRepositoryWebhook(opts: {
         };
       }
     } else if (listRes.status === 403 || listRes.status === 404) {
-      const errText = await listRes.text();
+      // GitHub response bodies are provider data; report only the status code.
       return {
         success: false,
-        message: `GitHub token lacks webhook read permission (HTTP ${listRes.status}): ${errText.slice(0, 150)}`,
+        message: `GitHub token lacks webhook read permission (HTTP ${listRes.status}). Install the Graft GitHub App on this repository or reconnect GitHub.`,
       };
     }
 
@@ -115,11 +142,7 @@ export async function autoRegisterRepositoryWebhook(opts: {
         body: JSON.stringify({
           name: "web",
           active: true,
-          events: [
-            "push",
-            "dependabot_alert",
-            "repository_vulnerability_alert",
-          ],
+          events: [...GRAFT_WEBHOOK_EVENTS],
           config: {
             url: webhookUrl,
             content_type: "json",
@@ -197,14 +220,19 @@ export async function removeRepositoryWebhook(opts: {
       return { success: false, message: `Could not list hooks (HTTP ${listRes.status})` };
     }
 
-    const hooks = (await listRes.json()) as Array<{
-      id: number;
-      config?: { url?: string };
-    }>;
+    const hooks = (await listRes.json()) as GitHubHookSummary[];
+
+    const staleRemoved = await removeStaleGraftHooks(repoFullName, hooks, webhookUrl, ghHeaders);
 
     const targetHook = hooks.find((h) => h.config?.url === webhookUrl);
     if (!targetHook) {
-      return { success: true, message: "No Graft webhook found on repository." };
+      return {
+        success: true,
+        message:
+          staleRemoved > 0
+            ? `Removed ${staleRemoved} Graft webhook(s) left on an older host.`
+            : "No Graft webhook found on repository.",
+      };
     }
 
     const deleteRes = await fetch(

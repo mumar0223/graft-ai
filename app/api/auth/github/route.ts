@@ -5,6 +5,9 @@ import {
   OAUTH_STATE_MAX_AGE_SECONDS,
   createOAuthState,
 } from "@/lib/auth/oauth-state";
+import { getPublicAppUrl } from "@/lib/http/app-url";
+
+const CANONICAL_PARAM = "canonical";
 
 /**
  * Starts the GitHub App user authorization flow. A GitHub App ignores OAuth
@@ -20,7 +23,22 @@ export async function GET(req: Request): Promise<NextResponse> {
     );
   }
 
-  const origin = new URL(req.url).origin;
+  const requestUrl = new URL(req.url);
+  const appOrigin = getPublicAppUrl();
+
+  // Start on the configured host so the state cookie is set where GitHub sends
+  // the user back. The `canonical` flag stops a loop when a proxy rewrites req.url.
+  if (
+    appOrigin &&
+    requestUrl.origin !== appOrigin &&
+    !requestUrl.searchParams.has(CANONICAL_PARAM)
+  ) {
+    const canonicalStart = new URL("/api/auth/github", appOrigin);
+    canonicalStart.searchParams.set(CANONICAL_PARAM, "1");
+    return NextResponse.redirect(canonicalStart);
+  }
+
+  const origin = appOrigin ?? requestUrl.origin;
   const redirectUri = `${origin}/api/auth/callback/github`;
   const state = createOAuthState();
 
