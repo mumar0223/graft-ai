@@ -147,6 +147,7 @@ The Developer role is an editable profile field, while email and OAuth-bound Git
 7. WHEN a stream or chat load fails THE SYSTEM SHALL show an in-place dark-rose retryable error card and keep the textarea available for new input.
 8. WHEN the Lead Architect runs THE SYSTEM SHALL let it call tools on every step and round, and SHALL NOT restrict `toolChoice` or stop the turn on a timer.
 9. WHEN the model stream reports an error after tools ran THE SYSTEM SHALL continue from their results in the next round; WHEN tabs, tool calls, or text already streamed THE SYSTEM SHALL save them and finish the turn instead of showing the error card; and WHEN the connection drops after the turn was saved THE SYSTEM SHALL show the saved turn.
+12. WHEN the Agent Studio connection drops after a 200 response and before `done` THE SYSTEM SHALL keep the partial answer on screen, show a connection-lost box with a countdown below it, check the saved conversation right away and after 3, 6, 12, 24, and 48 seconds, fill the same bubble when the saved turn appears, and show a Retry box below the partial answer when no check finds it.
 10. WHEN a sub-agent tab streams THE SYSTEM SHALL send only the characters added since the previous update, a whole tab only when it first appears, finishes, fails, or is rewritten, and a tool call only when it changed.
 11. WHEN a dropped connection is recovered from the saved turn THE SYSTEM SHALL update the existing bubble in place without remounting it.
 

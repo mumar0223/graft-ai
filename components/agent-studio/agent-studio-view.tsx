@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowDown, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
+import { ArrowDown, RotateCcw, RotateCw, AlertCircle, Loader2 } from "lucide-react";
 import { StudioHistorySidebar, type StudioSessionSummary } from "./studio-history-sidebar";
 import { StudioInput } from "./studio-input";
 import { InChatRepoSelector, type RepoItem } from "./in-chat-repo-selector";
@@ -29,6 +29,69 @@ export interface StudioMessageItem {
   isStreaming?: boolean;
   isError?: boolean;
   error?: string;
+  /** Set while the page waits for the server's saved copy of a turn whose connection dropped. */
+  recovery?: TurnRecoveryState | null;
+  /** All saved-turn checks finished without finding the turn: show Retry below the partial answer. */
+  recoveryFailed?: boolean;
+}
+
+export interface TurnRecoveryState {
+  status: "waiting" | "checking";
+  /** 1-based number of the next or current check. */
+  attempt: number;
+  totalChecks: number;
+  /** Seconds until the next check when `status` is "waiting". */
+  waitSeconds: number;
+}
+
+/**
+ * After a dropped connection, the saved turn is checked right away and then after these waits
+ * (about 93 seconds in total). The server keeps running and saves the turn before `done`.
+ */
+const RECOVERY_CHECK_DELAYS_MS = [0, 3000, 6000, 12000, 24000, 48000] as const;
+
+/** Reads `thinking.durationSeconds` from a saved (object) or serialized (string) thinking value. */
+function readThinkingDuration(thinking: unknown): number {
+  let value: unknown = thinking;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return 0;
+    }
+  }
+  if (value && typeof value === "object" && "durationSeconds" in value) {
+    return Number((value as { durationSeconds: unknown }).durationSeconds) || 0;
+  }
+  return 0;
+}
+
+/** Whole seconds since `startMs`, at least 1. Called from event handlers, never during render. */
+function secondsSince(startMs: number): number {
+  return Math.max(1, Math.round((Date.now() - startMs) / 1000));
+}
+
+/** Countdown line for the connection-lost box. Ticks once per second; renders on the client only. */
+function RecoveryStatusLine({ recovery }: { recovery: TurnRecoveryState }) {
+  const [remaining, setRemaining] = React.useState(recovery.waitSeconds);
+  // The parent keys this component per check, so `remaining` starts fresh for every wait.
+  React.useEffect(() => {
+    if (recovery.status !== "waiting") return;
+    const deadline = Date.now() + recovery.waitSeconds * 1000;
+    const timer = setInterval(() => {
+      setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [recovery.status, recovery.attempt, recovery.waitSeconds]);
+
+  if (recovery.status === "checking") {
+    return <>Checking for the saved answer… · check {recovery.attempt} of {recovery.totalChecks}</>;
+  }
+  return (
+    <>
+      Checking for the saved answer in {remaining}s · check {recovery.attempt} of {recovery.totalChecks}
+    </>
+  );
 }
 
 interface AgentStudioViewProps {
@@ -102,6 +165,14 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
 
   // Speech synthesis state for assistant Read Aloud
   const [speakingMessageId, setSpeakingMessageId] = React.useState<string | null>(null);
+
+  // Aborted on unmount so saved-turn recovery waits stop when the user leaves Agent Studio.
+  const unmountSignalRef = React.useRef<AbortSignal | null>(null);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    unmountSignalRef.current = controller.signal;
+    return () => controller.abort();
+  }, []);
 
   // Clean up speech synthesis when component unmounts
   React.useEffect(() => {
@@ -500,41 +571,170 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
    * nothing remounts: an open ThinkingAccordion stays open and the selected Swarm Tab stays
    * selected. Returns false when nothing was saved for this turn.
    */
-  const recoverSavedTurn = async (
+  const isTurnBubble = (m: StudioMessageItem, clientKey: string | undefined, targetMsgId: string | null) =>
+    Boolean(clientKey && (m.clientKey === clientKey || m.id === clientKey)) ||
+    Boolean(targetMsgId && m.id === targetMsgId);
+
+  /**
+   * Loads the saved conversation (the same request a reload makes) and returns this turn's saved
+   * assistant row, or null when the server has not saved it yet. A new turn is the last saved
+   * message. A continuation updates an existing row, which exists before the turn finishes, so
+   * it counts as saved only once its duration is above `minDurationSeconds` (the server raises it
+   * when it saves the finished turn).
+   */
+  const loadSavedTurn = async (
     chatId: string,
-    clientKey: string | undefined,
-    targetMsgId: string | null
-  ): Promise<boolean> => {
-    if (!chatId || chatId.startsWith("draft-")) return false;
+    targetMsgId: string | null,
+    minDurationSeconds: number
+  ): Promise<{ saved: StudioMessageItem; loaded: StudioMessageItem[] } | null> => {
+    if (!chatId || chatId.startsWith("draft-")) return null;
     try {
-      const res = await fetch(`/api/ai/studio/chats/${chatId}`);
-      if (!res.ok) return false;
+      const res = await fetch(`/api/ai/studio/chats/${chatId}`, { cache: "no-store" });
+      if (!res.ok) return null;
       const data = await res.json();
       const loaded: StudioMessageItem[] = Array.isArray(data?.conversation?.messages)
         ? data.conversation.messages
         : [];
-      // A continuation updates its own row; a new turn is the last saved message.
       const saved = targetMsgId ? loaded.find((m) => m.id === targetMsgId) : loaded[loaded.length - 1];
-      if (saved?.role !== "assistant") return false;
-
-      const isBubble = (m: StudioMessageItem) =>
-        Boolean(clientKey && (m.clientKey === clientKey || m.id === clientKey)) ||
-        Boolean(targetMsgId && m.id === targetMsgId);
-      const prevMsgs = conversationMessagesMap.current.get(chatId) || [];
-      const updatedMsgs = prevMsgs.some(isBubble)
-        ? prevMsgs.map((m) => (isBubble(m) ? { ...saved, clientKey: m.clientKey, isStreaming: false } : m))
-        : loaded;
-
-      conversationMessagesMap.current.set(chatId, updatedMsgs);
-      if (activeViewKeyRef.current === chatId) {
-        setMessages(updatedMsgs);
-        setContinuationMessageId(null);
-        setStreamingAssistant(null);
-      }
-      return true;
+      if (saved?.role !== "assistant") return null;
+      if (targetMsgId && readThinkingDuration(saved.thinking) <= minDurationSeconds) return null;
+      return { saved, loaded };
     } catch {
-      return false;
+      return null;
     }
+  };
+
+  /** Puts a saved turn into the existing bubble. It keeps its React key, so nothing remounts. */
+  const applySavedTurn = (
+    chatId: string,
+    clientKey: string | undefined,
+    targetMsgId: string | null,
+    found: { saved: StudioMessageItem; loaded: StudioMessageItem[] }
+  ) => {
+    const prevMsgs = conversationMessagesMap.current.get(chatId) || [];
+    const updatedMsgs = prevMsgs.some((m) => isTurnBubble(m, clientKey, targetMsgId))
+      ? prevMsgs.map((m) =>
+          isTurnBubble(m, clientKey, targetMsgId) ? { ...found.saved, clientKey: m.clientKey, isStreaming: false } : m
+        )
+      : found.loaded;
+
+    conversationMessagesMap.current.set(chatId, updatedMsgs);
+    if (activeViewKeyRef.current === chatId) {
+      setMessages(updatedMsgs);
+      setContinuationMessageId(null);
+      setStreamingAssistant(null);
+    }
+  };
+
+  /**
+   * One check after a stream the server ended with an `error` event: an open ThinkingAccordion
+   * stays open and the selected Swarm Tab stays selected. Returns false when nothing was saved.
+   */
+  const recoverSavedTurn = async (
+    chatId: string,
+    clientKey: string | undefined,
+    targetMsgId: string | null,
+    minDurationSeconds: number
+  ): Promise<boolean> => {
+    const found = await loadSavedTurn(chatId, targetMsgId, minDurationSeconds);
+    if (!found) return false;
+    applySavedTurn(chatId, clientKey, targetMsgId, found);
+    return true;
+  };
+
+  /** Updates this turn's bubble in the chat cache, and on screen when the chat is in view. */
+  const patchTurn = (
+    chatId: string,
+    clientKey: string | undefined,
+    targetMsgId: string | null,
+    update: (m: StudioMessageItem) => StudioMessageItem
+  ) => {
+    const prevMsgs = conversationMessagesMap.current.get(chatId) || [];
+    const updatedMsgs = prevMsgs.map((m) => (isTurnBubble(m, clientKey, targetMsgId) ? update(m) : m));
+    conversationMessagesMap.current.set(chatId, updatedMsgs);
+    if (activeViewKeyRef.current === chatId) setMessages(updatedMsgs);
+  };
+
+  /** Resolves after `ms`, or early when any signal aborts. Returns true when it was aborted. */
+  const waitOrAbort = (ms: number, signals: Array<AbortSignal | null | undefined>): Promise<boolean> =>
+    new Promise((resolve) => {
+      const live = signals.filter((s): s is AbortSignal => Boolean(s));
+      if (live.some((s) => s.aborted)) return resolve(true);
+      const finish = (aborted: boolean) => {
+        clearTimeout(timer);
+        live.forEach((s) => s.removeEventListener("abort", onAbort));
+        resolve(aborted);
+      };
+      const onAbort = () => finish(true);
+      const timer = setTimeout(() => finish(false), ms);
+      live.forEach((s) => s.addEventListener("abort", onAbort, { once: true }));
+    });
+
+  /**
+   * The connection dropped before `done`, but the server keeps running and saves the turn.
+   * The partial answer stays on screen with a connection-lost box below it. The saved turn is
+   * checked right away and after each wait in RECOVERY_CHECK_DELAYS_MS; when found it fills the
+   * same bubble. When no check finds it, the box becomes a Retry card.
+   */
+  const waitForSavedTurn = async (opts: {
+    chatId: string;
+    clientKey: string | undefined;
+    targetMsgId: string | null;
+    minDurationSeconds: number;
+    /** When this turn's stream started (ms), for the frozen ThinkingAccordion duration. */
+    startedAt: number;
+    stopSignal: AbortSignal;
+  }): Promise<void> => {
+    const { chatId, clientKey, targetMsgId, minDurationSeconds, startedAt, stopSignal } = opts;
+    const totalChecks = RECOVERY_CHECK_DELAYS_MS.length;
+    const elapsedSeconds = secondsSince(startedAt);
+
+    // The bubble stops showing live stream state; the session stays registered, so Send stays
+    // disabled for this chat until recovery ends. Switching back must not resume the live view.
+    const liveSession = activeStreamsRef.current.get(chatId);
+    if (liveSession) liveSession.continuationMessageId = null;
+    if (activeViewKeyRef.current === chatId) {
+      setContinuationMessageId(null);
+      setStreamingAssistant(null);
+    }
+
+    // Freeze the partial answer: stop the live timer at the drop and leave the streamed content as is.
+    patchTurn(chatId, clientKey, targetMsgId, (m) => ({
+      ...m,
+      isStreaming: false,
+      thinking: {
+        ...(m.thinking && typeof m.thinking === "object" ? m.thinking : {}),
+        durationSeconds: minDurationSeconds + elapsedSeconds,
+      },
+      recovery: { status: "checking", attempt: 1, totalChecks, waitSeconds: 0 },
+      recoveryFailed: false,
+    }));
+
+    for (let i = 0; i < totalChecks; i++) {
+      const delay = RECOVERY_CHECK_DELAYS_MS[i];
+      if (delay > 0) {
+        patchTurn(chatId, clientKey, targetMsgId, (m) => ({
+          ...m,
+          recovery: { status: "waiting", attempt: i + 1, totalChecks, waitSeconds: Math.round(delay / 1000) },
+        }));
+        // Stops quietly when the user leaves Agent Studio or deletes this chat.
+        if (await waitOrAbort(delay, [stopSignal, unmountSignalRef.current])) return;
+        patchTurn(chatId, clientKey, targetMsgId, (m) => ({
+          ...m,
+          recovery: { status: "checking", attempt: i + 1, totalChecks, waitSeconds: 0 },
+        }));
+      }
+
+      const found = await loadSavedTurn(chatId, targetMsgId, minDurationSeconds);
+      if (unmountSignalRef.current?.aborted || stopSignal.aborted) return;
+      if (found) {
+        applySavedTurn(chatId, clientKey, targetMsgId, found);
+        fetchConversations();
+        return;
+      }
+    }
+
+    patchTurn(chatId, clientKey, targetMsgId, (m) => ({ ...m, recovery: null, recoveryFailed: true }));
   };
 
   // Helper to execute SSE stream in background parallel registry
@@ -542,6 +742,13 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
     let currentAssignedChatId = streamTargetChatId;
     const targetMsgId = bodyPayload.assistantMessageId || null;
     const abortController = new AbortController();
+    // A continuation's saved row counts as finished only once its duration rises above this.
+    // conversation_init carries the server's value; the cached row is the fallback.
+    let continuationBaseDuration = targetMsgId
+      ? readThinkingDuration(
+          (conversationMessagesMap.current.get(streamTargetChatId) || []).find((m) => m.id === targetMsgId)?.thinking
+        )
+      : 0;
 
     const initialSession: LiveStudioSession = {
       conversationId: currentAssignedChatId,
@@ -571,6 +778,10 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
 
     // `done` is the terminal event: once it arrives, nothing after it may replace the finished turn.
     let receivedDone = false;
+    // True once the server answered 200 with a body: a later failure is a dropped connection.
+    let streamOpened = false;
+    // True when the server itself ended the turn with an `error` event (nothing was saved).
+    let serverSentError = false;
 
     try {
       const res = await fetch("/api/ai/studio/stream", {
@@ -586,6 +797,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       }
 
       if (!res.body) throw new Error("No response body from stream");
+      streamOpened = true;
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -670,6 +882,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             const data = JSON.parse(dataStr);
 
             if (eventName === "conversation_init") {
+              if (targetMsgId && typeof data.baseDuration === "number") continuationBaseDuration = data.baseDuration;
               const realId = data.conversationId;
               if (realId && realId !== currentAssignedChatId) {
                 const oldSession = activeStreamsRef.current.get(currentAssignedChatId);
@@ -777,6 +990,7 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
             } else if (eventName === "error") {
               // Thrown after this try so the parse catch below cannot swallow it.
               streamFailed = true;
+              serverSentError = true;
             }
           } catch (parseErr) {
             console.warn("Failed to parse SSE event data:", parseErr);
@@ -824,9 +1038,21 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
       // The finished turn is already on screen; a late connection error must not replace it.
       if (receivedDone) return;
       console.error("Failed to stream AI message:", err);
-      // The server saves the turn before `done`, so a dropped connection may have lost only the
-      // last events. Show the saved turn, exactly as a reload would, before falling back to Retry.
-      if (await recoverSavedTurn(currentAssignedChatId, clientKey, targetMsgId)) return;
+      // The connection dropped mid-stream while the server keeps running and saves the turn before
+      // `done`. Keep the partial answer and wait for the saved turn instead of showing Retry.
+      if (streamOpened && !serverSentError && !currentAssignedChatId.startsWith("draft-")) {
+        await waitForSavedTurn({
+          chatId: currentAssignedChatId,
+          clientKey,
+          targetMsgId,
+          minDurationSeconds: continuationBaseDuration,
+          startedAt: initialSession.startedAt,
+          stopSignal: abortController.signal,
+        });
+        return;
+      }
+      // Show the saved turn, exactly as a reload would, before falling back to Retry.
+      if (await recoverSavedTurn(currentAssignedChatId, clientKey, targetMsgId, continuationBaseDuration)) return;
       const errMsg: StudioMessageItem = {
         id: clientKey || `err-${Date.now()}`,
         clientKey,
@@ -1230,8 +1456,41 @@ export function AgentStudioView({ initialChatId }: AgentStudioViewProps = {}) {
                               />
                             ) : null}
 
+                            {/* Connection dropped: the partial answer stays above while the saved turn is checked */}
+                            {msg.recovery && (
+                              <div className="w-full rounded-2xl border border-rose-900/60 bg-rose-950/20 px-4 py-3 flex items-start gap-3 shadow-lg select-none animate-in fade-in duration-150">
+                                <RotateCw className="h-3.5 w-3.5 mt-0.5 shrink-0 text-rose-400 animate-spin" />
+                                <div className="min-w-0 text-xs font-sans">
+                                  <p className="text-rose-200">Connection lost. The server is still finishing this answer.</p>
+                                  <p className="mt-0.5 font-mono text-[11px] text-rose-400/80">
+                                    <RecoveryStatusLine
+                                      key={`${msg.recovery.status}-${msg.recovery.attempt}`}
+                                      recovery={msg.recovery}
+                                    />
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* No check found the saved turn: Retry below the partial answer */}
+                            {msg.recoveryFailed && !msg.recovery && (
+                              <div className="w-full rounded-2xl border border-rose-900/60 bg-rose-950/20 px-4 py-3 flex items-center justify-between gap-3 shadow-lg select-none animate-in fade-in duration-150">
+                                <span className="text-xs text-rose-400 font-sans">
+                                  The saved answer didn&apos;t arrive. You can retry, or reload later.
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetry(msg.id)}
+                                  className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-all cursor-pointer"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  <span>Retry</span>
+                                </button>
+                              </div>
+                            )}
+
                             {/* Assistant Action Bar: Copy & Speak Aloud (only for fully completed turns, never while streaming or awaiting input) */}
-                            {!msg.isStreaming && !isThisMsgContinuing && msg.interactiveUi?.status !== "pending" && effectiveContent?.trim()?.length > 0 && (
+                            {!msg.isStreaming && !isThisMsgContinuing && !msg.recovery && !msg.recoveryFailed && msg.interactiveUi?.status !== "pending" && effectiveContent?.trim()?.length > 0 && (
                               <div className="mt-2.5 flex items-center gap-1.5 text-muted-foreground select-none">
                                 <CopyMessageButton text={effectiveContent} />
                                 <SpeakMessageButton

@@ -65,6 +65,7 @@ inclusion: always
 - Test Agent Studio SSE event ordering, `runAutonomousStreamSession` multi-round continuation, bounded retry backoff/jitter, text/reasoning/tool deltas, done/error events, continuation updates, and stream abort cleanup.
 - Test parallel sub-agent execution, 60ms `createTabStreamer` throttling, live SwarmTabs, Executive Briefing placement, and ThinkingAccordion null behavior when no tools are called.
 - Test StudioInput typing during streams, send-button disable state, Shift+Enter, scroll lock, scroll-to-bottom pill, retry-in-place error cards, history rail actions, and in-chat repository selection.
+- Test Agent Studio dropped-connection recovery: a reset after a 200 response keeps the partial answer and shows the connection-lost box with a countdown; checks run at 0, 3, 6, 12, 24, and 48 seconds; a new turn recovers only once the last saved message is an assistant message; a continuation recovers only once its saved `thinking.durationSeconds` exceeds the starting `baseDuration`; the saved turn fills the same bubble without remounting it; after six misses the Retry box appears below the partial answer; Send stays disabled for that chat only during recovery; leaving Agent Studio or deleting the chat stops recovery; a server `error` event, a non-200 response, and a draft chat skip recovery. Known gap: this flow has no automated test yet (it lives in the client component).
 
 ## Agent Studio Refinement Validation
 
