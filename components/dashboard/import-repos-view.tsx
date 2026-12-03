@@ -127,7 +127,7 @@ export function ImportReposView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center justify-end gap-2 self-end sm:self-auto whitespace-nowrap">
             {canInstallOnMoreRepos && (
               <a
                 href={GITHUB_APP_INSTALL_PATH}
@@ -149,12 +149,6 @@ export function ImportReposView({
               <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
               <span>{isRefreshing ? "Refreshing..." : "Refresh list"}</span>
             </button>
-            <Link
-              href="/dashboard/connect"
-              className="text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md"
-            >
-              Done Importing →
-            </Link>
           </div>
         </div>
 
