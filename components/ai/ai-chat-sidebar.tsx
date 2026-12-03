@@ -136,6 +136,16 @@ export function AiChatSidebar({
   const [activeStreamMap, setActiveStreamMap] = React.useState<Record<string, LiveSidebarSession>>({});
   const activeStreamsRef = React.useRef<Map<string, LiveSidebarSession>>(new Map());
   const conversationMessagesMap = React.useRef<Map<string, SidebarMessageItem[]>>(new Map());
+  // Repository of every chat this sidebar has loaded or created. A cached or streaming chat
+  // is shown only when it belongs to the repository on screen.
+  const chatRepoRef = React.useRef<Map<string, string>>(new Map());
+  const repositoryIdRef = React.useRef<string | null>(repositoryId ?? null);
+  // Layout effects run before regular effects, so loads always see the current repository.
+  React.useLayoutEffect(() => {
+    repositoryIdRef.current = repositoryId ?? null;
+  }, [repositoryId]);
+  const belongsToCurrentRepo = (chatId: string) =>
+    Boolean(repositoryIdRef.current) && chatRepoRef.current.get(chatId) === repositoryIdRef.current;
   const activeChatIdRef = React.useRef<string | null>(activeChatId);
   activeChatIdRef.current = activeChatId;
 
@@ -194,7 +204,7 @@ export function AiChatSidebar({
 
       // Check if this chat is actively streaming in the background!
       const activeSession = activeStreamsRef.current.get(id);
-      if (activeSession && activeSession.isStreaming) {
+      if (activeSession && activeSession.isStreaming && belongsToCurrentRepo(id)) {
         if (loadSeqRef.current !== seq) return;
         const currentParam = typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("chatId")
@@ -209,7 +219,7 @@ export function AiChatSidebar({
 
       // Check if cached in memory
       const cached = conversationMessagesMap.current.get(id);
-      if (cached && cached.length > 0) {
+      if (cached && cached.length > 0 && belongsToCurrentRepo(id)) {
         if (loadSeqRef.current !== seq) return;
         const currentParam = typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("chatId")
@@ -221,7 +231,17 @@ export function AiChatSidebar({
         return;
       }
 
-      const res = await fetch(`/api/ai/chats/${id}`);
+      const repoForLoad = repositoryIdRef.current;
+      if (!repoForLoad) {
+        setChatError("not_found");
+        setMessages([]);
+        setStreamingAssistant(null);
+        setActiveChatId(id);
+        return;
+      }
+      // The server matches chat ID, user, and repository together.
+      const res = await fetch(`/api/ai/chats/${id}?repositoryId=${encodeURIComponent(repoForLoad)}`);
+      if (repositoryIdRef.current !== repoForLoad) return;
       if (loadSeqRef.current !== seq) return;
       const currentParam = typeof window !== "undefined"
         ? new URLSearchParams(window.location.search).get("chatId")
@@ -248,6 +268,7 @@ export function AiChatSidebar({
       if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("chatId") !== id) return;
 
       const loaded: SidebarMessageItem[] = data.conversation?.messages || [];
+      chatRepoRef.current.set(id, repoForLoad);
       conversationMessagesMap.current.set(id, loaded);
       setMessages(loaded);
       setStreamingAssistant(null);
@@ -293,6 +314,7 @@ export function AiChatSidebar({
       });
     }
     conversationMessagesMap.current.delete(id);
+    chatRepoRef.current.delete(id);
 
     // 2. Reset view if this was the active chat
     if (activeChatId === id || activeChatIdRef.current === id) {
@@ -330,6 +352,29 @@ export function AiChatSidebar({
       handleNewChat();
     }
   }, [searchParams]);
+
+  // Switching repositories never carries another repository's chat into view: re-check
+  // the URL's chat against the new repository, or start a fresh draft.
+  const previousRepoRef = React.useRef<string | null>(repositoryId ?? null);
+  React.useEffect(() => {
+    const nextRepo = repositoryId ?? null;
+    if (previousRepoRef.current === nextRepo) return;
+    previousRepoRef.current = nextRepo;
+    const chatParam =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("chatId") : null;
+    loadedTargetRef.current = null;
+    // Deferred one tick so the reset happens outside the effect body.
+    const timer = setTimeout(() => {
+      if (chatParam) {
+        loadChat(chatParam);
+      } else {
+        handleNewChat();
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+    // loadChat and handleNewChat read the latest repository through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repositoryId]);
 
   // Clean up speech synthesis on unmount
   React.useEffect(() => {
@@ -619,6 +664,7 @@ export function AiChatSidebar({
                 });
               }
 
+              if (repositoryId) chatRepoRef.current.set(realId, repositoryId);
               const cachedMsgs = conversationMessagesMap.current.get(currentAssignedChatId);
               if (cachedMsgs) {
                 conversationMessagesMap.current.delete(currentAssignedChatId);
@@ -935,6 +981,7 @@ export function AiChatSidebar({
 
         {/* IN-SIDEBAR HISTORY SHEET: Overlay confined strictly inside the sidebar */}
         <ChatHistorySheet
+          repositoryId={repositoryId}
           isOpen={isHistoryOpen}
           onClose={() => setIsHistoryOpen(false)}
           activeChatId={activeChatId}
@@ -996,15 +1043,18 @@ export function AiChatSidebar({
                   <AlertCircle className="h-5 w-5" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xs font-semibold text-white">Could not load conversation</h3>
+                  <h3 className="text-xs font-semibold text-white">
+                    {chatError === "not_found" ? "No conversation found" : "Could not load conversation"}
+                  </h3>
                   <p className="text-[11px] text-zinc-400">
                     {chatError === "not_found"
-                      ? "This session was not found or has been deleted."
+                      ? `There is no conversation with this ID for ${repoName}. It may belong to another repository or have been deleted.`
                       : "Failed to load chat messages."}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 pt-1 w-full">
-                  {activeChatId && (
+                  {/* Retrying a chat that isn't in this repository can never succeed. */}
+                  {activeChatId && chatError !== "not_found" && (
                     <button
                       type="button"
                       onClick={() => loadChat(activeChatId)}
@@ -1018,7 +1068,7 @@ export function AiChatSidebar({
                     onClick={handleNewChat}
                     className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#FF2A5F] hover:bg-[#E11D48] text-xs text-white font-medium shadow-[0_0_12px_rgba(255,42,95,0.35)] transition-all cursor-pointer"
                   >
-                    New Chat
+                    Start new chat
                   </button>
                 </div>
               </div>

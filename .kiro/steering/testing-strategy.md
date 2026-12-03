@@ -168,3 +168,9 @@ inclusion: always
 - `tests/autonomous-runner.test.ts` uses the AI SDK `MockLanguageModelV4` to cover `compactWorkingMessages()` (array-shaped tool results shortened with `toolCallId`/`toolName` kept, JSON output serialized, the last six messages untouched, idempotent), the runner throwing `AutonomousStreamError` only when a stream error comes before any text or tool activity, returning partial text after one, and continuing to the next round when a round fails after tools ran; the `AI_ToolChoiceViolationError` regression (a tool call on the final round completes, and no model call ever receives `toolChoice: "none"`); the `upsertById()`/`toSseToolCall()` SSE helpers; and the `tool_delta` encoding, including a fast-check property that after every append, rewrite, and the final tab the client's Markdown equals the server's, and that unchanged tool calls and empty updates send nothing.
 - These tests are a development-time gate run by `npm test` and the hook. No push path runs Vitest.
 - When a property fails, keep its minimal counterexample as a named regression unit test (for example, a package declared in both `dependencies` and `devDependencies`).
+## Repository-Scoped Sidebar Conversation Validation
+
+- Test that `GET /api/ai/chats` without `repositoryId` returns 400, and with it returns only the caller's conversations for that repository.
+- Test that `GET /api/ai/chats/[id]` returns 404 for a chat from another repository or user, and that `/api/ai/stream` rejects a foreign `repositoryId` and a `conversationId` from another repository without creating rows.
+- Test that switching repositories in the Codebase Map never shows a cached chat from the previous repository, and that a foreign `?chatId=` shows "No conversation found" with Start new chat.
+- Test that deleting a repository cascades to its sidebar conversations and messages.

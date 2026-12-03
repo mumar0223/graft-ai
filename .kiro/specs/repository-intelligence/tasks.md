@@ -122,6 +122,11 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 21.1 Load the graph and file tree only for the opened repository and count findings and graph nodes in Postgres.
   - [x] 21.2 Show accurate dashboard telemetry: deduplicated findings, real pull-request counts, uncapped run totals, local-day timeline, and the real next run. (The outdated-dependency total now reads `outdatedDepsCount`, which Stage 2 writes every run. Open: a push with explicit files marks every open finding in a pushed file as PR_OPENED, in `lib/github/push-pr.ts`. Found by spec-auditor.)
 
+- [x] 22. Scope Sidebar Archaeologist conversations to one repository.
+  - [x] 22.1 Make `Conversation.repositoryId` required with cascade delete and a `userId, repositoryId, updatedAt` index.
+  - [x] 22.2 Require `repositoryId` on the list and detail routes, and verify repository ownership before `/api/ai/stream` or `POST /api/ai/chats` creates or continues a conversation.
+  - [x] 22.3 Fetch only the current repository's history in `ChatHistorySheet`, keep the sidebar cache per repository, and show No conversation found with Start new chat for a foreign `chatId`.
+
 ## Notes
 
 - Checked tasks are built and kept as an implementation record. Unchecked tasks are open roadmap work; a note in parentheses says how much of each exists today.
@@ -318,6 +323,14 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
       "tasks": [
         "21.1",
         "21.2"
+      ]
+    },
+    {
+      "id": 21,
+      "tasks": [
+        "22.1",
+        "22.2",
+        "22.3"
       ]
     }
   ]

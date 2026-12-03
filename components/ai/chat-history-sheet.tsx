@@ -22,6 +22,8 @@ interface ChatHistorySheetProps {
   onNewChat: () => void;
   onDeleteChat?: (id: string) => void;
   activeStreamingIds?: string[];
+  /** Only this repository's conversations are listed. */
+  repositoryId?: string | null;
 }
 
 export function ChatHistorySheet({
@@ -32,6 +34,7 @@ export function ChatHistorySheet({
   onNewChat,
   onDeleteChat,
   activeStreamingIds = [],
+  repositoryId = null,
 }: ChatHistorySheetProps) {
   const [conversations, setConversations] = React.useState<ConversationItem[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -40,20 +43,28 @@ export function ChatHistorySheet({
   const [editingTitle, setEditingTitle] = React.useState("");
 
   const fetchHistory = React.useCallback(async () => {
+    // Every sidebar conversation belongs to one repository; without one there is nothing to list.
+    if (!repositoryId) {
+      setConversations([]);
+      return;
+    }
     setLoading(true);
     try {
-      const res = await fetch("/api/ai/chats");
+      const res = await fetch(`/api/ai/chats?repositoryId=${encodeURIComponent(repositoryId)}`);
       if (res.ok) {
         const data = await res.json();
-        setConversations(data.conversations || []);
+        const list: ConversationItem[] = data.conversations || [];
+        // Defensive: keep only rows for the repository on screen.
+        setConversations(list.filter((c) => c.repositoryId === repositoryId));
       }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [repositoryId]);
 
+  // Refetch when the sheet opens or the repository changes.
   React.useEffect(() => {
     if (isOpen) {
       fetchHistory();
@@ -165,7 +176,7 @@ export function ChatHistorySheet({
             </div>
           ) : conversations.length === 0 ? (
             <div className="text-center p-8 text-zinc-500 text-xs">
-              No conversations yet.
+              No conversations found for this repository.
             </div>
           ) : (
             conversations.map((c) => {

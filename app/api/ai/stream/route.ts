@@ -52,28 +52,37 @@ export async function POST(req: NextRequest) {
 
     const trimmedPrompt = isPrConfirmation ? "" : prompt.trim();
 
-    // 1. Find & verify ownership, or create conversation
+    // 1. Every sidebar conversation belongs to one repository the caller owns.
+    if (typeof repositoryId !== "string" || !repositoryId) {
+      return NextResponse.json({ error: "repositoryId is required" }, { status: 400 });
+    }
+    const ownedRepo = await prisma.repository.findFirst({
+      where: { id: repositoryId, userId: session.user.id },
+      select: { id: true },
+    });
+    if (!ownedRepo) {
+      return NextResponse.json({ error: "Repository not found" }, { status: 404 });
+    }
+
+    // Continue an existing conversation only inside its own repository, or create one.
     let convId = existingConversationId as string | undefined;
     if (convId) {
-      const ownedConv = await prisma.conversation.findFirst({
-        where: { id: convId, userId: session.user.id },
-        select: { id: true },
-      });
-      if (!ownedConv) {
-        return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
-      }
-      await prisma.conversation.update({
-        where: { id: convId },
+      const touched = await prisma.conversation.updateMany({
+        where: { id: convId, userId: session.user.id, repositoryId: ownedRepo.id },
         data: { updatedAt: new Date() },
       });
+      if (touched.count !== 1) {
+        return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+      }
     } else {
       const title = trimmedPrompt.slice(0, 36) + (trimmedPrompt.length > 36 ? "..." : "");
       const created = await prisma.conversation.create({
         data: {
           userId: session.user.id,
           title,
-          repositoryId: repositoryId || null,
+          repositoryId: ownedRepo.id,
         },
+        select: { id: true },
       });
       convId = created.id;
     }

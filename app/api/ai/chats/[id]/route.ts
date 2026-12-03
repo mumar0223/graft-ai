@@ -15,22 +15,38 @@ export async function GET(
   }
 
   const { id } = await params;
+  // A chat opens only inside the repository it belongs to.
+  const repositoryId = new URL(req.url).searchParams.get("repositoryId");
+  if (!repositoryId) {
+    return NextResponse.json({ error: "repositoryId is required" }, { status: 400 });
+  }
 
   try {
-    const conversation = await prisma.conversation.findUnique({
-      where: { id },
-      include: {
+    // Ownership, chat ID, and repository are matched in one query, so a chat from
+    // another user or another repository is simply not found.
+    const conversation = await prisma.conversation.findFirst({
+      where: { id, userId: session.user.id, repositoryId },
+      select: {
+        id: true,
+        title: true,
+        repositoryId: true,
         messages: {
           orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            role: true,
+            content: true,
+            thinking: true,
+            toolCalls: true,
+            subAgentData: true,
+            interactiveUi: true,
+            createdAt: true,
+          },
         },
       },
     });
 
     if (!conversation) {
-      return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
-    }
-
-    if (conversation.userId !== session.user.id) {
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
@@ -82,21 +98,10 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    const conversation = await prisma.conversation.findUnique({
-      where: { id },
-    });
-
-    if (!conversation) {
-      // Idempotent delete: already removed or never existed in DB
-      return NextResponse.json({ success: true, message: "Already removed" });
-    }
-
-    if (conversation.userId !== session.user.id) {
-      return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
-    }
-
-    await prisma.conversation.delete({
-      where: { id },
+    // Scoped delete: only the caller's own conversation can be removed. Deleting a
+    // missing or foreign ID is a no-op, so the call stays idempotent.
+    await prisma.conversation.deleteMany({
+      where: { id, userId: session.user.id },
     });
 
     return NextResponse.json({ success: true });
@@ -120,24 +125,21 @@ export async function PATCH(
     const body = await req.json();
     const { title } = body;
 
-    const existing = await prisma.conversation.findUnique({
-      where: { id },
+    const existing = await prisma.conversation.findFirst({
+      where: { id, userId: session.user.id },
+      select: { id: true },
     });
 
     if (!existing) {
-      // Idempotent: already removed or never existed
-      return NextResponse.json({ success: true, message: "Already removed" });
-    }
-
-    if (existing.userId !== session.user.id) {
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
     const updated = await prisma.conversation.update({
-      where: { id },
+      where: { id: existing.id },
       data: {
-        ...(typeof title === "string" ? { title: title.trim() } : {}),
+        ...(typeof title === "string" && title.trim() ? { title: title.trim().slice(0, 120) } : {}),
       },
+      select: { id: true, title: true, repositoryId: true, updatedAt: true },
     });
 
     return NextResponse.json({ conversation: updated });
