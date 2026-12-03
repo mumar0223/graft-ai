@@ -73,6 +73,9 @@ export function CodebaseMapCockpit({
   const [previewRepoId, setPreviewRepoId] = React.useState<string>(
     initialRepoId || repositories[0]?.id || "",
   );
+  // The server's ?chatId= applies to the first page load only. Navigation after that is
+  // client-side, so the prop goes stale; clearing it makes every later repo open a new chat.
+  const [sidebarInitialChatId, setSidebarInitialChatId] = React.useState<string | null>(initialChatId);
 
   const [activeTab, setActiveTab] = React.useState<"files" | "graph">("graph");
   const [isAiSidebarOpen, setIsAiSidebarOpen] = React.useState(true);
@@ -169,17 +172,21 @@ export function CodebaseMapCockpit({
   }, []);
 
   const handleOpenMap = (repoId: string) => {
+    setSidebarInitialChatId(null);
     setActiveRepoId(repoId);
     setPreviewRepoId(repoId);
     if (typeof window !== "undefined") {
       if (!window.location.pathname.includes("/dashboard/codebase-map")) return;
       const url = new URL(window.location.href);
       url.searchParams.set("repo", repoId);
+      // Opening a repository from the grid always starts a new chat.
+      url.searchParams.delete("chatId");
       window.history.pushState(null, "", url.toString());
     }
   };
 
   const handleBackToRepos = () => {
+    setSidebarInitialChatId(null);
     setActiveRepoId(null);
     if (typeof window !== "undefined") {
       if (!window.location.pathname.includes("/dashboard/codebase-map")) return;
@@ -650,7 +657,7 @@ export function CodebaseMapCockpit({
       <AiChatSidebar
         repoName={selectedRepo?.name || "Codebase"}
         repositoryId={selectedRepo?.id}
-        initialChatId={initialChatId}
+        initialChatId={sidebarInitialChatId}
         isOpen={isAiSidebarOpen}
         onToggleOpen={() => setIsAiSidebarOpen(!isAiSidebarOpen)}
         onFileReview={handleFileReview}
