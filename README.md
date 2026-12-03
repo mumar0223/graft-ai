@@ -19,6 +19,27 @@
 
 </div>
 
+## 🎬 Demo, Live App & Story
+
+<div align="center">
+
+[![Watch the Graft AI demo on YouTube](https://img.youtube.com/vi/jA6qPK9lczs/maxresdefault.jpg)](https://www.youtube.com/watch?v=jA6qPK9lczs)
+
+**▶️ Click the image to watch the 3-minute demo on YouTube**
+
+[![Watch Demo](https://img.shields.io/badge/▶%20Watch%20Demo-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=jA6qPK9lczs)
+[![Live App](https://img.shields.io/badge/🌐%20Live%20App-graft--ai--beta.vercel.app-FF2A5F?style=for-the-badge&logo=vercel&logoColor=white)](https://graft-ai-beta.vercel.app)
+[![Read the Story](https://img.shields.io/badge/✍️%20Build%20Story-Medium-000000?style=for-the-badge&logo=medium&logoColor=white)](MEDIUM_STORY_URL)
+
+</div>
+
+| | |
+| :--- | :--- |
+| 🎬 **Demo video** | [youtube.com/watch?v=jA6qPK9lczs](https://www.youtube.com/watch?v=jA6qPK9lczs) |
+| 🌐 **Live app** | [graft-ai-beta.vercel.app](https://graft-ai-beta.vercel.app) |
+| ✍️ **How I built it with Kiro** | [Read on Medium](https://medium.com/@mumar0223/how-i-built-graft-ai-with-kiro-resurrecting-legacy-code-safely-8aefa8774144) |
+| 🧪 **Judges' tour** | [JUDGES.md](JUDGES.md) |
+
 ---
 
 ## In 30 seconds
