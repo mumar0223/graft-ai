@@ -6,18 +6,15 @@ import {
   createOAuthState,
 } from "@/lib/auth/oauth-state";
 import { getPublicAppUrl } from "@/lib/http/app-url";
-import { buildGitHubAppInstallUrl } from "@/lib/github/app-install";
 
 const CANONICAL_PARAM = "canonical";
 
 /**
- * Starts GitHub access. A GitHub App ignores OAuth scopes: access comes from
- * the App's permissions and from the repositories it is installed on.
- *
- * - Default: user authorization (sign in, or refresh an existing connection).
- * - `?mode=install`: the App's install page, so the user picks repositories and
- *   is authorized in the same flow. Falls back to authorization when
- *   `GITHUB_APP_SLUG` is not configured.
+ * Starts GitHub App user authorization. This flow always redirects back to
+ * the callback, which then checks the user's App installations and sends them
+ * to the install page only when they have none. (Starting on the install page
+ * dead-ends for users who already have the App installed: GitHub shows the
+ * Configure page and does not redirect back.)
  */
 export async function GET(req: Request): Promise<NextResponse> {
   const clientId = process.env.GITHUB_CLIENT_ID;
@@ -30,7 +27,6 @@ export async function GET(req: Request): Promise<NextResponse> {
 
   const requestUrl = new URL(req.url);
   const appOrigin = getPublicAppUrl();
-  const wantsInstall = requestUrl.searchParams.get("mode") === "install";
 
   // Start on the configured host so the state cookie is set where GitHub sends
   // the user back. The `canonical` flag stops a loop when a proxy rewrites req.url.
@@ -41,7 +37,6 @@ export async function GET(req: Request): Promise<NextResponse> {
   ) {
     const canonicalStart = new URL("/api/auth/github", appOrigin);
     canonicalStart.searchParams.set(CANONICAL_PARAM, "1");
-    if (wantsInstall) canonicalStart.searchParams.set("mode", "install");
     return NextResponse.redirect(canonicalStart);
   }
 
@@ -49,16 +44,12 @@ export async function GET(req: Request): Promise<NextResponse> {
   const redirectUri = `${origin}/api/auth/callback/github`;
   const state = createOAuthState();
 
-  let target = wantsInstall ? buildGitHubAppInstallUrl(state) : null;
-  if (!target) {
-    const githubAuthUrl = new URL("https://github.com/login/oauth/authorize");
-    githubAuthUrl.searchParams.set("client_id", clientId);
-    githubAuthUrl.searchParams.set("redirect_uri", redirectUri);
-    githubAuthUrl.searchParams.set("state", state);
-    target = githubAuthUrl.toString();
-  }
+  const githubAuthUrl = new URL("https://github.com/login/oauth/authorize");
+  githubAuthUrl.searchParams.set("client_id", clientId);
+  githubAuthUrl.searchParams.set("redirect_uri", redirectUri);
+  githubAuthUrl.searchParams.set("state", state);
 
-  const res = NextResponse.redirect(target);
+  const res = NextResponse.redirect(githubAuthUrl.toString());
   res.cookies.set(OAUTH_STATE_COOKIE, state, {
     httpOnly: true,
     sameSite: "lax",

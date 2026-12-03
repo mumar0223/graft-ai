@@ -16,7 +16,7 @@ import {
   Globe,
 } from "lucide-react";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
-import { GITHUB_INSTALL_START_PATH } from "@/lib/github/app-install";
+import { GITHUB_APP_INSTALL_PATH } from "@/lib/github/app-links";
 
 interface GitHubRepoItem {
   id: string;
@@ -36,6 +36,10 @@ interface ImportReposViewProps {
   githubUsername: string;
   /** True when GITHUB_APP_SLUG is set, so the App's install page can be opened. */
   canInstallOnMoreRepos: boolean;
+  /** false when the user has no installation of the Graft GitHub App; null when unknown. */
+  appInstalled: boolean | null;
+  /** True when GitHub could not be reached for the repository list. */
+  loadFailed: boolean;
 }
 
 export function ImportReposView({
@@ -43,8 +47,14 @@ export function ImportReposView({
   connectedFullNames,
   githubUsername,
   canInstallOnMoreRepos,
+  appInstalled,
+  loadFailed,
 }: ImportReposViewProps) {
   const router = useRouter();
+  const [isRefreshing, startRefresh] = React.useTransition();
+  const refreshList = React.useCallback(() => {
+    startRefresh(() => router.refresh());
+  }, [router]);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [connectedSet, setConnectedSet] = React.useState<Set<string>>(
     new Set(connectedFullNames)
@@ -120,13 +130,25 @@ export function ImportReposView({
           <div className="flex flex-wrap items-center gap-2">
             {canInstallOnMoreRepos && (
               <a
-                href={GITHUB_INSTALL_START_PATH}
-                title="Choose which repositories the Graft GitHub App can read and open pull requests on"
-                className="text-xs font-bold text-white px-3 py-1.5 rounded-lg border border-crimson bg-crimson shadow-crimson-glow hover:bg-crimson/90 transition-colors"
+                href={GITHUB_APP_INSTALL_PATH}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Opens GitHub in a new tab. Choose which repositories the Graft GitHub App can read and open pull requests on, then come back and refresh."
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-white px-3 py-1.5 rounded-lg border border-crimson bg-crimson shadow-crimson-glow hover:bg-crimson/90 transition-colors"
               >
-                + Install on more repositories
+                <span>+ Install on more repositories</span>
+                <ExternalLink className="h-3 w-3" />
               </a>
             )}
+            <button
+              type="button"
+              onClick={refreshList}
+              disabled={isRefreshing}
+              className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
+              <span>{isRefreshing ? "Refreshing..." : "Refresh list"}</span>
+            </button>
             <Link
               href="/dashboard/connect"
               className="text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md"
@@ -138,7 +160,7 @@ export function ImportReposView({
 
         {canInstallOnMoreRepos && (
           <p className="text-[11px] text-muted-foreground font-mono">
-            Graft can scan and open pull requests only on repositories where its GitHub App is installed. Missing a repository? Use Install on more repositories.
+            This list shows the repositories the Graft GitHub App is installed on, so every one can be scanned and receive pull requests. Missing one? Click Install on more repositories, add it on GitHub, then Refresh list.
           </p>
         )}
 
@@ -157,8 +179,32 @@ export function ImportReposView({
         {/* Repository List */}
         <div className="space-y-3 w-full">
         {filteredRepos.length === 0 ? (
-          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center text-muted-foreground text-xs shadow-lg">
-            No repositories found matching "{searchQuery}".
+          <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl p-12 text-center text-muted-foreground text-xs shadow-lg space-y-3">
+            {loadFailed ? (
+              <p>GitHub could not be reached for your repositories. Try Refresh list in a moment.</p>
+            ) : initialGitHubRepos.length === 0 ? (
+              <>
+                <p className="text-foreground font-semibold">
+                  {appInstalled === false
+                    ? "The Graft GitHub App is not installed on your account yet."
+                    : "The Graft GitHub App has no repositories selected yet."}
+                </p>
+                <p>Install it on the repositories you want Graft to modernize, then come back and click Refresh list.</p>
+                {canInstallOnMoreRepos && (
+                  <a
+                    href={GITHUB_APP_INSTALL_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-white px-4 py-2 rounded-lg border border-crimson bg-crimson shadow-crimson-glow hover:bg-crimson/90 transition-colors"
+                  >
+                    <span>Install the Graft GitHub App</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </>
+            ) : (
+              <p>No repositories match &quot;{searchQuery}&quot;.</p>
+            )}
           </div>
         ) : (
           filteredRepos.map((repo) => {

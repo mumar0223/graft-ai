@@ -5,11 +5,23 @@ import { syncUserRepositoryWebhooks } from "@/lib/github/webhook-registrar";
 import { cookies } from "next/headers";
 import { logSafeError } from "@/lib/http/safe-error";
 import { getPublicAppUrl } from "@/lib/http/app-url";
+import { getGitHubAppInstallPageUrl, hasGitHubAppInstallation } from "@/lib/github/app-install";
 import {
   OAUTH_STATE_COOKIE,
   OAUTH_STATE_COOKIE_PATH,
   isValidOAuthState,
 } from "@/lib/auth/oauth-state";
+
+/**
+ * The App's install page when this user has no installation of it, else null.
+ * An unknown answer (GitHub error, classic token) never forces an install.
+ */
+async function installPageIfNotInstalled(accessToken: string | null): Promise<string | null> {
+  if (!accessToken) return null;
+  const installPage = getGitHubAppInstallPageUrl();
+  if (!installPage) return null;
+  return (await hasGitHubAppInstallation(accessToken)) === false ? installPage : null;
+}
 
 export async function GET(req: Request): Promise<NextResponse> {
   const url = new URL(req.url);
@@ -209,6 +221,11 @@ export async function GET(req: Request): Promise<NextResponse> {
         invalidateCachedSession(currentToken);
       }
 
+      // Authorized but not installed: the App can't reach any repository yet,
+      // so send the user to install it. A new install returns here.
+      const installPage = await installPageIfNotInstalled(accessToken);
+      if (installPage) return NextResponse.redirect(installPage);
+
       return NextResponse.redirect(new URL("/dashboard/connect?connected=true", origin));
     }
 
@@ -287,6 +304,9 @@ export async function GET(req: Request): Promise<NextResponse> {
       req.headers.get("x-forwarded-for") || undefined,
       req.headers.get("user-agent") || undefined
     );
+
+    const installPage = accessToken ? await installPageIfNotInstalled(accessToken) : null;
+    if (installPage) return NextResponse.redirect(installPage);
 
     return NextResponse.redirect(new URL("/dashboard", origin));
   } catch (err: unknown) {
