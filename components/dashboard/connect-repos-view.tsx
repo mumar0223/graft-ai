@@ -18,6 +18,7 @@ import {
   FloatingToast,
   type FloatingToastState,
 } from "@/components/ui/floating-toast";
+import { GITHUB_INSTALL_START_PATH } from "@/lib/github/app-install";
 
 interface RepositoryItem {
   id: string;
@@ -184,7 +185,7 @@ export function ConnectReposView({
 
             <div className="pt-2">
               <a
-                href="/api/auth/github"
+                href={GITHUB_INSTALL_START_PATH}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-crimson bg-crimson px-7 text-sm font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
               >
                 <span>Connect GitHub Account</span>
@@ -250,7 +251,7 @@ export function ConnectReposView({
               </>
             ) : (
               <a
-                href="/api/auth/github"
+                href={GITHUB_INSTALL_START_PATH}
                 className="inline-flex items-center gap-2 rounded-xl border border-crimson bg-crimson px-4 py-2.5 text-xs font-bold text-white shadow-crimson-glow transition-all hover:bg-crimson/90"
               >
                 <span>Connect GitHub Account</span>
@@ -277,7 +278,7 @@ export function ConnectReposView({
               </div>
             </div>
             <a
-              href="/api/auth/github"
+              href={GITHUB_INSTALL_START_PATH}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/60 bg-amber-500/20 px-3.5 py-1.5 text-xs font-bold font-mono text-amber-200 hover:bg-amber-500/30 transition-all shrink-0"
             >
               <span>Reconnect Now</span>

@@ -29,6 +29,7 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
   - [x] 6.2 Exchange the authorization code in the callback and persist the access token securely to `User.githubAccessToken`.
   - [x] 6.3 Implement `/api/github/repos` live proxy and `/api/repositories` user-scoped CRUD endpoints.
   - [x] 6.4 Implement dedicated `/dashboard/connect` and `/dashboard/connect/import` sub-pages with zero mock repository data.
+  - [x] 6.5 Route Connect GitHub through the GitHub App install page (`/api/auth/github?mode=install`, `GITHUB_APP_SLUG`) so users pick repositories and are authorized in one flow; never trust `installation_id`; add `+ Install on more repositories` on the Import page and point push-error toasts at the install flow.
 - [ ] 7. Implement repository webhooks and revision-pinned ingestion.
   - [x] 7.1 Verify webhook signatures and dispatch user-scoped sweeps.
   - [ ] 7.2 Clone, filter, index, and fingerprint repository files in an isolated workspace. (Files are read from the GitHub tree and contents APIs, whitelisted, and parsed in Stage 2; there is no isolated clone or file fingerprint yet.)
@@ -182,7 +183,8 @@ Implementation plan for repository intelligence: GitHub OAuth and import, whitel
         "6.1",
         "6.2",
         "6.3",
-        "6.4"
+        "6.4",
+        "6.5"
       ]
     },
     {

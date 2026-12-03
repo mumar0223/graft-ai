@@ -31,6 +31,19 @@ export async function GET(req: Request): Promise<NextResponse> {
     maxAge: 0,
   });
 
+  // A return from the App's install page. Its `installation_id` is untrusted
+  // (GitHub's docs warn it can be spoofed) and is never used. Unless this
+  // redirect already carries a code and the state this browser was given,
+  // start a fresh authorization: GitHub approves it immediately for a user who
+  // just installed the App, and that second callback has no installation_id,
+  // so this cannot loop.
+  const installationId = url.searchParams.get("installation_id");
+  const hasTrustedCode =
+    Boolean(code) && isValidOAuthState(expectedState, url.searchParams.get("state"));
+  if (installationId && !error && !hasTrustedCode) {
+    return NextResponse.redirect(new URL("/api/auth/github", origin));
+  }
+
   if (error || !code) {
     // Log only GitHub's short error code, never the description text.
     console.error(
@@ -43,11 +56,6 @@ export async function GET(req: Request): Promise<NextResponse> {
 
   // Accept the code only when GitHub returns the state this browser was given.
   if (!isValidOAuthState(expectedState, url.searchParams.get("state"))) {
-    // GitHub's post-install redirect carries no state. The install already
-    // happened on GitHub, so show the repositories without using this code.
-    if (url.searchParams.get("installation_id")) {
-      return NextResponse.redirect(new URL("/dashboard/connect/import", origin));
-    }
     console.error("[OAuth] GitHub callback rejected: state mismatch or expired");
     return NextResponse.redirect(
       new URL(

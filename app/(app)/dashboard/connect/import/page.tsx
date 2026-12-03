@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { ImportReposView } from "@/components/dashboard/import-repos-view";
+import { getGitHubAppSlug } from "@/lib/github/app-install";
 
 export default async function ImportPage() {
   const session = await getVerifiedSession();
@@ -85,6 +86,7 @@ export default async function ImportPage() {
       initialGitHubRepos={gitHubRepos}
       connectedFullNames={connectedFullNames}
       githubUsername={user.githubUsername || "connected-user"}
+      canInstallOnMoreRepos={getGitHubAppSlug() !== null}
     />
   );
 }

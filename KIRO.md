@@ -11,7 +11,7 @@ Graft is one developer's project, built in Kiro IDE between November 8 and the K
 | Durable workflows | 4 Inngest functions, including the 5-stage pipeline and per-repository schedules |
 | AI tooling | 20 Agent Studio tools, parallel sub-agents, in-chat PR approval cards |
 | Kiro artifacts | 4 specs (12 documents), 5 steering docs (about 650 rules), 4 agent hooks, 1 custom agent |
-| Tests | 66 Vitest tests, including fast-check property-based tests |
+| Tests | 98 Vitest tests, including fast-check property-based tests |
 | History | 41 commits, all inside the submission period |
 
 A durable pipeline, a sandbox gate, approval-gated GitHub writes, a TypeScript-compiler AST scanner, and a 3D architecture map would normally be a team's quarter. Kiro made it one person's month, because the rules lived in steering instead of in my head, and every save was checked by a hook.

@@ -16,6 +16,7 @@ import {
   Globe,
 } from "lucide-react";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
+import { GITHUB_INSTALL_START_PATH } from "@/lib/github/app-install";
 
 interface GitHubRepoItem {
   id: string;
@@ -33,12 +34,15 @@ interface ImportReposViewProps {
   initialGitHubRepos: GitHubRepoItem[];
   connectedFullNames: string[];
   githubUsername: string;
+  /** True when GITHUB_APP_SLUG is set, so the App's install page can be opened. */
+  canInstallOnMoreRepos: boolean;
 }
 
 export function ImportReposView({
   initialGitHubRepos,
   connectedFullNames,
   githubUsername,
+  canInstallOnMoreRepos,
 }: ImportReposViewProps) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -113,13 +117,30 @@ export function ImportReposView({
             </p>
           </div>
 
-          <Link
-            href="/dashboard/connect"
-            className="text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md"
-          >
-            Done Importing →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {canInstallOnMoreRepos && (
+              <a
+                href={GITHUB_INSTALL_START_PATH}
+                title="Choose which repositories the Graft GitHub App can read and open pull requests on"
+                className="text-xs font-bold text-white px-3 py-1.5 rounded-lg border border-crimson bg-crimson shadow-crimson-glow hover:bg-crimson/90 transition-colors"
+              >
+                + Install on more repositories
+              </a>
+            )}
+            <Link
+              href="/dashboard/connect"
+              className="text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border/70 bg-card/75 backdrop-blur-md"
+            >
+              Done Importing →
+            </Link>
+          </div>
         </div>
+
+        {canInstallOnMoreRepos && (
+          <p className="text-[11px] text-muted-foreground font-mono">
+            Graft can scan and open pull requests only on repositories where its GitHub App is installed. Missing a repository? Use Install on more repositories.
+          </p>
+        )}
 
         {/* Rounded Search Bar */}
         <div className="relative w-full">

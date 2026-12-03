@@ -20,6 +20,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
+import { GITHUB_INSTALL_START_PATH } from "@/lib/github/app-install";
 
 export interface DeprecationFindingItem {
   id: string;
@@ -395,7 +396,7 @@ export function MigrationReviewView({
           type: "ERROR",
           message: data.error || "Failed to push the pull request to GitHub.",
           ...(data.reconnectRequired
-            ? { actionHref: "/dashboard/connect", actionLabel: "Open Connect Repos" }
+            ? { actionHref: GITHUB_INSTALL_START_PATH, actionLabel: "Install or update the Graft GitHub App" }
             : {}),
         });
         return;

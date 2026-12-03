@@ -212,7 +212,7 @@ Five active steering documents guided Kiro Agent’s decision-making across ever
 ### Prerequisites
 * **Node.js:** `v20.x` or higher
 * **PostgreSQL:** Running database instance (local or hosted e.g. Neon, Supabase)
-* **GitHub App:** Client ID and Secret. Permissions: Contents and Pull requests (read and write), Webhooks (read and write), Dependabot alerts (read), Metadata (read), and account Email addresses (read). Set the callback URL to `<your-url>/api/auth/callback/github`, turn off user token expiration, and install the App on the repositories you want to scan.
+* **GitHub App:** Client ID and Secret. Permissions: Contents and Pull requests (read and write), Webhooks (read and write), Dependabot alerts (read), Metadata (read), and account Email addresses (read). Set the callback URL to `<your-url>/api/auth/callback/github`, turn off user token expiration, turn on **Request user authorization (OAuth) during installation**, and make the App public (Advanced → Make public) so any GitHub account can install it. Set `GITHUB_APP_SLUG` to the name in the App's URL (`github.com/apps/<slug>`); Connect GitHub then opens the install page, where users pick repositories and are authorized in one step.
 * **Google Cloud:** A Vertex AI service account (client email and private key)
 
 ### 1. Clone the Repository
