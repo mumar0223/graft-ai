@@ -703,13 +703,17 @@ canvas:active,
   to { transform: rotate(188deg); }
 }
 
-/* Shy ghost peek-a-boo: the right hand lifts so one eye peeks out, then covers it again. */
+/* Shy ghost peek-a-boo: the whole right arm and hand swing up from the shoulder
+   (55.5, 49 in the sprite's 64x72 viewBox) so one eye peeks out, then cover it again.
+   Rotating the arm with the hand keeps the hand attached. */
 .haunt-peekaboo {
+  transform-box: view-box;
+  transform-origin: 55.5px 49px;
   animation: haunt-peekaboo 2.8s ease-in-out infinite;
 }
 
 @keyframes haunt-peekaboo {
-  0%, 58% { transform: translate(0, 0); }
-  66%, 84% { transform: translate(1.6px, -6.4px); }
-  92%, 100% { transform: translate(0, 0); }
+  0%, 58% { transform: rotate(0deg); }
+  66%, 84% { transform: rotate(22deg); }
+  92%, 100% { transform: rotate(0deg); }
 }
