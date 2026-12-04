@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Layers, ArrowRight, Lock, Mail, User, Loader2 } from "lucide-react";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
+import { triggerBoo } from "@/components/haunted/auth-haunt";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -43,6 +44,8 @@ export default function SignupPage() {
         ) {
           setError("Database server is currently unreachable. Please check your connection and try again.");
         } else {
+          // Signup was refused (for example, the email is taken): jumpscare, then the toast explains.
+          triggerBoo("This soul could not be raised. The note in the corner says why.");
           setError(rawError);
         }
         setLoading(false);

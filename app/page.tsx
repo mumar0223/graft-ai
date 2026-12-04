@@ -6,6 +6,7 @@ import { HeroActionButtons } from "@/components/landing/hero-action-buttons";
 import { LandingFooter } from "@/components/navigation/landing-footer";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { toClientSession } from "@/lib/auth/client-user";
+import { HauntedBackdrop } from "@/components/haunted/haunted-backdrop";
 
 export default async function LandingPage() {
   // Client components get only the sanitized snapshot, never the session row.
@@ -16,6 +17,8 @@ export default async function LandingPage() {
       {/* Dynamic Ambient Aura Background */}
       <div className="pointer-events-none fixed inset-0 z-0 bg-crimson-aura opacity-90" />
       <div className="pointer-events-none fixed -top-40 left-1/2 h-[500px] w-[800px] -translate-x-1/2 rounded-full bg-[#FF2A5F]/15 blur-[140px]" />
+      {/* Kiroween haunted layer: decorative, click-through, behind all content */}
+      <HauntedBackdrop variant="landing" />
 
       {/* 1. SMART SESSION-AWARE NAVBAR */}
       <LandingNavbar initialSession={session} />

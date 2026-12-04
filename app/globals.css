@@ -290,3 +290,271 @@ body > svg[aria-roledescription="error"] {
 html, body {
   overflow-x: hidden;
 }
+
+/* ===================================================================== */
+/* Kiroween ghost cursor (pure CSS, no JavaScript, so it never lags).      */
+/* Unlayered on purpose so it wins over Tailwind's cursor utilities.       */
+/* Text fields keep the text caret; canvases and charts keep the default.  */
+/* ===================================================================== */
+html {
+  cursor: url("/cursors/ghost.svg") 3 2, auto;
+}
+
+a,
+button,
+summary,
+select,
+label[for],
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+.cursor-pointer {
+  cursor: url("/cursors/ghost-pointer.svg") 3 3, pointer;
+}
+
+a:active,
+button:active,
+[role="button"]:active,
+[role="tab"]:active,
+.cursor-pointer:active {
+  cursor: url("/cursors/ghost-click.svg") 3 3, pointer;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="file"]),
+textarea,
+[contenteditable="true"],
+.cursor-text {
+  cursor: text;
+}
+
+button:disabled,
+[aria-disabled="true"],
+.cursor-not-allowed,
+.disabled\:cursor-not-allowed:disabled {
+  cursor: not-allowed;
+}
+
+canvas,
+.recharts-wrapper,
+.recharts-surface {
+  cursor: default;
+}
+
+.cursor-zoom-in {
+  cursor: zoom-in;
+}
+
+.cursor-grab {
+  cursor: grab;
+}
+
+.cursor-grabbing {
+  cursor: grabbing;
+}
+
+/* ===================================================================== */
+/* Haunted layer: decorative ghosts, bats, fog, and the sign-in scares.     */
+/* Only transform and opacity animate (GPU-friendly, no layout work).       */
+/* ===================================================================== */
+.haunt-fog {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -6vh;
+  height: 32vh;
+  background:
+    radial-gradient(ellipse 30% 55% at 20% 70%, rgba(243, 232, 255, 0.07), transparent 70%),
+    radial-gradient(ellipse 35% 60% at 55% 80%, rgba(255, 42, 95, 0.08), transparent 70%),
+    radial-gradient(ellipse 30% 50% at 85% 75%, rgba(243, 232, 255, 0.06), transparent 70%);
+  animation: haunt-fog-drift 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes haunt-fog-drift {
+  from { transform: translate3d(-4%, 0, 0); }
+  to { transform: translate3d(4%, -2%, 0); }
+}
+
+.haunt-drift {
+  opacity: 0;
+  animation-name: haunt-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes haunt-drift {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  10% { opacity: var(--haunt-o, 0.25); }
+  50% { transform: translate3d(var(--haunt-dx, 4vw), -55vh, 0); }
+  88% { opacity: var(--haunt-o, 0.25); }
+  100% { transform: translate3d(0, -118vh, 0); opacity: 0; }
+}
+
+.haunt-sway {
+  animation: haunt-sway 4.5s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes haunt-sway {
+  from { transform: translate3d(-8px, 0, 0) rotate(-6deg); }
+  to { transform: translate3d(8px, 0, 0) rotate(6deg); }
+}
+
+.haunt-hover {
+  animation-name: haunt-hover;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  will-change: transform;
+}
+
+@keyframes haunt-hover {
+  from { transform: translate3d(0, 0, 0) rotate(-3deg); }
+  to { transform: translate3d(10px, -22px, 0) rotate(3deg); }
+}
+
+.haunt-walk {
+  animation: haunt-walk 26s linear infinite;
+  will-change: transform;
+}
+
+@keyframes haunt-walk {
+  0% { transform: translate3d(-12vw, 0, 0); }
+  42% { transform: translate3d(46vw, 0, 0); }
+  56% { transform: translate3d(46vw, 0, 0); }
+  100% { transform: translate3d(112vw, 0, 0); }
+}
+
+.haunt-dance {
+  animation: haunt-dance 26s linear infinite;
+  will-change: transform;
+}
+
+@keyframes haunt-dance {
+  0%, 42% { transform: rotate(0) translate3d(0, 0, 0); }
+  44% { transform: rotate(-14deg) translate3d(0, -12px, 0); }
+  46% { transform: rotate(12deg) translate3d(0, 0, 0); }
+  48% { transform: rotate(-12deg) translate3d(0, -14px, 0); }
+  50% { transform: rotate(14deg) translate3d(0, 0, 0); }
+  52% { transform: rotate(-10deg) translate3d(0, -10px, 0); }
+  55%, 100% { transform: rotate(0) translate3d(0, 0, 0); }
+}
+
+.haunt-bob {
+  animation: haunt-bob 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes haunt-bob {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -6px, 0); }
+}
+
+.haunt-bat-flight {
+  animation-name: haunt-bat-cross;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@keyframes haunt-bat-cross {
+  0% { transform: translate3d(-15vw, 0, 0); }
+  25% { transform: translate3d(22vw, -3vh, 0); }
+  50% { transform: translate3d(52vw, 2vh, 0); }
+  75% { transform: translate3d(82vw, -2vh, 0); }
+  100% { transform: translate3d(118vw, 1vh, 0); }
+}
+
+.haunt-bat-bob {
+  animation: haunt-bat-bob 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes haunt-bat-bob {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -10px, 0); }
+}
+
+.haunt-bat-wing {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: haunt-flap 0.2s ease-in-out infinite alternate;
+}
+
+@keyframes haunt-flap {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.3); }
+}
+
+.haunt-peek {
+  animation: haunt-peek 7s ease-in-out forwards;
+  will-change: transform;
+}
+
+@keyframes haunt-peek {
+  0% { transform: translate3d(0, 110%, 0); }
+  18% { transform: translate3d(0, 22%, 0) rotate(0); }
+  30% { transform: translate3d(0, 26%, 0) rotate(-6deg); }
+  42% { transform: translate3d(0, 22%, 0) rotate(6deg); }
+  70% { transform: translate3d(0, 22%, 0) rotate(0); }
+  100% { transform: translate3d(0, 110%, 0); }
+}
+
+.haunt-flyby {
+  animation: haunt-flyby 1.25s cubic-bezier(0.45, 0, 0.25, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes haunt-flyby {
+  0% { transform: translate3d(-35vw, 8vh, 0) scale(0.6) rotate(-10deg); opacity: 0; }
+  15% { opacity: 0.9; }
+  50% { transform: translate3d(42vw, -6vh, 0) scale(1.35) rotate(6deg); opacity: 0.95; }
+  100% { transform: translate3d(125vw, -22vh, 0) scale(0.8) rotate(14deg); opacity: 0; }
+}
+
+.haunt-card-peek {
+  animation: haunt-card-peek 4.5s ease-in-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes haunt-card-peek {
+  0% { transform: translate3d(0, 70%, 0); opacity: 0; }
+  14% { transform: translate3d(0, 0, 0); opacity: 1; }
+  24% { transform: translate3d(0, 0, 0) rotate(-4deg); }
+  34% { transform: translate3d(0, 0, 0) rotate(4deg); }
+  44%, 82% { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(0, 70%, 0); opacity: 0; }
+}
+
+.haunt-boo-dim {
+  background: radial-gradient(circle at center, rgba(9, 6, 12, 0.35), rgba(9, 6, 12, 0.85));
+  animation: haunt-boo-dim 1.1s ease-out forwards;
+}
+
+@keyframes haunt-boo-dim {
+  0% { opacity: 0; }
+  15%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.haunt-boo {
+  animation: haunt-boo 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes haunt-boo {
+  0% { transform: scale(0.15); opacity: 0; }
+  18% { transform: scale(1.18); opacity: 1; }
+  30% { transform: scale(1) rotate(-3deg); }
+  40% { transform: scale(1) rotate(3deg); }
+  70% { transform: scale(1) rotate(0); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* Accessibility: no haunting for people who asked their system for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .haunt-layer,
+  .haunt-overlay {
+    display: none !important;
+  }
+}

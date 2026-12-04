@@ -1,0 +1,112 @@
+import * as React from "react";
+
+interface SpriteProps {
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+/**
+ * A Kiroween ghost drawn as inline SVG (no image request, no CSS filter, so it
+ * stays cheap to animate). `mood="boo"` gives the jumpscare face.
+ */
+export function GhostSprite({
+  className,
+  style,
+  mood = "calm",
+}: SpriteProps & { mood?: "calm" | "boo" | "happy" }): React.JSX.Element {
+  const id = React.useId().replace(/:/g, "");
+  const bodyGradient = `ghost-body-${id}`;
+  const haloGradient = `ghost-halo-${id}`;
+  return (
+    <svg
+      viewBox="0 0 64 72"
+      className={className}
+      style={style}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id={bodyGradient} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
+          <stop offset="70%" stopColor="#F3E8FF" stopOpacity="0.82" />
+          <stop offset="100%" stopColor="#FF2A5F" stopOpacity="0.35" />
+        </linearGradient>
+        <radialGradient id={haloGradient} cx="50%" cy="45%" r="55%">
+          <stop offset="0%" stopColor="#FF2A5F" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#FF2A5F" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="32" cy="36" rx="32" ry="36" fill={`url(#${haloGradient})`} />
+      <path
+        d="M32 4 C16.5 4 6 15.5 6 31 V66 l6.5-5.5 6.5 5.5 6.5-5.5 6.5 5.5 6.5-5.5 6.5 5.5 6.5-5.5 6.5 5.5 V31 C58 15.5 47.5 4 32 4Z"
+        fill={`url(#${bodyGradient})`}
+      />
+      {mood === "boo" ? (
+        <>
+          <path d="M17 24 L28 30 M47 24 L36 30" stroke="#09060C" strokeWidth="3.4" strokeLinecap="round" />
+          <ellipse cx="23" cy="33" rx="4" ry="4.6" fill="#09060C" />
+          <ellipse cx="41" cy="33" rx="4" ry="4.6" fill="#09060C" />
+          <circle cx="24.2" cy="32" r="1.3" fill="#FF2A5F" />
+          <circle cx="42.2" cy="32" r="1.3" fill="#FF2A5F" />
+          <path
+            d="M20 43 Q32 60 44 43 L40.5 46 L37 43.5 L33.5 46.5 L30 43.5 L26.5 46.5 L23 43.5 Z"
+            fill="#09060C"
+          />
+        </>
+      ) : mood === "happy" ? (
+        <>
+          <path d="M19 30 Q23 25 27 30 M37 30 Q41 25 45 30" stroke="#09060C" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+          <path d="M25 41 Q32 49 39 41" stroke="#09060C" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+          <ellipse cx="18" cy="38" rx="3" ry="2" fill="#FF2A5F" fillOpacity="0.45" />
+          <ellipse cx="46" cy="38" rx="3" ry="2" fill="#FF2A5F" fillOpacity="0.45" />
+        </>
+      ) : (
+        <>
+          <ellipse cx="23" cy="30" rx="4" ry="5.5" fill="#09060C" />
+          <ellipse cx="41" cy="30" rx="4" ry="5.5" fill="#09060C" />
+          <ellipse cx="32" cy="44" rx="3.6" ry="4.6" fill="#09060C" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** A bat with two flapping wings (the flap is pure CSS on `.haunt-bat-wing`). */
+export function BatSprite({ className, style }: SpriteProps): React.JSX.Element {
+  const wing =
+    "M32 15 C26 5 14 2 2 8 C8 10 10 14 9 18 C14 15 18 17 20 21 C24 17 28 17 32 20Z";
+  return (
+    <svg
+      viewBox="0 0 64 32"
+      className={className}
+      style={style}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g>
+        <path
+          className="haunt-bat-wing haunt-bat-wing-left"
+          d={wing}
+          fill="#140810"
+          stroke="#FF2A5F"
+          strokeOpacity="0.55"
+          strokeWidth="1"
+        />
+      </g>
+      <g transform="translate(64 0) scale(-1 1)">
+        <path
+          className="haunt-bat-wing haunt-bat-wing-right"
+          d={wing}
+          fill="#140810"
+          stroke="#FF2A5F"
+          strokeOpacity="0.55"
+          strokeWidth="1"
+        />
+      </g>
+      <ellipse cx="32" cy="17" rx="4.2" ry="6" fill="#140810" stroke="#FF2A5F" strokeOpacity="0.55" strokeWidth="1" />
+      <path d="M29 11.5 L30 9 L31 11.5 M33 11.5 L34 9 L35 11.5" fill="#140810" stroke="#FF2A5F" strokeOpacity="0.55" strokeWidth="0.8" />
+      <circle cx="30.6" cy="15.5" r="0.9" fill="#FF2A5F" />
+      <circle cx="33.4" cy="15.5" r="0.9" fill="#FF2A5F" />
+    </svg>
+  );
+}

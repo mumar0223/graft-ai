@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Layers, ArrowRight, Lock, Mail, Loader2 } from "lucide-react";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
+import { triggerBoo } from "@/components/haunted/auth-haunt";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -42,6 +43,8 @@ export default function LoginPage() {
         ) {
           setError("Database server is currently unreachable. Please check your connection and try again.");
         } else {
+          // The credentials were rejected: a quick Kiroween jumpscare, then the toast explains.
+          triggerBoo("Those credentials stay buried. Check your email and password.");
           setError(rawError);
         }
         setLoading(false);

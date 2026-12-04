@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { DashboardNavbar } from "@/components/dashboard/dashboard-navbar";
 import { toClientSafeUser } from "@/lib/auth/client-user";
+import { HauntedBackdrop } from "@/components/haunted/haunted-backdrop";
 
 export default async function DashboardLayout({
   children,
@@ -32,6 +33,8 @@ export default async function DashboardLayout({
     <div className="relative min-h-screen bg-background text-foreground selection:bg-crimson/30 selection:text-white flex overflow-hidden font-sans transition-colors duration-200">
       {/* Global Dynamic Ambient Radial Background across all Dashboard Pages */}
       <div className="pointer-events-none fixed inset-0 z-0 bg-crimson-aura opacity-90 transition-all duration-500" />
+      {/* Faint Kiroween haunting behind the cards (skipped on map, Agent Studio, and diff review) */}
+      <HauntedBackdrop variant="dashboard" />
 
       <div className="relative z-10 flex flex-1 h-screen overflow-hidden">
         {/* Fixed 250px Left Sidebar with Frosted Glassmorphism */}

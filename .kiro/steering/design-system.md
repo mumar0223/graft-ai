@@ -197,6 +197,14 @@ Permanent dark mode is mandatory across the cockpit; there is no light-mode or a
 - An active background session displays a rotating crimson loader on the right side of its row using `w-3.5 h-3.5`, a two-pixel crimson border, a transparent top border, rounded geometry, and `animate-spin`.
 - Hovering an active row swaps the loader for Pin, Rename, and Delete controls without interrupting its stream.
 
+## Kiroween Haunted Layer and Ghost Cursor
+
+- `components/haunted/haunted-backdrop.tsx` (`HauntedBackdrop`) is a decorative add-on layer, never a layout change. It renders only after mount, as a `fixed inset-0 z-0 pointer-events-none` layer marked `aria-hidden`, behind page content (content stays `relative z-10`). Sprites are inline SVG from `components/haunted/haunted-sprites.tsx` (`GhostSprite`, `BatSprite`), with no image requests and no CSS filters.
+- Variants: `landing`: slow upward-drifting ghosts, a bat flock every 25–40 s, fog, and a ghost peeking from the bottom edge. `dashboard`: 2–3 ghosts at 6–9% opacity, fog, and one bat flock per tab session. `auth`: two hovering ghosts, a walking ghost that stops to dance, and one bat flock. The dashboard layer is skipped on `/dashboard/codebase-map`, `/dashboard/agent-studio`, and `/dashboard/migration-studio/review`, where people use a 3D canvas or read code.
+- `components/haunted/auth-haunt.tsx` (`AuthHaunt`) adds the sign-in scares inside the auth card wrapper: an entrance fly-by plus a ghost rising from behind the card ("Welcome back, mortal…" or "Another soul joins us…"), once per tab session per page; and a `BOO!` jumpscare (`triggerBoo()`, `graft:boo` event) once per page load when credentials are rejected. It never fires for database outages, has no sound, and never replaces the `FloatingToast` that explains the error.
+- Animations use only `transform` and `opacity` keyframes in `app/globals.css` (`haunt-*` classes). Under `prefers-reduced-motion: reduce`, `.haunt-layer` and `.haunt-overlay` are hidden entirely.
+- The default cursor is a CSS ghost (`public/cursors/ghost.svg`, hotspot 3 2), with a pointing ghost on links and buttons (`ghost-pointer.svg`) and a squished ghost while pressed (`ghost-click.svg`). It is pure CSS with no JavaScript cursor follower. Text fields keep the text caret, disabled controls keep `not-allowed`, and `canvas` and Recharts surfaces keep the default cursor.
+
 ## App-Wide Crimson Scrollbar Tokens
 
 - Horizontal and vertical scroll containers in `SwarmTabs` and `ThinkingAccordion` use the Graft Crimson thumb `#FF2A5F`.
