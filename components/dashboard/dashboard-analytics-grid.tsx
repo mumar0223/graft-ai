@@ -16,6 +16,7 @@ import {
   Tooltip as RechartsTooltip,
 } from "recharts";
 import { Activity, BarChart3, Layers, PieChart as PieIcon } from "lucide-react";
+import { CHART_TOOLTIP_STYLE, LINE_CHART_CURSOR, BAR_CHART_CURSOR } from "@/lib/ui/chart-styles";
 import type {
   DashboardRepoComparisonPoint,
   DashboardStackBreakdownItem,
@@ -184,13 +185,8 @@ export function DashboardAnalyticsGrid({
               <XAxis dataKey="label" stroke="#94A3B8" fontSize={10.5} tickLine={false} />
               <YAxis stroke="#94A3B8" fontSize={10.5} tickLine={false} allowDecimals={false} />
               <RechartsTooltip
-                contentStyle={{
-                  backgroundColor: "#140D18",
-                  borderColor: "#28192D",
-                  borderRadius: "10px",
-                  fontSize: "12px",
-                  color: "#F8FAFC",
-                }}
+                cursor={LINE_CHART_CURSOR}
+                contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "12px" }}
               />
               {timelineMode === "findings" ? (
                 <>
@@ -291,13 +287,7 @@ export function DashboardAnalyticsGrid({
               <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 180, height: 160 }}>
                 <PieChart>
                   <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: "#140D18",
-                      borderColor: "#28192D",
-                      borderRadius: "10px",
-                      fontSize: "11.5px",
-                      color: "#F8FAFC",
-                    }}
+                    contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "11.5px" }}
                   />
                   <Pie
                     data={lifecyclePieData}
@@ -408,13 +398,8 @@ export function DashboardAnalyticsGrid({
                 <XAxis dataKey="name" stroke="#94A3B8" fontSize={11} tickLine={false} />
                 <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} allowDecimals={false} />
                 <RechartsTooltip
-                  contentStyle={{
-                    backgroundColor: "#140D18",
-                    borderColor: "#28192D",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    color: "#F8FAFC",
-                  }}
+                  cursor={BAR_CHART_CURSOR}
+                  contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "12px" }}
                   formatter={(value: unknown, name: unknown, item: unknown) => {
                     const row = (item as { payload?: DashboardRepoComparisonPoint })?.payload;
                     if (name === "Health Score" && row && !row.scanned) {

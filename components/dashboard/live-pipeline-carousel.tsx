@@ -18,6 +18,7 @@ import {
   RotateCw,
   Terminal,
   FileDiff,
+  ExternalLink,
 } from "lucide-react";
 import {
   Carousel,
@@ -363,6 +364,10 @@ export function LivePipelineCarousel({
               const isFailed = job.status === "FAILED";
               const isCompleted = job.status === "COMPLETED";
               const isStaged = job.status === "STAGED";
+              const step5 = (job.stageLogs?.step5 ?? null) as { prUrl?: unknown; prNumber?: unknown } | null;
+              const prUrl =
+                typeof step5?.prUrl === "string" && step5.prUrl.startsWith("https://github.com/") ? step5.prUrl : null;
+              const prNumber = typeof step5?.prNumber === "number" ? step5.prNumber : null;
               const currentStage = Math.min(Math.max(job.stage || 1, 1), 5);
               const { latestLogs, toolCalls } = getStageExtract(job);
               const elapsedLabel = formatDuration(job.startedAt, job.completedAt, nowMs);
@@ -449,7 +454,17 @@ export function LivePipelineCarousel({
                           </button>
                         )}
 
-                        {(isCompleted || isStaged) && (
+                        {prUrl ? (
+                          <a
+                            href={prUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 px-2.5 py-1 text-[11px] font-mono font-semibold transition-colors"
+                          >
+                            <span>{prNumber ? `View PR #${prNumber}` : "View PR"}</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (isCompleted || isStaged) && (
                           <Link
                             href={`/dashboard/migration-studio/review?repo=${job.repositoryId}&job=${job.id}`}
                             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-mono font-semibold transition-colors ${

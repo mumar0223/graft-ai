@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Search,
 } from "lucide-react";
+import { HealthPill } from "@/components/ui/health-pill";
 import { CodebaseFileTree, type FileNodeItem } from "./codebase-file-tree";
 import {
   ArchitectureNodeGraph,
@@ -359,10 +360,7 @@ export function CodebaseMapCockpit({
                     {/* Health & Action */}
                     <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0">
                       {repo.lastScanAt && repo.healthScore != null ? (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          <span>{repo.healthScore}% Health</span>
-                        </div>
+                        <HealthPill score={repo.healthScore} />
                       ) : (
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border/60 bg-secondary/50 text-muted-foreground text-xs font-mono font-medium">
                           <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
@@ -409,9 +407,7 @@ export function CodebaseMapCockpit({
                 </div>
 
                 {previewRepo?.lastScanAt && previewRepo?.healthScore != null ? (
-                  <div className="px-3 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
-                    {previewRepo.healthScore}%
-                  </div>
+                  <HealthPill score={previewRepo.healthScore} suffix="" className="px-3 py-1 rounded-full text-xs" />
                 ) : (
                   <div className="px-3 py-1 rounded-full border border-border/60 bg-secondary/50 text-muted-foreground text-xs font-mono font-medium">
                     Unscanned
@@ -630,10 +626,7 @@ export function CodebaseMapCockpit({
           {/* Right: Health Badge & Status */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {selectedRepo?.lastScanAt && selectedRepo?.healthScore != null ? (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[11px] font-bold">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{selectedRepo.healthScore}% Health</span>
-              </div>
+              <HealthPill score={selectedRepo.healthScore} className="px-2.5 py-0.5 rounded-full text-[11px]" iconClassName="h-3 w-3" />
             ) : (
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-border/60 bg-secondary/50 text-muted-foreground text-[11px] font-medium">
                 <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />

@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { FolderGit2, Check, ArrowRight, ShieldCheck, AlertTriangle, GitBranch, Cpu } from "lucide-react";
+import { FolderGit2, Check, ArrowRight, AlertTriangle, GitBranch, Cpu } from "lucide-react";
+import { HealthPill } from "@/components/ui/health-pill";
+import { getHealthTier } from "@/lib/ui/health-tier";
 import { CustomDropdown, type DropdownOption } from "@/components/ui/custom-dropdown";
 
 export interface RepoItem {
@@ -44,7 +46,7 @@ export function InChatRepoSelector({
     return repositories.map((r) => ({
       id: r.id,
       label: r.fullName || r.name,
-      description: `${r.language || "TypeScript"} • ${typeof r.healthScore === "number" ? `${r.healthScore}% Health` : "Unscanned"}`,
+      description: `${r.language ? `${r.language} • ` : ""}${typeof r.healthScore === "number" ? `${r.healthScore}% Health · ${getHealthTier(r.healthScore).label}` : "Unscanned"}`,
       badge: "main",
     }));
   }, [repositories]);
@@ -100,10 +102,7 @@ export function InChatRepoSelector({
           </div>
 
           <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
-            <div className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-semibold flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>{health === null ? "Unscanned" : `${health}% Health`}</span>
-            </div>
+            <HealthPill score={health} className="px-2.5 py-1 rounded-lg text-[11px]" />
             <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 font-semibold flex items-center gap-1.5">
               <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
               <span>{deprecations} Deprecations</span>
@@ -173,10 +172,7 @@ export function InChatRepoSelector({
         <div className="mt-3.5 pt-3 border-t border-[#231328] flex flex-wrap items-center gap-2 text-[11px]">
           {/* Health Score */}
           {typeof selectedRepo.healthScore === "number" && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-medium font-mono">
-              <ShieldCheck className="h-3 w-3 text-emerald-400" />
-              <span>{selectedRepo.healthScore}% Health Score</span>
-            </div>
+            <HealthPill score={selectedRepo.healthScore} suffix="Health Score" className="px-2.5 py-1 rounded-lg text-[11px]" iconClassName="h-3 w-3" />
           )}
 
           {/* AST Deprecations */}

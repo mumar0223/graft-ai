@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Bot,
 } from "lucide-react";
+import { getHealthTier } from "@/lib/ui/health-tier";
 import type { DashboardCockpitData, DashboardRepoSummary } from "@/lib/dashboard/cockpit-data";
 import { parseScanFrequency } from "@/lib/automation/schedule";
 import { LivePipelineCarousel } from "./live-pipeline-carousel";
@@ -41,15 +42,6 @@ interface DashboardCockpitProps {
   initialData: DashboardCockpitData;
 }
 
-function getHealthGrade(score: number | null): { label: string; colorClass: string } {
-  if (score === null) {
-    return { label: "Pending First Scan", colorClass: "text-zinc-400" };
-  }
-  if (score >= 90) return { label: "Grade A", colorClass: "text-emerald-400" };
-  if (score >= 75) return { label: "Grade B", colorClass: "text-sky-400" };
-  if (score >= 60) return { label: "Grade C", colorClass: "text-amber-400" };
-  return { label: "Needs Refactor", colorClass: "text-[#FF2A5F]" };
-}
 
 function formatFrequencyLabel(frequency: string): string {
   const parsed = parseScanFrequency(frequency);
@@ -287,7 +279,8 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
   }, [data.recentFindings, findingFilter]);
 
   const { metrics } = data;
-  const grade = getHealthGrade(metrics.globalHealthScore);
+  const healthTier = getHealthTier(metrics.globalHealthScore);
+  const HealthTierIcon = healthTier.icon;
   const activeDeprecations = metrics.pendingFindings + metrics.patchedFindings;
 
   const nextRunLabel = metrics.nextRun
@@ -354,8 +347,8 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                   ) : (
                     <>
                       Scanned workspace health averages{" "}
-                      <strong className={`${grade.colorClass} font-semibold`}>
-                        {metrics.globalHealthScore}% ({grade.label})
+                      <strong className={`${healthTier.textClass} font-semibold`}>
+                        {metrics.globalHealthScore}% ({healthTier.label})
                       </strong>{" "}
                       across{" "}
                       <strong className="text-foreground">
@@ -403,7 +396,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                   <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
                     Global Health
                   </div>
-                  <div className={`text-3xl font-black font-mono tracking-tight ${grade.colorClass}`}>
+                  <div className={`text-3xl font-black font-mono tracking-tight ${healthTier.textClass}`}>
                     {metrics.globalHealthScore !== null ? (
                       <>
                         {metrics.globalHealthScore}
@@ -413,10 +406,11 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                       <span className="text-xl">—</span>
                     )}
                   </div>
-                  <div className="text-[10px] font-mono text-muted-foreground">{grade.label}</div>
+                  <div className="text-[10px] font-mono text-muted-foreground">{healthTier.label}</div>
+                  <div className={`text-[10px] font-mono italic ${healthTier.textClass} opacity-80`}>{healthTier.theme}</div>
                 </div>
-                <div className="h-12 w-12 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-center text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.15)]">
-                  <ShieldCheck className="h-6 w-6" />
+                <div className={`h-12 w-12 rounded-xl border flex items-center justify-center ${healthTier.chipClass} ${healthTier.textClass}`} title={`${healthTier.label} · ${healthTier.theme}`}>
+                  <HealthTierIcon className={`h-6 w-6 ${healthTier.iconClass}`} />
                 </div>
               </div>
             </div>
@@ -502,7 +496,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
               </div>
               <div className="text-2xl font-black text-foreground font-mono">
                 {data.pullRequests.total}{" "}
-                <span className="text-xs font-normal text-muted-foreground">PRs Opened</span>
+                <span className="text-xs font-normal text-muted-foreground">{data.pullRequests.total === 1 ? "PR Opened" : "PRs Opened"}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-muted-foreground">
                 <span className="text-amber-400">{data.awaitingReview.length} Awaiting Review</span>
@@ -785,15 +779,7 @@ export function DashboardCockpit({ user, initialData }: DashboardCockpitProps) {
                         </td>
                         <td className="py-3.5 px-3">
                           {repo.isScanned ? (
-                            <span
-                              className={`inline-flex items-center font-mono font-bold px-2 py-0.5 rounded text-[11px] border ${
-                                repo.healthScore >= 85
-                                  ? "text-emerald-400 bg-emerald-950/40 border-emerald-500/30"
-                                  : repo.healthScore >= 65
-                                  ? "text-amber-400 bg-amber-950/40 border-amber-500/30"
-                                  : "text-[#FF6B8E] bg-[#FF2A5F]/15 border-[#FF2A5F]/35"
-                              }`}
-                            >
+                            <span className={`inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded text-[11px] border ${getHealthTier(repo.healthScore).chipClass} ${getHealthTier(repo.healthScore).textClass}`} title={getHealthTier(repo.healthScore).label}>
                               {repo.healthScore}%
                             </span>
                           ) : (

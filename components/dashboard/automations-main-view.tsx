@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
+import { HealthPill } from "@/components/ui/health-pill";
 import { PipelineStagesCard } from "./pipeline-stages-card";
 import { LastRunLine } from "./last-run-line";
 import { pickNewerRun, type LastRunSummary } from "@/lib/automation/last-run";
@@ -185,9 +186,7 @@ export function AutomationsMainView({
                           </span>
 
                           {repo.healthScore != null ? (
-                            <span className="text-[10px] font-mono text-muted-foreground px-2 py-0.5 rounded-md border border-border/60 bg-secondary/50">
-                              Health: {repo.healthScore}%
-                            </span>
+                            <HealthPill score={repo.healthScore} className="px-2 py-0.5 rounded-md text-[10px]" iconClassName="h-3 w-3" />
                           ) : (
                             <span className="text-[10px] font-mono text-muted-foreground px-2 py-0.5 rounded-md border border-border/60 bg-secondary/50">
                               Unscanned

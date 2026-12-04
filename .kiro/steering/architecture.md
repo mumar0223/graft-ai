@@ -439,7 +439,7 @@ inclusion: always
 
 - `PullRequest` (`userId`, `repositoryId`, optional `scanJobId`, `number`, `url`, `title`, `branchName`, `source`, `filesChanged`, `createdAt`, unique `repositoryId + number`) records every PR Graft opens. It cascades from `User` and `Repository`; `scanJobId` is set null when the run is deleted.
 - `pushGitHubMigrationPr()` writes the row for every source: `PIPELINE` (Stage 5), `REVIEW` (Migration Studio), `AGENT_STUDIO` (approval card push), and `SECURITY` (Security Watch, sidebar security card, webhook fixes). PRs opened before records existed are imported once per user from "Pull Request Created" and pipeline completion notifications as `EARLIER`.
-- When a push names a run owned by the same user and repository, the engine saves the PR link on `step5`, marks it `completed`, and moves a `STAGED` run to `COMPLETED`. Resolved findings get `status: PR_OPENED` and `resolvedAt`.
+- When a push names a run owned by the same user and repository, the engine saves the PR link on `step5`, marks it `completed`, and moves a `STAGED` run to `COMPLETED`. For an approved push (any source except `PIPELINE`) it also replaces the staged Stage 5 log lines ("Nothing was pushed to GitHub") with the approval, the passed pre-push gate, and `Opened PR #N with M file(s) on branch …`, so a run never contradicts its own PR. The Dashboard pipeline carousel shows an emerald `View PR #N ↗` link (only `https://github.com/` URLs) instead of `Review Diffs →` once `step5.prUrl` exists. Resolved findings get `status: PR_OPENED` and `resolvedAt`.
 
 ## Dashboard Telemetry Contract
 

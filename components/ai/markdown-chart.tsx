@@ -19,6 +19,7 @@ import {
   Legend,
 } from "recharts";
 import { BarChart3, LineChart as LineIcon, PieChart as PieIcon, Copy, Check } from "lucide-react";
+import { CHART_TOOLTIP_STYLE, LINE_CHART_CURSOR, BAR_CHART_CURSOR } from "@/lib/ui/chart-styles";
 import { cn } from "@/lib/utils";
 
 const GRAFT_PALETTE = [
@@ -401,13 +402,7 @@ function ChartView({
             {activeType === "pie" ? (
               <PieChart>
                 <RechartsTooltip
-                  contentStyle={{
-                    backgroundColor: "#140D18",
-                    borderColor: "#28192D",
-                    borderRadius: "10px",
-                    fontSize: "11.5px",
-                    color: "#F8FAFC",
-                  }}
+                  contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "11.5px" }}
                   formatter={(val: unknown) => [`${val}${unit}`, "Value"]}
                 />
                 <Pie
@@ -451,13 +446,8 @@ function ChartView({
                   tickFormatter={(v) => `${v}${unit}`}
                 />
                 <RechartsTooltip
-                  contentStyle={{
-                    backgroundColor: "#140D18",
-                    borderColor: "#28192D",
-                    borderRadius: "10px",
-                    fontSize: "11.5px",
-                    color: "#F8FAFC",
-                  }}
+                  cursor={LINE_CHART_CURSOR}
+                  contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "11.5px" }}
                 />
                 {seriesList.map((s, idx) => (
                   <Line
@@ -493,13 +483,8 @@ function ChartView({
                   tickFormatter={(v) => `${v}${unit}`}
                 />
                 <RechartsTooltip
-                  contentStyle={{
-                    backgroundColor: "#140D18",
-                    borderColor: "#28192D",
-                    borderRadius: "10px",
-                    fontSize: "11.5px",
-                    color: "#F8FAFC",
-                  }}
+                  cursor={LINE_CHART_CURSOR}
+                  contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "11.5px" }}
                 />
                 {seriesList.map((s, idx) => {
                   const color = sanitizeColor(s.color, GRAFT_PALETTE[idx % GRAFT_PALETTE.length]);
@@ -538,13 +523,8 @@ function ChartView({
                   tickFormatter={(v) => `${v}${unit}`}
                 />
                 <RechartsTooltip
-                  contentStyle={{
-                    backgroundColor: "#140D18",
-                    borderColor: "#28192D",
-                    borderRadius: "10px",
-                    fontSize: "11.5px",
-                    color: "#F8FAFC",
-                  }}
+                  cursor={BAR_CHART_CURSOR}
+                  contentStyle={{ ...CHART_TOOLTIP_STYLE, fontSize: "11.5px" }}
                 />
                 {seriesList.map((s, idx) => (
                   <Bar

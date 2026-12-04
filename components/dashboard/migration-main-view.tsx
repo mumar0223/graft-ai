@@ -16,6 +16,7 @@ import {
   FileCode,
   Code2,
 } from "lucide-react";
+import { HealthPill } from "@/components/ui/health-pill";
 
 export interface RepositoryMigrationSummary {
   id: string;
@@ -177,10 +178,7 @@ export function MigrationMainView({
                       {/* Health Score & Action Button */}
                       <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0">
                         {repo.healthScore != null ? (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-mono font-bold">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            <span>{repo.healthScore}% Health</span>
-                          </div>
+                          <HealthPill score={repo.healthScore} />
                         ) : (
                           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border/60 bg-secondary/50 text-muted-foreground text-xs font-mono">
                             <span>Unscanned</span>

@@ -94,6 +94,18 @@ async function recordOpenedPullRequest(opts: {
             prUrl: opts.url,
             prNumber: opts.number,
             branchName: opts.branchName,
+            // An approved staged run: replace its staged lines ("Nothing was pushed
+            // to GitHub") with what actually happened, so the run never contradicts
+            // its own PR. Stage 5's automatic path writes its own logs.
+            ...(opts.source === "PIPELINE"
+              ? {}
+              : {
+                  logs: [
+                    `[PRGenerator] Approved by the repository owner in ${opts.source === "REVIEW" ? "Migration Studio" : "Graft"}.`,
+                    `[PRGenerator] Pre-push sandbox gate passed on the exact file${opts.filesChanged === 1 ? "" : "s"} being committed.`,
+                    `[PRGenerator] Opened PR #${opts.number} with ${opts.filesChanged} file${opts.filesChanged === 1 ? "" : "s"} on branch ${opts.branchName}.`,
+                  ],
+                }),
           },
         } as unknown as Prisma.InputJsonValue,
       },
