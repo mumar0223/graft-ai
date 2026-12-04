@@ -6,6 +6,13 @@ interface SpriteProps {
 }
 
 /**
+ * calm: default face. boo: jumpscare. happy: smiling (also used upside down).
+ * curious: eyes dart left and right. wink: one eye closed, tongue out.
+ * shy: both hands over its eyes ("I'm not looking!").
+ */
+export type GhostMood = "calm" | "boo" | "happy" | "curious" | "wink" | "shy";
+
+/**
  * A Kiroween ghost drawn as inline SVG (no image request, no CSS filter, so it
  * stays cheap to animate). `mood="boo"` gives the jumpscare face.
  */
@@ -13,7 +20,7 @@ export function GhostSprite({
   className,
   style,
   mood = "calm",
-}: SpriteProps & { mood?: "calm" | "boo" | "happy" }): React.JSX.Element {
+}: SpriteProps & { mood?: GhostMood }): React.JSX.Element {
   const id = React.useId().replace(/:/g, "");
   const bodyGradient = `ghost-body-${id}`;
   const haloGradient = `ghost-halo-${id}`;
@@ -52,6 +59,34 @@ export function GhostSprite({
             d="M20 43 Q32 60 44 43 L40.5 46 L37 43.5 L33.5 46.5 L30 43.5 L26.5 46.5 L23 43.5 Z"
             fill="#09060C"
           />
+        </>
+      ) : mood === "curious" ? (
+        <>
+          <ellipse cx="23" cy="29" rx="6" ry="7" fill="#FFFFFF" />
+          <ellipse cx="41" cy="29" rx="6" ry="7" fill="#FFFFFF" />
+          <g className="haunt-eyes-dart">
+            <circle cx="23" cy="30" r="3.2" fill="#09060C" />
+            <circle cx="41" cy="30" r="3.2" fill="#09060C" />
+          </g>
+          <ellipse cx="32" cy="45" rx="2.6" ry="3.2" fill="#09060C" />
+        </>
+      ) : mood === "wink" ? (
+        <>
+          <path d="M18 30 Q23 26 28 30" stroke="#09060C" strokeWidth="2.8" fill="none" strokeLinecap="round" />
+          <ellipse cx="41" cy="29" rx="4" ry="5.5" fill="#09060C" />
+          <path d="M24 40 Q32 48 40 40" stroke="#09060C" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+          <path d="M31 44.5 Q33.5 50 36 44.5 Z" fill="#FF2A5F" />
+          <ellipse cx="17" cy="37" rx="3" ry="2" fill="#FF2A5F" fillOpacity="0.45" />
+        </>
+      ) : mood === "shy" ? (
+        <>
+          <path d="M19 31 L27 31 M37 31 L45 31" stroke="#09060C" strokeWidth="2.4" strokeLinecap="round" />
+          <ellipse cx="22" cy="31" rx="9" ry="6.5" fill="#FFFFFF" stroke="#E9D5FF" strokeWidth="1.2" transform="rotate(-18 22 31)" />
+          <ellipse cx="42" cy="31" rx="9" ry="6.5" fill="#FFFFFF" stroke="#E9D5FF" strokeWidth="1.2" transform="rotate(18 42 31)" />
+          <path d="M16 29 L17 33 M20 28 L21 33 M44 28 L43 33 M48 29 L47 33" stroke="#E9D5FF" strokeWidth="1" strokeLinecap="round" />
+          <ellipse cx="32" cy="44" rx="3" ry="2.4" fill="#09060C" />
+          <ellipse cx="17" cy="40" rx="3.2" ry="2" fill="#FF2A5F" fillOpacity="0.55" />
+          <ellipse cx="47" cy="40" rx="3.2" ry="2" fill="#FF2A5F" fillOpacity="0.55" />
         </>
       ) : mood === "happy" ? (
         <>
