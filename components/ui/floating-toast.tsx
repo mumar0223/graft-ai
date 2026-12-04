@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,6 +29,9 @@ interface FloatingToastProps {
 
 /**
  * Fixed bottom-right toast overlay that surfaces operation feedback without shifting layout flow.
+ * It renders into document.body through a portal: a parent with a filter or backdrop-filter
+ * (such as the frosted login card) would otherwise become the containing block for
+ * position: fixed and pull the toast inside that card.
  */
 export function FloatingToast({
   toast,
@@ -49,7 +53,13 @@ export function FloatingToast({
     return () => clearTimeout(timer);
   }, [toast, durationMs, onDismiss]);
 
-  if (!toast) return null;
+  const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => {
+    const raf = requestAnimationFrame(() => setPortalTarget(document.body));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  if (!toast || !portalTarget) return null;
 
   const paletteClass =
     toast.type === "SUCCESS"
@@ -59,6 +69,7 @@ export function FloatingToast({
         : "bg-[#1A0E1B]/95 border-[#FF2A5F]/50 text-[#FF6B8E] shadow-[#1A0E1B]/80";
 
   return (
+    createPortal(
     <div
       role="status"
       aria-live="polite"
@@ -112,6 +123,8 @@ export function FloatingToast({
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-    </div>
+    </div>,
+    portalTarget
+    )
   );
 }

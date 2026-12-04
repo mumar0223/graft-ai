@@ -124,7 +124,8 @@ export function LandingFooter({ initialSession }: LandingFooterProps) {
       {/* ========================================================= */}
       {/* 2. THE MODERN DARK FOOTER                                 */}
       {/* ========================================================= */}
-      <div className="relative mt-20 border-t border-[#261829]/70 bg-[#07040A]">
+      {/* Frosted footer: see-through at the top (ghosts drift through, blurred), solid at the bottom */}
+      <div className="relative mt-20 border-t border-[#FF2A5F]/15 bg-gradient-to-b from-[#07040A]/30 via-[#07040A]/75 to-[#07040A] backdrop-blur-xl">
         {/* Subtle Ambient Crimson Pulse */}
         <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-px w-3/4 max-w-4xl bg-gradient-to-r from-transparent via-[#FF2A5F]/50 to-transparent" />
 

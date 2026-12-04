@@ -75,17 +75,25 @@ export function AuthHaunt(): React.JSX.Element | null {
         </div>
       )}
 
-      {/* A ghost rises from behind the card's top edge and says hello */}
+      {/* A ghost rises from behind the card's top edge and says hello.
+          The wrapper has 3rem of top padding, so the card's top edge sits at
+          top-12: the ghost (behind the card, z-0) tucks its tail under that
+          edge, and the bubble (in front, z-20) sits beside its head. */}
       {intro === "peek" && (
-        <div
-          className="haunt-overlay haunt-card-peek pointer-events-none absolute -top-[4.5rem] right-6 z-0 flex items-start gap-2"
-          aria-hidden="true"
-        >
-          <div className="mt-2 rounded-xl border border-[#FF2A5F]/40 bg-[#140D18]/90 px-3 py-1.5 text-[11px] font-mono text-[#FF6B8E] shadow-lg backdrop-blur-md whitespace-nowrap">
+        <>
+          <div
+            className="haunt-overlay haunt-card-peek pointer-events-none absolute top-[-4px] right-8 z-0 w-20"
+            aria-hidden="true"
+          >
+            <GhostSprite className="w-full h-auto" />
+          </div>
+          <div
+            className="haunt-overlay haunt-bubble pointer-events-none absolute top-3 right-[7.5rem] z-20 rounded-xl rounded-br-sm border border-[#FF2A5F]/40 bg-[#140D18]/90 px-3 py-1.5 text-[11px] font-mono text-[#FF6B8E] shadow-lg backdrop-blur-md whitespace-nowrap"
+            aria-hidden="true"
+          >
             {isSignup ? "Another soul joins us…" : "Welcome back, mortal…"}
           </div>
-          <GhostSprite className="w-20 h-auto" />
-        </div>
+        </>
       )}
 
       {/* Jumpscare on a failed sign-in */}

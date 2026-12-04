@@ -23,7 +23,7 @@ export default async function LandingPage() {
       {/* 1. SMART SESSION-AWARE NAVBAR */}
       <LandingNavbar initialSession={session} />
 
-      <main className="relative z-10 space-y-28 md:space-y-36 pb-20">
+      <main className="relative z-10 space-y-28 md:space-y-36">
         {/* ========================================================= */}
         {/* 2. SECTION 1 — HERO & FLAGSHIP AGENT STUDIO SHOWCASE      */}
         {/* ========================================================= */}

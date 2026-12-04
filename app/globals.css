@@ -294,7 +294,7 @@ html, body {
 /* ===================================================================== */
 /* Kiroween ghost cursor (pure CSS, no JavaScript, so it never lags).      */
 /* Unlayered on purpose so it wins over Tailwind's cursor utilities.       */
-/* Text fields keep the text caret; canvases and charts keep the default.  */
+/* Text fields get a ghost I-beam; the 3D graph and charts get the ghost too. */
 /* ===================================================================== */
 html {
   cursor: url("/cursors/ghost.svg") 3 2, auto;
@@ -325,20 +325,27 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type=
 textarea,
 [contenteditable="true"],
 .cursor-text {
-  cursor: text;
+  cursor: url("/cursors/ghost-text.svg") 16 16, text;
 }
 
 button:disabled,
 [aria-disabled="true"],
 .cursor-not-allowed,
 .disabled\:cursor-not-allowed:disabled {
-  cursor: not-allowed;
+  cursor: url("/cursors/ghost-blocked.svg") 3 2, not-allowed;
 }
 
 canvas,
 .recharts-wrapper,
 .recharts-surface {
-  cursor: default;
+  cursor: url("/cursors/ghost.svg") 3 2, default;
+}
+
+/* Dragging the 3D graph (OrbitControls) or anything marked grab */
+canvas:active,
+.cursor-grabbing,
+.active\:cursor-grabbing:active {
+  cursor: url("/cursors/ghost-click.svg") 3 3, grabbing;
 }
 
 .cursor-zoom-in {
@@ -346,11 +353,7 @@ canvas,
 }
 
 .cursor-grab {
-  cursor: grab;
-}
-
-.cursor-grabbing {
-  cursor: grabbing;
+  cursor: url("/cursors/ghost.svg") 3 2, grab;
 }
 
 /* ===================================================================== */
@@ -524,6 +527,17 @@ canvas,
   34% { transform: translate3d(0, 0, 0) rotate(4deg); }
   44%, 82% { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
   100% { transform: translate3d(0, 70%, 0); opacity: 0; }
+}
+
+.haunt-bubble {
+  animation: haunt-bubble 4.5s ease-in-out forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes haunt-bubble {
+  0%, 10% { opacity: 0; transform: translate3d(6px, 4px, 0) scale(0.9); }
+  20%, 80% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.95); }
 }
 
 .haunt-boo-dim {
