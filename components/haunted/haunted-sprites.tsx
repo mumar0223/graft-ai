@@ -80,13 +80,58 @@ export function GhostSprite({
         </>
       ) : mood === "shy" ? (
         <>
-          <path d="M19 31 L27 31 M37 31 L45 31" stroke="#09060C" strokeWidth="2.4" strokeLinecap="round" />
-          <ellipse cx="22" cy="31" rx="9" ry="6.5" fill="#FFFFFF" stroke="#E9D5FF" strokeWidth="1.2" transform="rotate(-18 22 31)" />
-          <ellipse cx="42" cy="31" rx="9" ry="6.5" fill="#FFFFFF" stroke="#E9D5FF" strokeWidth="1.2" transform="rotate(18 42 31)" />
-          <path d="M16 29 L17 33 M20 28 L21 33 M44 28 L43 33 M48 29 L47 33" stroke="#E9D5FF" strokeWidth="1" strokeLinecap="round" />
-          <ellipse cx="32" cy="44" rx="3" ry="2.4" fill="#09060C" />
-          <ellipse cx="17" cy="40" rx="3.2" ry="2" fill="#FF2A5F" fillOpacity="0.55" />
-          <ellipse cx="47" cy="40" rx="3.2" ry="2" fill="#FF2A5F" fillOpacity="0.55" />
+          {/* Arms: stubby ghost arms rising from the body's sides to the face */}
+          <path d="M8.5 49 C11.5 45 14.5 40 17.5 34" stroke="#D8B4FE" strokeWidth="8.4" strokeLinecap="round" fill="none" />
+          <path d="M8.5 49 C11.5 45 14.5 40 17.5 34" stroke="#FBF7FF" strokeWidth="5.8" strokeLinecap="round" fill="none" />
+          <path d="M55.5 49 C52.5 45 49.5 40 46.5 34" stroke="#D8B4FE" strokeWidth="8.4" strokeLinecap="round" fill="none" />
+          <path d="M55.5 49 C52.5 45 49.5 40 46.5 34" stroke="#FBF7FF" strokeWidth="5.8" strokeLinecap="round" fill="none" />
+
+          {/* The right eye sits under the right hand and shows when that hand lifts (peek-a-boo) */}
+          <circle cx="42.5" cy="33" r="2.6" fill="#09060C" />
+          <circle cx="43.4" cy="32.1" r="0.8" fill="#FFFFFF" />
+
+          {/* Left hand: a mitten with three finger bumps, outlined so it reads as a hand */}
+          <g transform="translate(22 29) rotate(-20)">
+            <ellipse cx="0" cy="2.2" rx="8.6" ry="5.6" fill="#7C3AED" fillOpacity="0.18" />
+            <g fill="#D8B4FE" stroke="#D8B4FE" strokeWidth="2.4">
+              <ellipse cx="0" cy="0" rx="8.4" ry="6.4" />
+              <circle cx="-5" cy="-5.4" r="2.7" />
+              <circle cx="0" cy="-6.6" r="2.8" />
+              <circle cx="5" cy="-5.4" r="2.7" />
+            </g>
+            <g fill="#FFFFFF">
+              <ellipse cx="0" cy="0" rx="8.4" ry="6.4" />
+              <circle cx="-5" cy="-5.4" r="2.7" />
+              <circle cx="0" cy="-6.6" r="2.8" />
+              <circle cx="5" cy="-5.4" r="2.7" />
+            </g>
+            <path d="M-2.5 -3.2 L-2.5 -1 M2.5 -3.2 L2.5 -1" stroke="#D8B4FE" strokeWidth="0.9" strokeLinecap="round" />
+          </g>
+
+          {/* Right hand: same mitten, mirrored; it lifts now and then to peek */}
+          <g transform="translate(42 29) rotate(20)">
+            <g className="haunt-peekaboo">
+              <ellipse cx="0" cy="2.2" rx="8.6" ry="5.6" fill="#7C3AED" fillOpacity="0.18" />
+              <g fill="#D8B4FE" stroke="#D8B4FE" strokeWidth="2.4">
+                <ellipse cx="0" cy="0" rx="8.4" ry="6.4" />
+                <circle cx="-5" cy="-5.4" r="2.7" />
+                <circle cx="0" cy="-6.6" r="2.8" />
+                <circle cx="5" cy="-5.4" r="2.7" />
+              </g>
+              <g fill="#FFFFFF">
+                <ellipse cx="0" cy="0" rx="8.4" ry="6.4" />
+                <circle cx="-5" cy="-5.4" r="2.7" />
+                <circle cx="0" cy="-6.6" r="2.8" />
+                <circle cx="5" cy="-5.4" r="2.7" />
+              </g>
+              <path d="M-2.5 -3.2 L-2.5 -1 M2.5 -3.2 L2.5 -1" stroke="#D8B4FE" strokeWidth="0.9" strokeLinecap="round" />
+            </g>
+          </g>
+
+          {/* Blush and a small worried mouth below the hands */}
+          <ellipse cx="23.5" cy="40.5" rx="3" ry="1.8" fill="#FF2A5F" fillOpacity="0.5" />
+          <ellipse cx="40.5" cy="40.5" rx="3" ry="1.8" fill="#FF2A5F" fillOpacity="0.5" />
+          <ellipse cx="32" cy="46" rx="2.4" ry="2.9" fill="#09060C" />
         </>
       ) : mood === "happy" ? (
         <>

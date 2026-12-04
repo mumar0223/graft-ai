@@ -702,3 +702,14 @@ canvas:active,
   from { transform: rotate(172deg); }
   to { transform: rotate(188deg); }
 }
+
+/* Shy ghost peek-a-boo: the right hand lifts so one eye peeks out, then covers it again. */
+.haunt-peekaboo {
+  animation: haunt-peekaboo 2.8s ease-in-out infinite;
+}
+
+@keyframes haunt-peekaboo {
+  0%, 58% { transform: translate(0, 0); }
+  66%, 84% { transform: translate(1.6px, -6.4px); }
+  92%, 100% { transform: translate(0, 0); }
+}
