@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers, ArrowRight, Lock, Mail, User, Loader2 } from "lucide-react";
+import { Flame, ArrowRight, Lock, Mail, User, Loader2 } from "lucide-react";
 import { FloatingToast, type FloatingToastState } from "@/components/ui/floating-toast";
 import { triggerBoo } from "@/components/haunted/auth-haunt";
 
@@ -65,12 +65,13 @@ export default function SignupPage() {
       {/* Brand Header */}
       <div className="text-center mb-8">
         <Link href="/" className="inline-flex items-center gap-2 mb-4 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] transition-transform group-hover:scale-105">
-            <Layers className="h-5 w-5" />
-          </div>
-          <span className="font-mono text-base font-bold tracking-wider text-white">
-            GRAFT<span className="text-[#FF2A5F]">.AI</span>
-          </span>
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_14px_rgba(255,42,95,0.4)] transition-transform group-hover:scale-105">
+              <Flame className="h-5 w-5 fill-[#FF2A5F] text-[#FF2A5F]" />
+            </div>
+          <span className="flex items-center gap-1.5 text-base font-bold tracking-tight text-white">
+              <span>GRAFT</span>
+              <span className="text-[#FF2A5F] font-mono text-xs font-semibold">AI</span>
+            </span>
         </Link>
         <h1 className="text-2xl font-bold tracking-tight text-white">
           Create Your Account

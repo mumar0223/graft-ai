@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers, ArrowRight, LogOut, User as UserIcon } from "lucide-react";
+import { Flame, ArrowRight, LogOut, User as UserIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface FloatingNavbarProps {
@@ -55,12 +55,13 @@ export function FloatingNavbar({ initialSession }: FloatingNavbarProps) {
       <div className="flex h-14 w-full max-w-5xl items-center justify-between rounded-full border border-[#261829] bg-[#130D16]/85 px-6 shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-300">
         {/* Brand Logo (Monospace inspired by Image 3) */}
         <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] transition-transform group-hover:scale-105">
-            <Layers className="h-4 w-4" />
-          </div>
-          <span className="font-mono text-sm font-bold tracking-wider text-white">
-            GRAFT<span className="text-[#FF2A5F]">.AI</span>
-          </span>
+          <div className="relative flex h-7 w-7 items-center justify-center rounded-lg border border-[#FF2A5F]/40 bg-[#FF2A5F]/15 text-[#FF2A5F] shadow-[0_0_14px_rgba(255,42,95,0.4)] transition-transform group-hover:scale-105">
+              <Flame className="h-4 w-4 fill-[#FF2A5F] text-[#FF2A5F]" />
+            </div>
+          <span className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-white">
+              <span>GRAFT</span>
+              <span className="text-[#FF2A5F] font-mono text-xs font-semibold">AI</span>
+            </span>
           <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] animate-pulse" />
         </Link>
 
